@@ -142,6 +142,9 @@ class BasePlatform:
         servers = [str(address) for address in found if '%' not in str(address)]   # no scoped (link-local) addresses
         return servers or Unavailable(NO_DNS)
 
+    def set_app_identity(self, app_id: str) -> None:
+        """Tell the OS this program is its own app (Windows: so the taskbar shows the app's icon and not Python's)."""
+
     # ----- helper programs -----
 
     def exe_name(self, name: str) -> str:

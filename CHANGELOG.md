@@ -8,6 +8,10 @@ Versions follow Semantic Versioning (`MAJOR.MINOR.PATCH`), written `v.X.Y.Z`:
 
 Newest first, one entry per version.
 
+## v.0.2.1 - 12 December 2026
+
+- The taskbar now shows the app's own pulse-line icon instead of the Python icon (Windows).
+
 ## v.0.2.0 - 12 December 2026
 
 Milestone M2: Latency monitor and DNS tools.

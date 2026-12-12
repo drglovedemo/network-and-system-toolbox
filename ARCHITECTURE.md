@@ -2,7 +2,7 @@ This file is how the code is built today. For goals, scope and roadmap, see PROJ
 
 # Health Multitool: Architecture
 
-**Status (12 December 2026): v.0.2.0 (milestone M2).** The app shell (sidebar, tool registry, background jobs,
+**Status (12 December 2026): v.0.2.1 (milestone M2 + taskbar icon fix).** The app shell (sidebar, tool registry, background jobs,
 settings, language, setup window, Run tests, launchers, platform layer), the Overview, the Latency monitor and the DNS
 tools. Next: M3 (speed test with history), not started.
 
@@ -46,7 +46,7 @@ app/
   setup/window.py               setup window: language step, then helper programs found / not found
   texts.py (+ _es_mx), setup/texts.py (+ _es_mx)    owner-facing texts
 core/
-  __init__.py                   APP_NAME, __version__ = '0.2.0', VERSION_TEXT = 'v.0.2.0'
+  __init__.py                   APP_NAME, __version__ = '0.2.1', VERSION_TEXT = 'v.0.2.1'
   paths.py                      EVERY data path: data_dir, settings_file, history_db, programs_dir (+ code_dir, packaged)
   settings.py                   settings.json (damaged file kept aside as settings.broken-<date>.json, defaults used)
   history.py                    History: SQLite at paths.history_db(); latency summaries (add / read / prune); no Qt
@@ -64,10 +64,11 @@ core/
     __init__.py                 data types (MemoryInfo, DiskInfo, NetTotals, GpuInfo, PingResult, Unavailable + reason
                                 codes), current(), use() (tests)
     common.py                   BasePlatform: psutil numbers, drive/loopback filtering, find_program, ping through an
-                                ICMP socket, dns_servers() (dnspython), default router / connection type (none)
+                                ICMP socket, dns_servers() (dnspython), default router / connection type (none), set_app_identity (no-op)
     icmp.py                     unprivileged ICMP socket ping, ping-program output reader (Mac); no Windows code
     windows.py                  APPDATA, drive letters, nvidia-smi; IpHelper = ping (IcmpSendEcho), router and kind of
-                                connection (GetBestRoute, GetIfEntry) through ctypes, language-independent
+                                connection (GetBestRoute, GetIfEntry) through ctypes, language-independent;
+                                set_app_identity (own AppUserModelID: the taskbar shows the app's icon, not Python's)
     mac.py                      ~/Library/Application Support, /Volumes, ioreg GPU use, sizes in 1000s like Finder;
                                 router + interface (`route -n get default`), Wi-Fi or cable (`networksetup`), ping
     process.py                  run()/stream(): no shell, no console window, whole tree stopped on timeout/cancel
