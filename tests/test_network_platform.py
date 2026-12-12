@@ -3,6 +3,7 @@ the kind of connection and the DNS servers. Fake OS answers everywhere; two chec
 library (only on Windows)."""
 from __future__ import annotations
 
+import json
 import socket
 import struct
 import sys
@@ -13,11 +14,12 @@ import pytest
 from core import platform
 from core.errors import ProgramProblem
 from core.platform import (CONNECTION_OTHER, CONNECTION_UNKNOWN, CONNECTION_WIFI, CONNECTION_WIRED, NO_DNS, NO_GATEWAY,
-                           NO_PING, NOT_SUPPORTED, PING_TIMEOUT, PING_UNREACHABLE, PingResult, Unavailable, icmp,
-                           process)
+                           NO_PING, NO_WIFI, NOT_SUPPORTED, PING_TIMEOUT, PING_UNREACHABLE, WIFI_LOCATION, PingResult,
+                           Unavailable, WifiLink, icmp, process)
 from core.platform.common import BasePlatform
-from core.platform.mac import (MacPlatform, connection_kind, parse_hardware_ports, parse_route_get)
-from core.platform.windows import IpHelper, WindowsPlatform, connection_kind as windows_kind, ping_result
+from core.platform.mac import (MacPlatform, connection_kind, parse_airport, parse_hardware_ports, parse_route_get)
+from core.platform.windows import (IpHelper, WindowsPlatform, WlanReading, connection_kind as windows_kind,
+                                   ping_result)
 
 
 class Clock:
@@ -378,7 +380,7 @@ def test_mac_without_any_way_to_ping(fake_ps):
 def test_every_platform_answers_the_same_network_questions(fake_ps):
     for name in ('win32', 'darwin', 'linux'):
         system = platform.for_system(name)
-        for method in ('default_gateway', 'connection_type', 'ping', 'dns_servers'):
+        for method in ('default_gateway', 'connection_type', 'ping', 'dns_servers', 'wifi_link'):
             assert callable(getattr(system, method))
 
 
@@ -386,3 +388,84 @@ def test_setting_the_app_identity_never_fails_and_is_a_no_op_off_windows(fake_ps
     BasePlatform(ps=fake_ps).set_app_identity('X.Y')
     MacPlatform(ps=fake_ps).set_app_identity('X.Y')
     WindowsPlatform(ps=fake_ps).set_app_identity('HealthMultitoolTest.App')
+
+
+# ----- the Wi-Fi link (signal and link speed; the network's name is never read) -----
+
+class FakeWlan:
+    def __init__(self, reading=None, error=None):
+        self.reading, self.error = reading, error
+
+    def read(self):
+        if self.error:
+            raise self.error
+        return self.reading
+
+
+@pytest.mark.parametrize('rssi, signal', [(-30, 100), (-50, 100), (-61, 78), (-75, 50), (-100, 0), (-110, 0)])
+def test_signal_quality_from_strength_is_counted_like_windows(rssi, signal):
+    assert platform.signal_from_rssi(rssi) == signal
+
+
+@pytest.mark.parametrize('reading, expected', [
+    (WlanReading(0, 78, -61, 866700), WifiLink(78, -61, 866.7)),
+    (WlanReading(0, 78, None, 0), WifiLink(78, None, None)),
+    (WlanReading(0, None, -75, None), WifiLink(50, -75, None)),         # only the strength was allowed
+    (WlanReading(5), Unavailable(WIFI_LOCATION)),                        # Windows 11 without Location permission
+    (WlanReading(87), Unavailable(NOT_SUPPORTED)),
+    (None, Unavailable(NO_WIFI))])                                       # no Wi-Fi adapter connected
+def test_windows_wifi_link(fake_ps, reading, expected):
+    system = WindowsPlatform(ps=fake_ps, iphelper=FakeIpHelper(), wlan=FakeWlan(reading))
+    assert system.wifi_link() == expected
+
+
+def test_windows_without_the_wifi_library(fake_ps):
+    system = WindowsPlatform(ps=fake_ps, iphelper=FakeIpHelper(), wlan=FakeWlan(error=FileNotFoundError('wlanapi')))
+    assert system.wifi_link() == Unavailable(NO_WIFI)
+
+
+@pytest.mark.skipif(sys.platform != 'win32', reason='the real Native Wi-Fi library exists only on Windows')
+def test_the_real_windows_wifi_library_answers_without_admin():
+    found = WindowsPlatform().wifi_link()
+    assert isinstance(found, WifiLink) or found.reason in (NO_WIFI, WIFI_LOCATION, NOT_SUPPORTED)
+
+
+AIRPORT = {'SPAirPortDataType': [{
+    'spairport_airport_interfaces': [
+        {'_name': 'awdl0', 'spairport_status_information': 'spairport_status_connected'},
+        {'_name': 'en0', 'spairport_status_information': 'spairport_status_connected',
+         'spairport_current_network_information': {
+             '_name': 'Home Network', 'spairport_network_channel': '149 (5GHz, 80MHz)', 'spairport_network_rate': 866,
+             'spairport_signal_noise': '-61 dBm / -94 dBm', 'spairport_network_phymode': '802.11ac'}}],
+    'spairport_software_information': {}}]}
+
+
+def airport(**changes):
+    data = json.loads(json.dumps(AIRPORT))
+    data['SPAirPortDataType'][0]['spairport_airport_interfaces'][1].update(changes)
+    return json.dumps(data)
+
+
+def test_mac_wifi_link_without_the_network_name(fake_ps):
+    system = make_mac(fake_ps, {'system_profiler': (0, json.dumps(AIRPORT))})
+    link = system.wifi_link()
+    assert link == WifiLink(78, -61, 866.0)
+    assert 'Home Network' not in repr(link)
+    assert system.runner.calls[0][1:] == ['-json', 'SPAirPortDataType']
+
+
+def test_mac_wifi_details_hidden_or_not_connected(fake_ps):
+    hidden = airport(spairport_current_network_information={'_name': '<redacted>'})
+    assert parse_airport(hidden) == Unavailable(WIFI_LOCATION)
+    gone = json.loads(airport())
+    del gone['SPAirPortDataType'][0]['spairport_airport_interfaces'][1]['spairport_current_network_information']
+    gone['SPAirPortDataType'][0]['spairport_airport_interfaces'][1]['spairport_status_information'] = 'spairport_status_off'
+    gone['SPAirPortDataType'][0]['spairport_airport_interfaces'][0]['spairport_status_information'] = 'x'
+    assert parse_airport(json.dumps(gone)) == Unavailable(NO_WIFI)
+    assert parse_airport('not json') == Unavailable(NOT_SUPPORTED)
+    assert parse_airport('[]') == Unavailable(NO_WIFI)
+    assert make_mac(fake_ps, {}).wifi_link() == Unavailable(NOT_SUPPORTED)          # the program failed
+
+
+def test_other_systems_do_not_read_wifi(fake_ps):
+    assert BasePlatform(ps=fake_ps).wifi_link() == Unavailable(NOT_SUPPORTED)

@@ -1,49 +1,29 @@
-"""DNS tools, the part without Qt. Questions go to DNS servers with dnspython (never by reading ``nslookup`` text,
-which changes with the Windows language). Each function takes ``factory(address)`` that makes a resolver, so the tests
-can answer without a network.
+"""DNS tools, the part without Qt. Asking and comparing servers and the rules (thresholds, what counts as a match)
+are in ``core.checks.dns``, shared with the slow-internet wizard; this module puts them in the DNS tool's own words.
 
 - ``lookup``: a name → its IPv4 and IPv6 addresses and the time each took, asked of one DNS server.
 - ``compare``: the same name asked of your computer's own DNS servers and a few public ones, three times each:
   typical speed, and whether the answers match (two servers "match" when they share at least one address: big sites
   rotate their addresses, so exactly equal lists are not expected).
 
-Both run as background jobs (``core.jobs``); thresholds are the plain constants below.
+Both run as background jobs (``core.jobs``).
 """
 from __future__ import annotations
 
-import statistics
 import time
-from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
-from core.platform import Unavailable
+from core.checks import dns as checks
+from core.checks import format_ms  # noqa: F401 (the page uses it from here)
+from core.checks.dns import (MAX_SYSTEM_SERVERS, PUBLIC_SERVERS, SLOW_MS, TIMEOUT, TRIES,  # noqa: F401
+                             VERY_SLOW_MS, Answer, Server, ask, make_resolver, servers_for)
 from core.verdict import Status, Verdict
 
 from . import texts
 
-PUBLIC_SERVERS = (('Cloudflare', '1.1.1.1'), ('Google', '8.8.8.8'), ('Quad9', '9.9.9.9'))
-TIMEOUT = 2.0               # seconds a DNS server gets to answer one question
-TRIES = 3                   # questions per server when comparing
-SLOW_MS = 100               # typical answer time at or above this → warning
-VERY_SLOW_MS = 300          # → critical
-FASTER_BY = 2.0             # a public server this many times faster than yours is worth mentioning
-MAX_SYSTEM_SERVERS = 3      # the computer's own servers that get compared
-
-
-@dataclass(frozen=True)
-class Server:
-    address: str
-    label: str              # 'Cloudflare', or '' for one of the computer's own servers
-    system: bool = False
-
-
-@dataclass(frozen=True)
-class Answer:
-    """One question to one server."""
-    ok: bool
-    addresses: tuple[str, ...]
-    ms: float
-    error: str = ''         # 'nxdomain', 'no_answer', 'timeout', 'refused', 'failed' when not ok
+_Trial = checks.Trial
+_slowness = checks.slowness
+_different = checks.different
 
 
 @dataclass(frozen=True)
@@ -76,52 +56,9 @@ def clean_name(text: str) -> str:
     return name.rstrip('.')
 
 
-def format_ms(value: float) -> str:
-    return f'{value:.1f}' if value < 10 else f'{value:.0f}'
-
-
 def server_name(server: Server) -> str:
     return (texts.SYSTEM_SERVER.format(address=server.address) if server.system
             else texts.PUBLIC_SERVER.format(name=server.label, address=server.address))
-
-
-def servers_for(system) -> list[Server]:
-    """Your computer's own DNS servers (first ones), then the public ones that are not already among them."""
-    own = system.dns_servers()
-    found = [] if isinstance(own, Unavailable) else [Server(address, '', True) for address in own[:MAX_SYSTEM_SERVERS]]
-    known = {server.address for server in found}
-    return found + [Server(address, name) for name, address in PUBLIC_SERVERS if address not in known]
-
-
-# ---------- asking ----------
-
-def make_resolver(address: str):
-    import dns.resolver
-    resolver = dns.resolver.Resolver(configure=False)
-    resolver.nameservers = [address]
-    resolver.timeout = resolver.lifetime = TIMEOUT
-    return resolver
-
-
-def ask(name: str, address: str, kind: str = 'A', *, factory=make_resolver, clock=time.perf_counter) -> Answer:
-    """One question to one server. No answer is a result (with the reason), never an exception."""
-    import dns.exception
-    import dns.resolver
-    started = clock()
-    try:
-        found = factory(address).resolve(name, kind, lifetime=TIMEOUT)
-        return Answer(True, tuple(sorted(str(record.address) for record in found)), (clock() - started) * 1000)
-    except dns.resolver.NXDOMAIN:
-        error = 'nxdomain'
-    except dns.resolver.NoAnswer:
-        error = 'no_answer'
-    except dns.exception.Timeout:
-        error = 'timeout'
-    except dns.resolver.NoNameservers:
-        error = 'refused'               # the server answered with an error (refused, or it could not find out)
-    except (dns.exception.DNSException, OSError, ValueError):       # a name that can't be asked, no network...
-        error = 'failed'
-    return Answer(False, (), (clock() - started) * 1000, error)
 
 
 # ---------- one name, one server ----------
@@ -165,74 +102,20 @@ def lookup_verdict(name: str, server: Server, v4: Answer, v6: Answer) -> Verdict
 
 # ---------- one name, many servers ----------
 
-@dataclass
-class _Trial:
-    server: Server
-    answers: list[Answer] = field(default_factory=list)
-
-    @property
-    def good(self) -> list[Answer]:
-        return [a for a in self.answers if a.ok]
-
-    @property
-    def typical(self) -> float | None:
-        times = [a.ms for a in self.good]
-        return statistics.median(times) if times else None
-
-    @property
-    def addresses(self) -> set[str]:
-        return set(self.good[-1].addresses) if self.good else set()
-
-
-def _slowness(ms: float | None) -> Status:
-    if ms is None:
-        return Status.CRITICAL
-    return Status.CRITICAL if ms >= VERY_SLOW_MS else Status.WARNING if ms >= SLOW_MS else Status.GOOD
-
-
 def compare(name: str, servers, *, factory=make_resolver, clock=time.perf_counter, progress=None,
             check=None) -> Result:
     """Ask every server ``TRIES`` times (the servers at the same time). ``progress(done, total)`` is called after each
     server; ``check()`` may raise Cancelled."""
-    trials = [_Trial(server) for server in servers]
+    trials = checks.run_trials(name, servers, factory=factory, clock=clock, progress=progress, check=check)
     if not trials:
         return Result(Verdict(Status.LIMITED, texts.NO_SERVERS), ())
-
-    def run(trial: _Trial):
-        for _ in range(TRIES):
-            trial.answers.append(ask(name, trial.server.address, 'A', factory=factory, clock=clock))
-        return trial
-
-    pool = ThreadPoolExecutor(max_workers=len(trials), thread_name_prefix='dns')
-    try:
-        futures = [pool.submit(run, trial) for trial in trials]
-        for done, future in enumerate(futures, 1):
-            while True:
-                try:
-                    future.result(timeout=0.1)
-                    break
-                except TimeoutError:            # still waiting: a chance to notice Cancel
-                    if check:
-                        check()
-            if progress:
-                progress(done, len(trials))
-    finally:
-        pool.shutdown(wait=False, cancel_futures=True)
     return judge(name, trials)
 
 
 def judge(name: str, trials) -> Result:
     """Rows and the verdict from finished trials (also what the tests feed with made-up answers)."""
-    reference = next((t for t in trials if t.server.system and t.good), None) or next((t for t in trials if t.good), None)
-    rows = []
-    for trial in trials:
-        rows.append(_row(trial, reference))
-    return Result(_verdict(name, trials, reference), tuple(rows))
-
-
-def _different(trial: _Trial, reference: _Trial | None) -> bool:
-    return bool(reference and trial is not reference and trial.addresses and reference.addresses
-                and not trial.addresses & reference.addresses)
+    reference = checks.reference_of(trials)
+    return Result(_verdict(name, checks.find(trials)), tuple(_row(trial, reference) for trial in trials))
 
 
 def _row(trial: _Trial, reference: _Trial | None) -> Row:
@@ -259,28 +142,22 @@ def _row(trial: _Trial, reference: _Trial | None) -> Row:
     return Row(key, server_name(trial.server), value, answers, verdict)
 
 
-def _verdict(name: str, trials, reference: _Trial | None) -> Verdict:
-    own = [t for t in trials if t.server.system]
-    public = [t for t in trials if not t.server.system]
-    if reference is None:
-        errors = {a.error for t in trials for a in t.answers}
-        if errors == {'nxdomain'}:
-            return Verdict(Status.WARNING, texts.NOT_FOUND.format(name=name))
-        return Verdict(Status.CRITICAL, texts.NONE_ANSWERED)
-    if own and not any(t.good for t in own):
-        return Verdict(Status.CRITICAL, texts.SYSTEM_DOWN)
-    mine = reference if reference.server.system else None
-    if mine is not None:
-        status = _slowness(mine.typical)
-        faster = [t for t in public if t.typical is not None and t.typical * FASTER_BY <= mine.typical]
-        if status != Status.GOOD and faster:
-            best = min(faster, key=lambda t: t.typical)
-            return Verdict(status, texts.SYSTEM_SLOW.format(ms=format_ms(mine.typical), name=best.server.label,
-                                                            fast=format_ms(best.typical)))
-        others = [t for t in public if t.addresses]
-        if others and all(_different(t, mine) for t in others):
-            return Verdict(Status.WARNING, texts.SYSTEM_DIFFERENT)
-        if status != Status.GOOD:
-            return Verdict(status, texts.SYSTEM_SLOW_ALONE.format(ms=format_ms(mine.typical)))
-        return Verdict(Status.GOOD, texts.ALL_GOOD.format(ms=format_ms(mine.typical)))
-    return Verdict(Status.GOOD, texts.PUBLIC_ONLY_GOOD)
+def _verdict(name: str, finding: checks.Finding) -> Verdict:
+    """The comparison's sentence for ``core.checks.dns.find``'s finding."""
+    kind, status = finding.kind, finding.status
+    if kind == checks.NOT_FOUND:
+        return Verdict(status, texts.NOT_FOUND.format(name=name))
+    if kind == checks.NONE_ANSWERED:
+        return Verdict(status, texts.NONE_ANSWERED)
+    if kind == checks.SYSTEM_DOWN:
+        return Verdict(status, texts.SYSTEM_DOWN)
+    if kind == checks.SYSTEM_SLOW:
+        return Verdict(status, texts.SYSTEM_SLOW.format(ms=format_ms(finding.ms), name=finding.faster.label,
+                                                        fast=format_ms(finding.faster_ms)))
+    if kind == checks.SYSTEM_DIFFERENT:
+        return Verdict(status, texts.SYSTEM_DIFFERENT)
+    if kind == checks.SLOW_EVERYWHERE:
+        return Verdict(status, texts.SYSTEM_SLOW_ALONE.format(ms=format_ms(finding.ms)))
+    if kind == checks.GOOD:
+        return Verdict(status, texts.ALL_GOOD.format(ms=format_ms(finding.ms)))
+    return Verdict(status, texts.PUBLIC_ONLY_GOOD)

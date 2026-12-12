@@ -2,8 +2,8 @@
 same time) and returns a ``Snapshot`` that the page only has to show. It runs once a second on a background thread
 (``core.jobs.Ticker``).
 
-The verdict says which side is bad, by comparing the two targets over the last minute (plain thresholds below, no
-made-up score):
+The verdict says which side is bad, by comparing the two targets over the last minute (plain thresholds in
+``core.checks.ping``, shared with the slow-internet wizard; no made-up score):
 
 - the router answers badly or not at all → the problem is in the home network (Wi-Fi, cable, router);
 - the router is fine but the internet answers badly or not at all → the problem is beyond the router: the internet
@@ -24,25 +24,18 @@ from dataclasses import dataclass
 
 from core import history as histories
 from core import platform as platforms
+from core.checks import format_ms, format_percent   # noqa: F401 (the page and tests use them from here)
+from core.checks.ping import (DEFAULT_PUBLIC, DOWN_AFTER, LOSS_CRITICAL, LOSS_WARNING, MIN_SAMPLES,  # noqa: F401
+                              PING_TIMEOUT, PUBLIC, PUBLIC_DELAY_CRITICAL, PUBLIC_DELAY_WARNING, ROUTER,
+                              ROUTER_DELAY_CRITICAL, ROUTER_DELAY_WARNING, Stats, public_address, stats_of, status_of,
+                              thresholds, typed_router)
 from core.errors import HealthError, explain
 from core.platform import PingResult, Unavailable
 from core.verdict import Status, Verdict
 
 from . import texts
 
-ROUTER, PUBLIC = 'router', 'public'
-DEFAULT_PUBLIC = '1.1.1.1'      # Cloudflare's public DNS server: answers pings, near almost everyone
-
-PING_TIMEOUT = 1.0              # seconds to wait for an answer before the ping counts as lost
 VERDICT_WINDOW = 60             # the verdict looks at the last 60 pings (one a second) of each target
-MIN_SAMPLES = 5                 # pings needed before any verdict at all
-DOWN_AFTER = 5                  # this many pings in a row without an answer → "does not answer"
-LOSS_WARNING = 2.0              # % of pings lost → warning (two lost pings out of sixty)
-LOSS_CRITICAL = 10.0            # % of pings lost → critical
-ROUTER_DELAY_WARNING = 30       # ms average to the router → warning (a healthy home network is under 10 ms)
-ROUTER_DELAY_CRITICAL = 100     # ms → critical
-PUBLIC_DELAY_WARNING = 100      # ms average to the internet → warning
-PUBLIC_DELAY_CRITICAL = 250     # ms → critical
 MAX_SAMPLES = 3600              # the timeline keeps the last hour
 GATEWAY_EVERY = 10.0            # seconds between asking the computer which router it uses
 CONNECTION_EVERY = 30.0         # seconds between asking which kind of connection it is
@@ -55,16 +48,6 @@ class Sample:
     time: float                 # seconds since 1970
     router: PingResult | None
     public: PingResult | None
-
-
-@dataclass(frozen=True)
-class Stats:
-    sent: int
-    lost: int
-    loss: float                 # % lost
-    average: float | None       # ms, of the pings that were answered
-    latest: float | None        # ms of the newest ping; None when it got no answer
-    down: bool                  # the last DOWN_AFTER pings got no answer
 
 
 @dataclass(frozen=True)
@@ -98,44 +81,7 @@ class Snapshot:
     history_problem: str = ''   # why the minute summaries could not be saved, '' when fine
 
 
-# ---------- numbers in words ----------
-
-def format_ms(value: float) -> str:
-    return f'{value:.1f}' if value < 10 else f'{value:.0f}'
-
-
-def format_percent(value: float) -> str:
-    return f'{value:.1f}'.rstrip('0').rstrip('.') if value < 10 else f'{value:.0f}'
-
-
 # ---------- the rules ----------
-
-def stats_of(pings) -> Stats | None:
-    """Numbers over a list of PingResult (oldest first); None for an empty list."""
-    pings = list(pings)
-    if not pings:
-        return None
-    answered = [p.ms for p in pings if p.ok]
-    lost = len(pings) - len(answered)
-    last = pings[-DOWN_AFTER:]
-    return Stats(sent=len(pings), lost=lost, loss=100.0 * lost / len(pings),
-                 average=sum(answered) / len(answered) if answered else None,
-                 latest=pings[-1].ms if pings[-1].ok else None,
-                 down=len(last) >= DOWN_AFTER and not any(p.ok for p in last))
-
-
-def status_of(stats: Stats, delay_warning: float, delay_critical: float) -> Status:
-    if stats.down or stats.loss >= LOSS_CRITICAL or (stats.average or 0) >= delay_critical:
-        return Status.CRITICAL
-    if stats.loss >= LOSS_WARNING or (stats.average or 0) >= delay_warning:
-        return Status.WARNING
-    return Status.GOOD
-
-
-def thresholds(key: str) -> tuple[float, float]:
-    return (ROUTER_DELAY_WARNING, ROUTER_DELAY_CRITICAL) if key == ROUTER else (PUBLIC_DELAY_WARNING,
-                                                                                 PUBLIC_DELAY_CRITICAL)
-
 
 def make_target(key: str, address: str | None, pings, reason: str | None = None) -> Target:
     stats = stats_of(pings)
@@ -264,21 +210,16 @@ class Monitor:
 
     # ----- the targets -----
 
-    def _setting(self, key: str, default: str) -> str:
-        value = self.settings.get(key, default) if self.settings is not None else default
-        return str(value or '').strip()
-
     def _router_address(self, now: float) -> str | Unavailable:
-        typed = self._setting('latency_router', '')
-        if typed and self.system.is_ipv4(typed):
+        typed = typed_router(self.system, self.settings)
+        if typed:
             return typed
         if self._gateway is None or now - self._gateway_at >= GATEWAY_EVERY:
             self._gateway, self._gateway_at = self.system.default_gateway(), now
         return self._gateway
 
     def _public_address(self) -> str:
-        typed = self._setting('latency_public', DEFAULT_PUBLIC)
-        return typed if self.system.is_ipv4(typed) else DEFAULT_PUBLIC
+        return public_address(self.system, self.settings)
 
     # ----- one reading -----
 

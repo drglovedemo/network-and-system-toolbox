@@ -1,9 +1,13 @@
 # Health Multitool
 
 A desktop toolbox for Windows and Mac that answers "Why is my internet slow?" and "Is my computer healthy?" in plain
-language. Version **v.0.3.0** has four tools (see [PROJECT-PLAN.md](PROJECT-PLAN.md) for what comes next):
+language. Version **v.0.4.0** has five tools (see [PROJECT-PLAN.md](PROJECT-PLAN.md) for what comes next):
 
 - **Overview:** live processor, memory, graphics card, drives and network, with one plain verdict at the top.
+- **Slow internet:** one button, "Why is my internet slow?". It checks, in order, the connection (and on Wi-Fi the
+  signal), your router, the internet beyond it, DNS and the speed (compared with your own earlier tests), stops at the
+  first clear problem and says in plain words what is wrong and what to do next. About a minute; it changes nothing.
+  The speed test it runs is saved with the others.
 - **Latency:** pings your router and one public server every second and draws a live timeline of delay and lost
   pings. The verdict says which side is the problem: your home network (Wi-Fi, cable, router) or beyond it (your
   internet provider). The targets can be changed in Settings. One summary per minute is saved to a history file while

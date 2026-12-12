@@ -2,10 +2,10 @@ This file is how the code is built today. For goals, scope and roadmap, see PROJ
 
 # Health Multitool: Architecture
 
-**Status (12 December 2026): v.0.3.0 (milestone M3).** The app shell (sidebar, tool registry, background jobs,
-settings, language, setup window, Run tests, launchers, platform layer), the Overview, the Latency monitor, the DNS
-tools and the Speed test with history (the setup window installs librespeed-cli). Next: M4 (slow-internet wizard), not
-started.
+**Status (12 December 2026): v.0.4.0 (milestone M4).** The app shell (sidebar, tool registry, background jobs,
+settings, language, setup window, Run tests, launchers, platform layer), the Overview, the slow-internet wizard, the
+Latency monitor, the DNS tools and the Speed test with history (the setup window installs librespeed-cli). Next: M5
+(packaged app), only when the owner says so.
 
 ## 1. What the app is
 
@@ -56,6 +56,14 @@ core/
   cancel.py                     CancelToken (Cancel stops a running program at once)
   errors.py                     HealthError, Cancelled, ProgramProblem; explain(error) → plain sentence
   verdict.py                    Status scale good/warning/critical/limited, Verdict, overall(); no Qt
+  checks/                       network rules shared by several tools (section 4, rule 4); no Qt, no feature imports
+    __init__.py                 format_ms / format_percent / format_mbps (numbers in words)
+    ping.py                     the targets from Settings (router_address, public_address), Stats, stats_of, status_for and
+                                every ping threshold (loss %, delay ms) used by the Latency monitor and the wizard
+    dns.py                      ask(), servers_for(), run_trials() (servers asked at the same time, Cancel) and find(): one
+                                Finding (kind + status + numbers) per comparison; thresholds; the tools word it themselves
+    speed.py                    run_test() (librespeed-cli `--json-stream`), assess() + ACTIVITIES (what a speed is good for)
+    texts.py (+ _es_mx)         the speed test's progress, failure and verdict texts
   programs.py                   helper programs per OS, whether each is found, and for installable ones the pinned download
                                 (address, SHA-256, size) per system: nvidia-smi (detected only), librespeed-cli (installable)
   install.py                    install(program, system, job): https download → checksum → unpack only the program into
@@ -68,47 +76,59 @@ core/
   language.py                   English / Spanish (Mexico) switching (copied from Audio Multitool)
   texts.py (+ _es_mx)           status words, error texts, helper program descriptions
   platform/                     the ONLY OS-specific code
-    __init__.py                 data types (MemoryInfo, DiskInfo, NetTotals, GpuInfo, PingResult, Unavailable + reason
-                                codes), current(), use() (tests)
+    __init__.py                 data types (MemoryInfo, DiskInfo, NetTotals, GpuInfo, PingResult, WifiLink, Unavailable +
+                                reason codes), signal_from_rssi(), current(), use() (tests)
     common.py                   BasePlatform: psutil numbers, drive/loopback filtering, find_program / program_path (the app's
                                 programs folder first), stream_program (runs a helper program through process.stream), ping through an
-                                ICMP socket, dns_servers() (dnspython), default router / connection type (none), set_app_identity (no-op)
+                                ICMP socket, dns_servers() (dnspython), default router / connection type / Wi-Fi link (none),
+                                set_app_identity (no-op)
     icmp.py                     unprivileged ICMP socket ping, ping-program output reader (Mac); no Windows code
     windows.py                  APPDATA, drive letters, nvidia-smi; IpHelper = ping (IcmpSendEcho), router and kind of
-                                connection (GetBestRoute, GetIfEntry) through ctypes, language-independent;
+                                connection (GetBestRoute, GetIfEntry) through ctypes, language-independent; WlanApi = Wi-Fi
+                                signal %, dBm and link speed (wlanapi: WlanQueryInterface, never the network's name);
                                 set_app_identity (own AppUserModelID: the taskbar shows the app's icon, not Python's)
     mac.py                      ~/Library/Application Support, /Volumes, ioreg GPU use, sizes in 1000s like Finder;
-                                router + interface (`route -n get default`), Wi-Fi or cable (`networksetup`), ping
+                                router + interface (`route -n get default`), Wi-Fi or cable (`networksetup`), ping;
+                                Wi-Fi signal + link speed (`system_profiler -json SPAirPortDataType`, never the name)
     process.py                  run()/stream(): no shell, no console window, whole tree stopped on timeout/cancel
 features/overview/              the Overview tool
   feature.py                    spec read by the registry: ID, ORDER, title(), build(ctx)
   logic.py                      Sampler (no Qt): readings → rows with verdicts; the thresholds; number formatting
   ui.py                         OverviewPage: verdict top left, one row per part; Ticker every 1 s while visible
   texts.py (+ _es_mx), tests/test_overview.py
+features/wizard/                the slow-internet wizard (ORDER 15)
+  feature.py                    spec read by the registry
+  logic.py                      no Qt: run() = the checks in order, stopping at the first clear cause; each rule is a small
+                                function (link_check, wifi_check, ping_series + ping_checks, dns_check, speed_check,
+                                conclude); the wizard's own constants (60 pings 0.1 s apart, Wi-Fi signal and "below your
+                                usual" limits) at the top; every other threshold comes from core.checks
+  ui.py                         WizardPage: verdict + "What to do" at the top, the button with Cancel and progress, the
+                                checklist (waiting → checking → badge, finding and numbers; "Not checked" after the cause)
+  texts.py (+ _es_mx), tests/test_wizard.py, tests/test_wizard_ui.py
 features/latency/               the Latency monitor (ORDER 20)
   feature.py                    spec + settings_section(ctx) (the targets, shown by Settings)
   logic.py                      Monitor (no Qt): pings router + public server together, rolling hour, verdict, minute
-                                summaries into core.history; every threshold is a named constant at the top
+                                summaries into core.history; thresholds from core.checks.ping
   timeline.py                   Timeline: QtCharts delay lines + lost-ping marks below zero
   ui.py                         LatencyPage: verdict, two rows, range selector, timeline; Ticker 1 s while visible
   settings_ui.py                the router / public server fields inside Settings
   texts.py (+ _es_mx), tests/test_latency.py
 features/dns/                   the DNS tools (ORDER 30)
-  feature.py, logic.py          lookup() and compare() with dnspython (no Qt); ask() never raises, no answer = a result
+  feature.py, logic.py          lookup() and compare() in the DNS tool's words (no Qt); asking and the rules in core.checks.dns
   ui.py                         DnsPage: name, server, Look up / Compare (background jobs, Cancel)
   texts.py (+ _es_mx), tests/test_dns.py
 features/speedtest/             the Speed test (ORDER 40)
   feature.py                    spec + settings_section(ctx) (the test server, shown by Settings)
-  logic.py                      no Qt: run_test() starts librespeed-cli (`--json-stream --concurrent 6`) through
-                                platform.stream_program, reads its event lines, builds a SpeedRow, saves it; assess() = the
-                                verdict from the named thresholds (ACTIVITIES); list_servers() reads `--list`; summarise()
+  logic.py                      no Qt: list_servers() reads `--list`; summarise(), chart periods, the fast-connection note;
+                                run_test() and assess() are core.checks.speed's (re-exported for the page)
   chart.py                      HistoryChart: QtCharts date axis, download+upload or ping+jitter over time
   ui.py                         SpeedPage: verdict, Start/Cancel + progress, last result rows, history chart; Limited badge +
                                 Install button while librespeed-cli is missing
   settings_ui.py                the test server picker inside Settings (the list loads only on a click)
   texts.py (+ _es_mx), tests/test_speedtest.py, tests/test_speedtest_ui.py
 tests/                          test_core, test_jobs, test_platform, test_network_platform, test_history, test_install,
-                                test_verdict, test_language, test_app
+                                test_verdict, test_language, test_app, test_checks_ping / _dns / _speed (core.checks;
+                                the tools' tests import the fakes and samples from these)
 docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...)
 ```
 
@@ -121,13 +141,18 @@ docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...)
 3. **OS-specific code only in `core/platform/`.** Tools ask `ctx.platform`; they never run OS commands themselves.
    `app/selftest.py` starts pytest through `core.platform.process` too.
 4. **Features never import each other** (nor `app`). A tool that fails to load or build shows an error page; the rest
-   keeps working. Deleting a tool's folder breaks nothing else. Tools that combine others (the wizard) go through `core`.
+   keeps working. Deleting a tool's folder breaks nothing else. Tools that combine others (the wizard) go through `core`:
+   a rule or runner that a second tool needs moves into `core/checks/` with its tests (decided in M4: the ping
+   thresholds and targets, asking and judging DNS servers, running and judging a speed test), so each threshold exists
+   once. `core.checks` returns statuses and numbers (DNS: a `Finding` kind); each tool keeps its own words. Only the
+   speed test's texts moved too, because its progress and verdict sentences are the same in both tools.
 5. **`logic.py` has no Qt.** Slow work (commands, network, scans) runs as a `Job` or `Ticker`; nothing slow before the
    window appears (the first Overview reading starts once the page is shown).
 6. **Packaging-ready:** every data path comes from `core/paths.py` (user data folder), never from the code folder.
 7. **Never touches the owner's files.** The storage explorer (M9) only reads sizes and opens Explorer/Finder.
 8. **Outbound connections only:** the Latency monitor's pings (your router and one public server, 1.1.1.1 by default,
-   only while its page is open), the speed test (a LibreSpeed server, only when Start is clicked; the server list
+   only while its page is open), the wizard (only when its button is clicked: 60 pings each to the same two targets, the
+   DNS name `one.one.one.one` asked of your DNS and three public ones, one speed test), the speed test (a LibreSpeed server, only when Start is clicked; the server list
    from librespeed.org only when "Get the server list" is clicked), public IP / leak service, DNS queries the user
    triggers, helper-program downloads from each program's publisher (pinned versions, checksums, only after the
    owner clicks Install; never system-wide, never admin). No telemetry: librespeed-cli is not given `--share`, so
@@ -188,7 +213,32 @@ docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...)
   tar.gz on Mac; never a path from inside the archive, never extractall) → `programs/<name>.exe.new` → replace. Cancel or a
   failure removes the partial files. librespeed-cli 1.0.15: Windows `windows_amd64.zip` (4.1 MB), Mac `darwin_arm64.tar.gz`
   (3.8 MB); the checksums are those of the release's own `checksums.txt` and of GitHub's asset digests (both checked).
-- **Wizard (M4):** runs the network checks in order and stops at the first clear cause; reads `core.history`.
+- **Slow-internet wizard (M4):** the button → one job (`ctx.jobs`) → `wizard.logic.run`; each check is sent to the page
+  as it starts and ends (a Qt signal relays it from the job's thread), `job.report` moves one progress bar (connection
+  0-2 %, router 2-10, internet 10-18, DNS 18-24, speed 24-100). In order, stopping at the first clear cause:
+  1. **Connection:** `platform.connection_type()` + `default_gateway()` (the computer's own router, even when another
+     one is typed). No kind of connection and no route out (`NO_GATEWAY`) = "not connected", a critical verdict. On
+     Wi-Fi also `platform.wifi_link()`: signal < 40 % (about -80 dBm) warning, < 20 % (about -90 dBm) critical; hidden
+     details (Location permission) or no reading = Limited with the reason. A weak signal never stops the wizard: it is
+     added to a later home-network or speed cause, or becomes the verdict if nothing else is found.
+  2. **Router:** 60 pings 0.1 s apart (the Latency monitor's 60-ping window, faster), stopping after 5 unanswered from
+     the start or once 6 are lost (already critical). Same thresholds (`core.checks.ping`). Answers but lossy / slow →
+     "your home network" (internet not pinged). Never answers → decided with step 3.
+  3. **Internet:** the same to the public server. Router silent + internet fine = the router ignores pings: Limited
+     ("check the address you typed in Settings" when one is typed). Both silent → home network (critical). Router fine,
+     internet silent / lossy / slow → "beyond your router: your internet provider". Router unknown (no address, VPN) →
+     the internet alone, worded as unsure. No pings allowed at all → both Limited, the wizard goes on.
+  4. **DNS:** `core.checks.dns` asks `one.one.one.one` (the same addresses everywhere) 3 times of your DNS (up to 3) and
+     Cloudflare, Google, Quad9. Your DNS silent, much slower than a public one, giving other answers, or nobody
+     answering → a cause with what to do. Slow everywhere → a hint only.
+  5. **Speed:** `core.checks.speed.run_test` (saved in the history like any test; not installed → Limited, not a
+     cause), then compared with earlier tests over the same kind of connection in the last 90 days (at least 3; usual =
+     median): download or upload ≥ 30 % below usual → warning, "about 40 % below your usual" (rounded to 5); plus
+     `assess()` (what the speed is good for). Warning / critical → the cause.
+  The verdict: the cause (what is wrong, why) + "What to do" (the wizard only suggests; it changes nothing), the rows
+  after it "Not checked". No cause: the worst hint, else "No problem found" (worded without the router when it could not
+  be checked). Cancel stops the pings within about a second, DNS at once and the speed test's program at once (stopped
+  on a thread of its own so the window never waits). The wizard's own result is not saved (only its speed test).
 
 ## 6. Data on disk
 
@@ -201,7 +251,8 @@ docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...)
 
 Settings keys: `language` (`en`, `es-MX`, or null until chosen), `setup_done`, `history_days` (365; no screen for it
 yet), `latency_router` (`''` = the router the computer uses) and `latency_public` (`1.1.1.1`); the last two are edited
-in Settings → Latency monitor; `speedtest_server` (`''` = automatic, else LibreSpeed's server number) and
+in Settings → Latency monitor and also used by the wizard (`core.checks.ping` reads them); the wizard has no settings
+of its own; `speedtest_server` (`''` = automatic, else LibreSpeed's server number) and
 `speedtest_server_name` (its name, only to show it), edited in Settings → Speed test. History table `latency`: one row
 per minute per target (`time`, `target`, `address`, `connection`, `sent`, `lost`, `avg_ms`, `max_ms`). History table
 `speedtest`: one row per test (`time`, `connection` = wifi / wired / other / unknown, `server` = its name, `download` and
@@ -213,7 +264,7 @@ tables. The environment variable
 ## 7. Design
 
 Research: `~/.claude/design-notes.md` ("Signs of AI-made design", "Dark desktop tools", "Status and health
-dashboards"). Direction: **calm diagnostic instrument**, same family as Audio Multitool, dense and table-first.
+dashboards", "Step-by-step checks / troubleshooters"). Direction: **calm diagnostic instrument**, same family as Audio Multitool, dense and table-first.
 All colours live in `core/theme.py` (`PALETTE`, `STATUS_COLOURS`).
 
 | Role | Colour | Contrast on bg |
@@ -234,7 +285,9 @@ so they always mean status. Rules: never colour alone (`StatusBadge` = colour + 
 left; no gradients, glow, glass, shadows, speedometer dials, emoji icons or made-up health scores; native fonts (Segoe
 UI on Windows, the system font on a Mac, sizes × 4/3 there); usage bars are neutral grey (status is the badge's job);
 Audio Multitool's button rule (rounded, 100 ms hover fade in three steps via `hin`/`hout`, pressed/focus/disabled
-looks). The app icon is a pulse line drawn in code (no image files).
+looks). The app icon is a pulse line drawn in code (no image files). The wizard is a checklist in the same table
+style: a badge (or a dim "Waiting" / "Checking…" / "Not checked") | the step | what was found, with its numbers dim
+below; no spinners or step graphics, the one progress bar shows activity; steps after the cause are neutral, never red.
 
 ## 8. Language
 
@@ -252,17 +305,19 @@ Run tests) stays English.
 | Set up (Mac) | `python3 -m venv .venv` then `.venv/bin/python -m pip install -r requirements.txt` |
 | Desktop shortcut (Windows) | `.venv\Scripts\python make_shortcut.py` |
 | Start | Desktop shortcut (Windows) or `Start Health Multitool.command` (Mac); or `.venv` python `run.pyw` |
-| Tests | `python -m pytest -q` (about 6 s, 370 tests), or Settings → Advanced → Run tests |
+| Tests | `python -m pytest -q` (about 9 s, 481 tests), or Settings → Advanced → Run tests |
 
 Tests use fake OS answers: `conftest.FakePsutil`, saved `nvidia-smi` / `ioreg` / `route` / `networksetup` / `ping` outputs, a
 fake IP Helper and a fake ICMP socket (`tests/test_platform.py`, `tests/test_network_platform.py`), fake DNS servers and
-fake clocks in the tool tests; the speed test with the saved output of a real librespeed-cli 1.0.15 run (JSON lines and
-`--list`) and a fake program runner, installs with a fake download (`core.install.download_file` replaced). Two tests call the real Windows IP Helper (skipped elsewhere).
+fake clocks in the tool tests; the wizard with a fake platform, fake DNS, a fake clock and a fake speed test; Wi-Fi
+with a fake WLAN library and a saved-style `system_profiler` JSON; the speed test with the saved output of a real librespeed-cli 1.0.15 run (JSON lines and
+`--list`) and a fake program runner, installs with a fake download (`core.install.download_file` replaced). Two tests call the real Windows IP Helper and one the real WLAN library (skipped elsewhere).
 Not covered by automatic tests: the look (checked by eye on Windows), real Mac behaviour (only fake outputs: the ICMP
 socket, `route`, `networksetup`, `ping`, `ioreg`), ping and DNS on a Spanish Windows (nothing parsed from text, so no
 difference expected, but not run there), the real network (tests never connect; a real test and a real install were run
 by hand on Windows), the Mac download (`darwin_arm64.tar.gz`) and running librespeed-cli on a Mac, a GPU other than NVIDIA
-on Windows, Run tests' button in the real window.
+on Windows, Run tests' button in the real window, a real Wi-Fi signal reading (the Windows test PC is wired: only "no
+Wi-Fi" was read for real; the Mac's `system_profiler` keys are from its documentation, not from a real run).
 
 **Add a tool:** make `features/<name>/` with `feature.py` (`ID`, `ORDER`, `title()`, `build(ctx)`), `logic.py` (no Qt),
 `ui.py`, `texts.py` + `texts_es_mx.py` (add the module to `TEXT_MODULES` in `tests/test_language.py`) and `tests/`.

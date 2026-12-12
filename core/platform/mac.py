@@ -1,13 +1,16 @@
 """macOS: data folder in ~/Library/Application Support, volumes under /Volumes, and the GPU's use read from the
 system registry with ``ioreg`` (no admin rights). Macs that don't report it there say "not available on this Mac".
+The Wi-Fi link (signal, link speed) comes from ``system_profiler -json SPAirPortDataType`` (no admin; its JSON keys are
+not translated); the network's name is never read.
 """
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
 from . import (CONNECTION_OTHER, CONNECTION_UNKNOWN, CONNECTION_WIFI, CONNECTION_WIRED, MAC_GPU, NO_GATEWAY, NO_PING,
-               GpuInfo, Unavailable, icmp)
+               NO_WIFI, NOT_SUPPORTED, WIFI_LOCATION, GpuInfo, Unavailable, WifiLink, icmp, signal_from_rssi)
 from .common import BasePlatform
 from ..errors import ProgramProblem
 
@@ -41,6 +44,45 @@ def connection_kind(port: str | None) -> str:
     if 'ethernet' in lowered or 'lan' in lowered:
         return CONNECTION_WIRED
     return CONNECTION_OTHER
+
+
+_DBM = re.compile(r'-?\d+')
+
+
+def _number(value) -> float | None:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def parse_airport(text: str):
+    """The connected Wi-Fi link from ``system_profiler -json SPAirPortDataType``, or Unavailable: NO_WIFI when no Wi-Fi
+    interface is connected, WIFI_LOCATION when one is connected but its details are hidden (no Location permission).
+    Only the signal ("-56 dBm / -92 dBm": strength / noise) and the link rate are read, never the network's name."""
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return Unavailable(NOT_SUPPORTED)
+    entries = data.get('SPAirPortDataType') if isinstance(data, dict) else None
+    connected = False
+    for entry in entries if isinstance(entries, list) else []:
+        interfaces = entry.get('spairport_airport_interfaces') if isinstance(entry, dict) else None
+        for interface in interfaces if isinstance(interfaces, list) else []:
+            if not isinstance(interface, dict):
+                continue
+            current = interface.get('spairport_current_network_information')
+            if not isinstance(current, dict):
+                connected |= interface.get('spairport_status_information') == 'spairport_status_connected'
+                continue
+            strength = _DBM.search(str(current.get('spairport_signal_noise') or ''))
+            rssi = int(strength.group()) if strength else None
+            rate = _number(current.get('spairport_network_rate'))
+            if rssi is None and not rate:
+                connected = True
+                continue
+            return WifiLink(signal_from_rssi(rssi) if rssi is not None else None, rssi, rate or None)
+    return Unavailable(WIFI_LOCATION if connected else NO_WIFI)
 
 
 def parse_ioreg(text: str) -> list[GpuInfo]:
@@ -121,6 +163,16 @@ class MacPlatform(BasePlatform):
         except ProgramProblem:
             return Unavailable(NO_PING)
         return icmp.parse_ping_output(result.code, result.out + result.err)
+
+    def wifi_link(self):
+        program = self.find_program('system_profiler')
+        if program is None:
+            return Unavailable(NOT_SUPPORTED)
+        try:
+            result = self.runner([program, '-json', 'SPAirPortDataType'], timeout=30)
+        except ProgramProblem:
+            return Unavailable(NOT_SUPPORTED)
+        return parse_airport(result.out) if result.code == 0 else Unavailable(NOT_SUPPORTED)
 
     def gpus(self):
         program = self.find_program('ioreg')

@@ -27,51 +27,7 @@ def steady(key, ms, count=60):
     return target(key, [ms] * count)
 
 
-# ----- numbers in words -----
-
-@pytest.mark.parametrize('value, text', [(0.4, '0.4'), (9.96, '10.0'), (10.4, '10'), (123.6, '124')])
-def test_delay_in_words(value, text):
-    assert logic.format_ms(value) == text
-
-
-@pytest.mark.parametrize('value, text', [(0, '0'), (1.7, '1.7'), (5.0, '5'), (12.4, '12'), (100, '100')])
-def test_loss_in_words(value, text):
-    assert logic.format_percent(value) == text
-
-
-# ----- statistics and thresholds -----
-
-def test_no_pings_no_stats():
-    assert logic.stats_of([]) is None
-
-
-def test_stats_count_loss_and_average():
-    stats = logic.stats_of(pings(10, None, 20, None))
-    assert (stats.sent, stats.lost, stats.loss, stats.average, stats.latest) == (4, 2, 50.0, 15.0, None)
-    assert not stats.down
-
-
-def test_down_needs_five_pings_in_a_row_without_an_answer():
-    assert not logic.stats_of(pings(5, 5, None, None, None, None)).down      # only four in a row
-    assert logic.stats_of(pings(5, None, None, None, None, None)).down
-    assert not logic.stats_of(pings(None, None, None)).down                  # too few to say
-
-
-@pytest.mark.parametrize('lost, status', [(0, Status.GOOD), (1, Status.GOOD), (2, Status.WARNING),
-                                          (5, Status.WARNING), (6, Status.CRITICAL)])
-def test_loss_rule_over_sixty_pings(lost, status):
-    items = [None] * lost + [5] * (60 - lost)
-    items = items[::2] + items[1::2]          # spread out, so it is never five lost pings in a row
-    assert target(logic.ROUTER, items).status == status
-
-
-@pytest.mark.parametrize('key, ms, status', [
-    (logic.ROUTER, 29.9, Status.GOOD), (logic.ROUTER, 30, Status.WARNING), (logic.ROUTER, 99, Status.WARNING),
-    (logic.ROUTER, 100, Status.CRITICAL),
-    (logic.PUBLIC, 99, Status.GOOD), (logic.PUBLIC, 100, Status.WARNING), (logic.PUBLIC, 249, Status.WARNING),
-    (logic.PUBLIC, 250, Status.CRITICAL)])
-def test_delay_rule_differs_for_the_router_and_the_internet(key, ms, status):
-    assert steady(key, ms).status == status
+# ----- targets -----
 
 
 def test_a_target_with_too_few_pings_has_no_verdict_yet():

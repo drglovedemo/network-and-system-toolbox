@@ -9,7 +9,8 @@ import pytest
 from core import language
 
 TEXT_MODULES = ['core.texts', 'app.texts', 'app.setup.texts', 'features.overview.texts', 'features.latency.texts',
-                'features.dns.texts', 'features.speedtest.texts']
+                'features.dns.texts', 'features.speedtest.texts', 'core.checks.texts',
+                'features.wizard.texts']
 
 
 def _fields(text) -> set[str]:

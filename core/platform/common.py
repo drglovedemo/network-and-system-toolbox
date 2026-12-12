@@ -116,6 +116,11 @@ class BasePlatform:
         """How this computer reaches the network: CONNECTION_WIFI, _WIRED, _OTHER (VPN, mobile…) or _UNKNOWN."""
         return CONNECTION_UNKNOWN
 
+    def wifi_link(self):
+        """The Wi-Fi link in use (a WifiLink: signal, strength, link speed; never the network's name), or Unavailable:
+        NO_WIFI (not on Wi-Fi), WIFI_LOCATION (hidden without Location permission) or NOT_SUPPORTED."""
+        return Unavailable(NOT_SUPPORTED)
+
     @staticmethod
     def is_ipv4(host: str) -> bool:
         try:

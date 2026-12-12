@@ -72,7 +72,9 @@ def stream(args, *, on_stdout=None, on_stderr=None, cancel=None, cwd=None) -> in
         raise ProgramProblem(texts.CANNOT_START.format(program=_name(args), reason=error.strerror or error)) from error
 
     def stop():
-        kill_tree(process)
+        # Cancel is pressed on the window's thread, and stopping a program tree (taskkill) takes about 0.15 s:
+        # do it on a thread of its own so the window never waits for it.
+        threading.Thread(target=kill_tree, args=(process,), name='stop program', daemon=True).start()
 
     if cancel:
         cancel.attach(stop)

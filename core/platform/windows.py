@@ -1,15 +1,19 @@
 """Windows: data folder in %APPDATA%, drive letters, the NVIDIA GPU through nvidia-smi (comes with the NVIDIA
 driver; usage and temperature need no admin rights), and the network path (router, kind of connection, ping) asked
 from Windows itself through its IP Helper library (``iphlpapi``), so nothing depends on the language Windows speaks
-and nothing needs admin rights.
+and nothing needs admin rights. The Wi-Fi link (signal, link speed) comes from the Native Wi-Fi library (``wlanapi``)
+the same way; the network's name is never read.
 """
 from __future__ import annotations
 
 import ipaddress
 from pathlib import Path
 
+from typing import NamedTuple
+
 from . import (CONNECTION_OTHER, CONNECTION_UNKNOWN, CONNECTION_WIFI, CONNECTION_WIRED, GPU_NO_ANSWER, NO_GATEWAY,
-               NO_NVIDIA_SMI, NO_PING, PING_TIMEOUT, PING_UNREACHABLE, GpuInfo, PingResult, Unavailable)
+               NO_NVIDIA_SMI, NO_PING, NO_WIFI, NOT_SUPPORTED, PING_TIMEOUT, PING_UNREACHABLE, WIFI_LOCATION, GpuInfo,
+               PingResult, Unavailable, WifiLink, signal_from_rssi)
 from .common import BasePlatform
 from ..errors import ProgramProblem
 
@@ -140,12 +144,160 @@ class IpHelper:
         return function(*args)
 
 
+# ----- the Native Wi-Fi library (wlanapi.dll) -----
+WLAN_CLIENT_VERSION = 2                 # Windows Vista and later
+WLAN_CONNECTED = 1                      # wlan_interface_state_connected
+OPCODE_CURRENT_CONNECTION = 7           # wlan_intf_opcode_current_connection: signal quality and link speed
+OPCODE_RSSI = 0x10000102                # wlan_intf_opcode_rssi: signal strength in dBm
+ERROR_ACCESS_DENIED = 5                 # Windows 11 answers this when apps may not use Location (Wi-Fi details)
+
+
+class WlanReading(NamedTuple):
+    status: int                         # 0 = read; otherwise the Windows error code (5 = Location permission)
+    quality: int | None = None          # 0-100 %
+    rssi: int | None = None             # dBm
+    rx_kbps: int | None = None          # the link's receive rate
+
+
+def _wlan_structures():
+    """The ctypes layouts of wlanapi.h (built on first use, only on Windows). The network's name and the router's
+    hardware address are in these structures, but the app never reads those fields."""
+    import ctypes
+    from ctypes import wintypes
+
+    class Guid(ctypes.Structure):
+        _fields_ = [('Data1', ctypes.c_ulong), ('Data2', ctypes.c_ushort), ('Data3', ctypes.c_ushort),
+                    ('Data4', ctypes.c_ubyte * 8)]
+
+    class InterfaceInfo(ctypes.Structure):              # WLAN_INTERFACE_INFO
+        _fields_ = [('InterfaceGuid', Guid), ('strInterfaceDescription', ctypes.c_wchar * 256),
+                    ('isState', ctypes.c_uint)]
+
+    class InterfaceList(ctypes.Structure):              # WLAN_INTERFACE_INFO_LIST
+        _fields_ = [('dwNumberOfItems', wintypes.DWORD), ('dwIndex', wintypes.DWORD),
+                    ('InterfaceInfo', InterfaceInfo * 1)]
+
+    class Association(ctypes.Structure):                # WLAN_ASSOCIATION_ATTRIBUTES
+        _fields_ = [('uSSIDLength', ctypes.c_ulong), ('ucSSID', ctypes.c_ubyte * 32), ('dot11BssType', ctypes.c_uint),
+                    ('dot11Bssid', ctypes.c_ubyte * 6), ('dot11PhyType', ctypes.c_uint),
+                    ('uDot11PhyIndex', ctypes.c_ulong), ('wlanSignalQuality', ctypes.c_ulong),
+                    ('ulRxRate', ctypes.c_ulong), ('ulTxRate', ctypes.c_ulong)]
+
+    class Connection(ctypes.Structure):                 # WLAN_CONNECTION_ATTRIBUTES (up to the association part)
+        _fields_ = [('isState', ctypes.c_uint), ('wlanConnectionMode', ctypes.c_uint),
+                    ('strProfileName', ctypes.c_wchar * 256), ('wlanAssociationAttributes', Association)]
+
+    return InterfaceInfo, InterfaceList, Connection
+
+
+class WlanApi:
+    """The questions put to ``wlanapi.dll`` through ctypes. Loaded on first use (and only on Windows). Tests use a
+    fake with the same ``read`` method."""
+
+    def __init__(self):
+        self._dll = None
+
+    def _api(self):
+        if self._dll is None:
+            import ctypes
+            from ctypes import wintypes
+            dll = ctypes.WinDLL('wlanapi')
+            dll.WlanOpenHandle.argtypes = [wintypes.DWORD, ctypes.c_void_p, ctypes.POINTER(wintypes.DWORD),
+                                           ctypes.POINTER(wintypes.HANDLE)]
+            dll.WlanCloseHandle.argtypes = [wintypes.HANDLE, ctypes.c_void_p]
+            dll.WlanEnumInterfaces.argtypes = [wintypes.HANDLE, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
+            dll.WlanQueryInterface.argtypes = [wintypes.HANDLE, ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p,
+                                               ctypes.POINTER(wintypes.DWORD), ctypes.POINTER(ctypes.c_void_p),
+                                               ctypes.c_void_p]
+            dll.WlanFreeMemory.argtypes = [ctypes.c_void_p]
+            for name in ('WlanOpenHandle', 'WlanCloseHandle', 'WlanEnumInterfaces', 'WlanQueryInterface'):
+                getattr(dll, name).restype = wintypes.DWORD
+            self._dll = dll
+        return self._dll
+
+    def read(self) -> WlanReading | None:
+        """The first connected Wi-Fi adapter's link, or None when no Wi-Fi adapter is connected (or there is none)."""
+        import ctypes
+        from ctypes import wintypes
+        dll = self._api()
+        info_type, list_type, _ = _wlan_structures()
+        negotiated, handle = wintypes.DWORD(), wintypes.HANDLE()
+        if dll.WlanOpenHandle(WLAN_CLIENT_VERSION, None, ctypes.byref(negotiated), ctypes.byref(handle)) != 0:
+            return None                 # no Wi-Fi service running: a computer without Wi-Fi
+        try:
+            found = ctypes.c_void_p()
+            if dll.WlanEnumInterfaces(handle, None, ctypes.byref(found)) != 0 or not found.value:
+                return None
+            try:
+                listing = ctypes.cast(found, ctypes.POINTER(list_type)).contents
+                count = int(listing.dwNumberOfItems)
+                if count == 0:
+                    return None
+                items = ctypes.cast(ctypes.addressof(listing.InterfaceInfo), ctypes.POINTER(info_type * count)).contents
+                for item in items:
+                    if item.isState == WLAN_CONNECTED:
+                        return self._link(dll, handle, item.InterfaceGuid)
+                return None
+            finally:
+                dll.WlanFreeMemory(found)
+        finally:
+            dll.WlanCloseHandle(handle, None)
+
+    @staticmethod
+    def _query(dll, handle, guid, opcode):
+        """(status, pointer to the answer). The caller frees the answer with WlanFreeMemory."""
+        import ctypes
+        from ctypes import wintypes
+        size, data = wintypes.DWORD(), ctypes.c_void_p()
+        status = dll.WlanQueryInterface(handle, ctypes.byref(guid), opcode, None, ctypes.byref(size),
+                                        ctypes.byref(data), None)
+        return status, data
+
+    def _rssi(self, dll, handle, guid) -> int | None:
+        import ctypes
+        status, data = self._query(dll, handle, guid, OPCODE_RSSI)
+        if status != 0 or not data.value:
+            return None
+        try:
+            return int(ctypes.c_long.from_address(data.value).value)
+        finally:
+            dll.WlanFreeMemory(data)
+
+    def _link(self, dll, handle, guid) -> WlanReading:
+        import ctypes
+        _, _, connection_type = _wlan_structures()
+        status, data = self._query(dll, handle, guid, OPCODE_CURRENT_CONNECTION)
+        if status != 0 or not data.value:
+            rssi = self._rssi(dll, handle, guid)            # sometimes still allowed when the full answer is not
+            return WlanReading(0, None, rssi, None) if rssi is not None else WlanReading(status or 1)
+        try:
+            link = ctypes.cast(data, ctypes.POINTER(connection_type)).contents.wlanAssociationAttributes
+            quality, rate = int(link.wlanSignalQuality), int(link.ulRxRate)
+        finally:
+            dll.WlanFreeMemory(data)
+        return WlanReading(0, quality, self._rssi(dll, handle, guid), rate)
+
+
+def wifi_from_reading(reading: WlanReading | None):
+    """A WlanApi reading → WifiLink, or Unavailable with the reason."""
+    if reading is None:
+        return Unavailable(NO_WIFI)
+    if reading.status == ERROR_ACCESS_DENIED:
+        return Unavailable(WIFI_LOCATION)
+    if reading.status != 0:
+        return Unavailable(NOT_SUPPORTED)
+    signal = reading.quality if reading.quality is not None else (
+        signal_from_rssi(reading.rssi) if reading.rssi is not None else None)
+    return WifiLink(signal, reading.rssi, reading.rx_kbps / 1000 if reading.rx_kbps else None)
+
+
 class WindowsPlatform(BasePlatform):
     name = 'windows'
 
-    def __init__(self, *, iphelper=None, **kwargs):
+    def __init__(self, *, iphelper=None, wlan=None, **kwargs):
         super().__init__(**kwargs)
         self.iphelper = iphelper or IpHelper()
+        self.wlan = wlan or WlanApi()
 
     def user_data_root(self) -> Path:
         base = self.env.get('APPDATA')
@@ -220,3 +372,9 @@ class WindowsPlatform(BasePlatform):
         except OSError:
             return Unavailable(NO_PING)
         return ping_result(status, (self.clock() - started) * 1000.0)
+
+    def wifi_link(self):
+        try:
+            return wifi_from_reading(self.wlan.read())
+        except (OSError, AttributeError):       # no wlanapi.dll (Windows without Wi-Fi support) or no such function
+            return Unavailable(NO_WIFI)

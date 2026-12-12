@@ -1,5 +1,6 @@
 """DNS tools: cleaning a typed name, asking with fake DNS servers (real dnspython exceptions), the verdicts for one
-server and for the comparison, cancelling, and the page."""
+server and for the comparison (in this tool's words), cancelling, and the page. Asking and the rules themselves are
+tested in tests/test_checks_dns.py (core.checks.dns)."""
 from __future__ import annotations
 
 import types
@@ -9,49 +10,9 @@ import dns.resolver
 import pytest
 
 from core.errors import Cancelled
-from core.platform import NO_DNS, Unavailable
-from core.platform.common import BasePlatform
 from core.verdict import Status
 from features.dns import logic
-
-
-class Clock:
-    def __init__(self):
-        self.now = 50.0
-
-    def __call__(self):
-        return self.now
-
-
-class FakeDns:
-    """Fake DNS servers. ``servers[address]`` is how that server answers: ``(milliseconds, addresses)`` for an answer,
-    or an exception to raise (after the time it takes). ``kinds`` can hold answers for 'AAAA' as ('AAAA', address)."""
-
-    def __init__(self, clock, servers):
-        self.clock, self.servers = clock, servers
-        self.questions = []
-
-    def factory(self, address):
-        outer = self
-
-        class Resolver:
-            def resolve(self, name, kind, lifetime=None):
-                outer.questions.append((address, name, kind))
-                answer = outer.servers[address]
-                if isinstance(answer, dict):
-                    answer = answer.get(kind, dns.resolver.NoAnswer())
-                if isinstance(answer, BaseException):
-                    outer.clock.now += 0.002
-                    raise answer
-                ms, addresses = answer
-                outer.clock.now += ms / 1000
-                return [types.SimpleNamespace(address=a) for a in addresses]
-        return Resolver()
-
-
-def fake(servers):
-    clock = Clock()
-    return FakeDns(clock, servers), clock
+from tests.test_checks_dns import fake, system_with
 
 
 # ----- the typed name -----
@@ -62,25 +23,6 @@ def fake(servers):
     ('example.com.', 'example.com'), ('', ''), ('   ', '')])
 def test_clean_name(typed, name):
     assert logic.clean_name(typed) == name
-
-
-# ----- asking -----
-
-@pytest.mark.parametrize('error, code', [
-    (dns.resolver.NXDOMAIN(), 'nxdomain'), (dns.resolver.NoAnswer(), 'no_answer'),
-    (dns.resolver.LifetimeTimeout(timeout=2, errors=[]), 'timeout'), (dns.resolver.NoNameservers(), 'refused'),
-    (dns.exception.DNSException('x'), 'failed'), (OSError('network is unreachable'), 'failed'),
-    (ValueError('bad label'), 'failed')])
-def test_a_server_that_does_not_answer_is_a_result_with_a_reason(error, code):
-    server, clock = fake({'9.9.9.9': error})
-    answer = logic.ask('example.com', '9.9.9.9', factory=server.factory, clock=clock)
-    assert not answer.ok and answer.error == code and answer.addresses == ()
-
-
-def test_an_answer_has_sorted_addresses_and_the_time_it_took():
-    server, clock = fake({'1.1.1.1': (23.0, ['9.9.9.9', '1.2.3.4'])})
-    answer = logic.ask('example.com', '1.1.1.1', factory=server.factory, clock=clock)
-    assert answer.ok and answer.addresses == ('1.2.3.4', '9.9.9.9') and answer.ms == pytest.approx(23.0)
 
 
 # ----- one name, one server -----
@@ -124,34 +66,6 @@ def test_a_lookup_without_an_answer_says_why(answer, status, words):
 def test_lookup_texts_exist_in_spanish(in_language):
     server, clock = fake({'1.1.1.1': {'A': (150, ['1.2.3.4'])}})
     assert logic.lookup('example.com', CF, factory=server.factory, clock=clock).verdict.text
-
-
-def test_the_exact_speed_limits():
-    assert [logic._slowness(ms) for ms in (None, 99.9, 100, 299.9, 300)] == [
-        Status.CRITICAL, Status.GOOD, Status.WARNING, Status.WARNING, Status.CRITICAL]
-
-
-# ----- the servers to compare -----
-
-def system_with(fake_ps, servers):
-    return BasePlatform(ps=fake_ps, dns_config=lambda: types.SimpleNamespace(nameservers=servers))
-
-
-def test_own_servers_come_first_and_public_ones_already_among_them_are_not_asked_twice(fake_ps):
-    found = logic.servers_for(system_with(fake_ps, ['192.168.1.1', '8.8.8.8']))
-    assert [(s.address, s.system) for s in found] == [('192.168.1.1', True), ('8.8.8.8', True),
-                                                      ('1.1.1.1', False), ('9.9.9.9', False)]
-
-
-def test_at_most_three_of_the_computers_own_servers(fake_ps):
-    found = logic.servers_for(system_with(fake_ps, ['10.0.0.1', '10.0.0.2', '10.0.0.3', '10.0.0.4']))
-    assert sum(s.system for s in found) == logic.MAX_SYSTEM_SERVERS
-
-
-def test_without_own_servers_only_the_public_ones_are_listed(fake_ps):
-    system = BasePlatform(ps=fake_ps, dns_config=lambda: 1 / 0)
-    assert system.dns_servers() == Unavailable(NO_DNS)
-    assert [s.system for s in logic.servers_for(system)] == [False, False, False]
 
 
 # ----- comparing -----

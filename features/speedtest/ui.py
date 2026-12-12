@@ -11,6 +11,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QComboBox, QGridLayout, QHBoxLayout, QProgressBar, QVBoxLayout, QWidget
 
 from core import history as histories
+from core.checks import texts as checks_texts
 from core.install_widget import InstallBox
 from core.jobs import CANCELLED, DONE
 from core.programs import LIBRESPEED, ProgramState
@@ -64,9 +65,9 @@ class SpeedPage(QWidget):
         missing.setContentsMargins(0, 0, 0, 0)
         missing.setSpacing(6)
         badge_row = QHBoxLayout()
-        self.badge = StatusBadge(Status.LIMITED, texts.NOT_INSTALLED)
+        self.badge = StatusBadge(Status.LIMITED, checks_texts.NOT_INSTALLED)
         badge_row.addWidget(self.badge)
-        badge_row.addWidget(label(texts.NOT_INSTALLED, wrap=True), 1)
+        badge_row.addWidget(label(checks_texts.NOT_INSTALLED, wrap=True), 1)
         missing.addLayout(badge_row)
         self.install_box: InstallBox | None = None
         self._missing_layout = missing
@@ -179,7 +180,7 @@ class SpeedPage(QWidget):
         self.cancel.show()
         self.progress.setRange(0, 0)
         self.progress.show()
-        self.message.setText(texts.CHOOSING_SERVER)
+        self.message.setText(checks_texts.CHOOSING_SERVER)
         system, settings = self.ctx.platform, self.ctx.settings
         job = self.ctx.jobs.submit(texts.JOB_TITLE, TOOL,
                                    lambda job: logic.run_test(system, settings, job, histories.History()), start=False)

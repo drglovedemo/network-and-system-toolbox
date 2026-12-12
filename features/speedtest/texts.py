@@ -3,36 +3,10 @@ from core import language
 
 TITLE = 'Speed test'
 JOB_TITLE = 'Speed test'
-AND = 'and'
 
 # ----- what the connection is good for (verdict) -----
-ACTIVITY_NAMES = {
-    'browsing': 'browsing and email',
-    'video': 'HD video',
-    'calls': 'video calls',
-    'games': 'online games',
-    'uhd': '4K video',
-}
-FINE_FOR_ALL = 'Your connection is fine for {good}.'
-FINE_BUT = 'Your connection is fine for {good}, but not for {bad}.'
-TOO_SLOW = 'Your connection is too slow, even for browsing and email. Restart your router; if it stays this slow, contact your internet provider.'
-DETAIL = '{activity}: {problems}.'
-SHORT_DOWNLOAD = 'download is {have} Mbps, it needs {need}'
-SHORT_UPLOAD = 'upload is {have} Mbps, it needs {need}'
-SHORT_PING = 'ping is {have} ms, it should be under {need}'
-SHORT_JITTER = 'jitter is {have} ms, it should be under {need}'
 
 # ----- running a test -----
-NOT_INSTALLED = 'The speed test needs the helper program librespeed-cli, which is not installed yet.'
-CHOOSING_SERVER = 'Choosing the nearest server…'
-PHASE_MESSAGES = {'ping': 'Measuring delay…', 'download': 'Measuring download…', 'upload': 'Measuring upload…'}
-PROGRESS_MESSAGES = {'ping': 'Measuring delay…', 'download': 'Measuring download… {speed} Mbps',
-                     'upload': 'Measuring upload… {speed} Mbps'}
-NOTHING_MEASURED = 'The test finished but measured nothing. Check that you are connected to the internet and try again.'
-UNKNOWN_SERVER = 'unknown server'
-NO_DETAIL = 'the program stopped with code {code}'
-TEST_FAILED = ('The speed test could not finish. Check that you are connected to the internet and try again. '
-               '({detail})')
 LIST_FAILED = 'The server list could not be loaded. Check that you are connected to the internet. ({detail})'
 TEST_CANCELLED = 'Test cancelled. Nothing was saved.'
 

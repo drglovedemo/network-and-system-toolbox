@@ -22,6 +22,8 @@ NOT_SUPPORTED = 'not_supported'             # this computer doesn't offer it at 
 NO_GATEWAY = 'no_gateway'                   # no default route: the computer knows no router (not connected, or VPN)
 NO_DNS = 'no_dns'                           # the computer has no DNS server set (not connected)
 NO_PING = 'no_ping'                         # this computer won't let the app send a ping without admin rights
+NO_WIFI = 'no_wifi'                         # no Wi-Fi adapter, or it is not connected to a Wi-Fi network
+WIFI_LOCATION = 'wifi_location'             # the system hides Wi-Fi details from apps without Location permission
 
 # Why a ping got no answer (a result, never an error), and the kinds of connection the computer is using.
 PING_TIMEOUT = 'timeout'                    # nothing came back in time (the usual sign of packet loss)
@@ -73,6 +75,19 @@ class PingResult:
     ok: bool
     ms: float | None = None
     reason: str = ''
+
+
+@dataclass(frozen=True)
+class WifiLink:
+    """The Wi-Fi link the computer is using, without its network name (never read: the owner's decision)."""
+    signal: int | None = None           # signal quality 0-100 %, as the system shows it (from dBm when only that is given)
+    rssi: int | None = None             # signal strength in dBm (about -30 excellent … -90 unusable), when given
+    rate: float | None = None           # Mbps the Wi-Fi link runs at (between the computer and the router), when given
+
+
+def signal_from_rssi(rssi: int) -> int:
+    """Signal quality from strength, the way Windows counts it: -100 dBm or weaker = 0 %, -50 dBm or stronger = 100 %."""
+    return max(0, min(100, 2 * (rssi + 100)))
 
 
 _current = None

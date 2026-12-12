@@ -8,6 +8,22 @@ Versions follow Semantic Versioning (`MAJOR.MINOR.PATCH`), written `v.X.Y.Z`:
 
 Newest first, one entry per version.
 
+## v.0.4.0 - 12 December 2026
+
+Milestone M4: the slow-internet wizard.
+
+- **Slow internet:** a new tool with one button, "Why is my internet slow?". It checks, in order: whether you are
+  connected and how (cable, Wi-Fi or other; on Wi-Fi also the signal strength and link speed, never the network's
+  name), your router, the internet beyond it, your DNS against public ones, and a speed test compared with your own
+  earlier tests ("Download is about 40 % below your usual"). It stops at the first clear problem and shows one plain
+  verdict with what to do next, and every check's numbers underneath. "Not connected" is an answer, not an error.
+  It takes about a minute, Cancel works at any step, and it changes nothing on your computer.
+- The wizard uses the same rules as the Latency monitor, the DNS tools and the Speed test (the shared rules now live in
+  one place, so a threshold can never differ between tools). Its speed test is saved in the history like any other.
+- A router address typed in Settings that does not answer is shown as "check the address you typed", not as a fault.
+- **Cancel** in the Speed test and the wizard no longer makes the window pause for a moment while the helper program
+  is stopped.
+
 ## v.0.3.0 - 12 December 2026
 
 Milestone M3: Speed test with history.
