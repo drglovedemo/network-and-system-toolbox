@@ -22,6 +22,9 @@ dist/
 reports/
 exports/
 
+# Working notes between sessions
+HANDOFF.md
+
 # OS junk
 .DS_Store
 Thumbs.db
