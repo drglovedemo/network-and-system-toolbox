@@ -32,7 +32,8 @@ jobs:
       - if: runner.os == 'macOS'
         run: echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
       - name: Install build dependencies
-        run: python -m pip install --only-binary=:all: -r requirements-build.txt
+        run: |
+          python -m pip install --only-binary=:all: -r requirements-build.txt
       - name: Check tag matches the app
         if: startsWith(github.ref, 'refs/tags/')
         run: python -c "import os, core, sys; sys.exit(core.VERSION_TEXT != os.environ['GITHUB_REF_NAME'])"
