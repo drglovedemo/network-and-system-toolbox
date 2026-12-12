@@ -4,7 +4,7 @@
 Model: Sonnet (Claude) or GPT-6.2 Sol (Codex)   Effort: high
 Why: M2 is two normal features built on a finished shell. That's code work (high), not hard enough for Opus. The plan
 also lists M2 as Sonnet · high.
-How: open a NEW session in the project folder (Windows `C:\Users\user\Documents\Claude Code Projects\network-and-system-toolbox`,
+How: open a NEW session in the project folder (Windows `%USERPROFILE%\Documents\Claude Code Projects\network-and-system-toolbox`,
 Mac `~/Documents/Claude Code Projects/network-and-system-toolbox`) and paste the prompt below.
 
 ## Prompt (copy everything in the box)

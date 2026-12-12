@@ -14,3 +14,6 @@
 - Every version gets a git tag (owner's rule): after merging a version into main, tag that commit `v.X.Y.Z` (same as
   the CHANGELOG, e.g. `git tag -a v.0.1.0 -m "v.0.1.0"`) and push it (`git push origin v.0.1.0`). Never move or
   delete a pushed tag.
+- Privacy (the repo is public): never write the owner's email, Windows username, full home paths (`C:\Users\<name>\...`,
+  `/Users/<name>/...`), tokens or real network details into tracked files or commit messages. Use `%USERPROFILE%` / `~`.
+  Commits use the GitHub noreply address set in this repo's git config.

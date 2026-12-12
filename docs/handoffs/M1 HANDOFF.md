@@ -5,7 +5,7 @@ Model: Claude Opus   Effort: high
 Why: M1 builds many connected parts at once (shell, jobs, platform layer, setup window, two languages, Run tests,
 Overview), but most of it copies Audio Multitool's proven shell, so high is enough. Go to xhigh only if it stalls.
 How: open a NEW session in the project folder and paste the prompt below. Windows:
-`C:\Users\user\Documents\Claude Code Projects\network-and-system-toolbox` · Mac:
+`%USERPROFILE%\Documents\Claude Code Projects\network-and-system-toolbox` · Mac:
 `~/Documents/Claude Code Projects/network-and-system-toolbox`. Best on Windows (the NVIDIA GPU part of the Overview
 can only be checked there).
 
