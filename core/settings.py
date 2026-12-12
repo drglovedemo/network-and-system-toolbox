@@ -17,6 +17,9 @@ from . import paths
 DEFAULTS = {
     'language': None,           # 'en' or 'es-MX'; None until chosen in the setup window (core.language.SETTING)
     'setup_done': False,        # the setup window ran to the end once
+    'history_days': 365,        # how long core.history keeps records (latency summaries, later speed tests…)
+    'latency_router': '',       # the router address to ping; '' = ask the computer which router it uses
+    'latency_public': '1.1.1.1',    # the public server to ping (an IPv4 address)
 }
 
 

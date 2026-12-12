@@ -20,7 +20,7 @@ TOOL = 'settings'
 class SettingsPage(QWidget):
     setup_requested = Signal()
 
-    def __init__(self, ctx, parent=None):
+    def __init__(self, ctx, tools=(), parent=None):
         super().__init__(parent)
         self.setObjectName('Page')
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
@@ -62,6 +62,10 @@ class SettingsPage(QWidget):
         language_row.addStretch(1)
         layout.addLayout(language_row)
         layout.addLayout(hint_row)
+
+        # ----- each tool's own settings (a tool offers them with ``settings_section(ctx)`` in its feature.py) -----
+        for tool in tools:
+            self._add_tool_section(layout, tool)
 
         # ----- helper programs -----
         layout.addWidget(label(texts.PROGRAMS, 'section'))
@@ -120,6 +124,19 @@ class SettingsPage(QWidget):
         layout.addWidget(label(texts.DATA_FOLDER.format(path=paths.data_dir()), 'dim', wrap=True, selectable=True))
         layout.addWidget(label(texts.ABOUT.format(version=VERSION_TEXT), 'dim'))
         layout.addStretch(1)
+
+    def _add_tool_section(self, layout, tool):
+        """A tool's settings under its own heading. A tool whose section fails shows nothing here: the rest of
+        Settings must keep working."""
+        make = getattr(tool.module, 'settings_section', None)
+        if not callable(make):
+            return
+        try:
+            section = make(self.ctx)
+        except Exception:
+            return
+        layout.addWidget(label(getattr(section, 'heading', tool.title), 'section'))
+        layout.addWidget(section)
 
     # ----- language -----
 

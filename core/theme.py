@@ -123,6 +123,12 @@ QComboBox::drop-down {{ border: none; width: 22px; }}
 QComboBox QAbstractItemView {{ background: {p['raised']}; border: 1px solid {p['line']};
     selection-background-color: {p['hover']}; outline: none; }}
 
+QLineEdit {{ background: {p['raised']}; border: 1px solid {p['dim']}; border-radius: 6px; padding: 5px 10px;
+    min-height: 20px; selection-background-color: {p['accent']}; selection-color: {p['background']}; }}
+QLineEdit:hover {{ border-color: {p['text']}; }}
+QLineEdit:focus {{ border-color: {p['accent']}; }}
+QLineEdit:disabled {{ color: {p['faint']}; border-color: {p['line']}; }}
+
 QProgressBar {{ background: {p['raised']}; border: none; border-radius: 3px; max-height: 6px; min-height: 6px; }}
 QProgressBar::chunk {{ background: {p['meter']}; border-radius: 3px; }}
 QProgressBar[role="progress"] {{ max-height: 8px; min-height: 8px; }}

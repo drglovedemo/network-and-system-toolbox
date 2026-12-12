@@ -34,9 +34,9 @@ def broken_tools(tmp_path, monkeypatch):
     return registry.discover(package, 'fakefeatures')
 
 
-def test_registry_finds_the_overview():
+def test_registry_finds_the_tools_in_sidebar_order():
     tools = registry.discover()
-    assert [t.id for t in tools][0] == 'overview'
+    assert [t.id for t in tools] == ['overview', 'latency', 'dns']
     assert all(t.module is not None for t in tools)
 
 
@@ -70,11 +70,34 @@ def test_window_title_sidebar_and_settings(qtbot, ctx, in_language):
     window = MainWindow(ctx)
     qtbot.addWidget(window)
     assert VERSION_TEXT in window.windowTitle()
-    assert set(window.nav) == {'overview', SETTINGS_ID}
+    assert set(window.nav) == {'overview', 'latency', 'dns', SETTINGS_ID}
     assert window.nav['overview'].isChecked()               # the Overview opens first
     window.open(SETTINGS_ID)
     assert window.stack.currentWidget() is window.pages[SETTINGS_ID]
     window.close()
+
+
+def test_every_tool_page_builds_and_the_settings_show_the_latency_targets(qtbot, ctx, in_language):
+    window = MainWindow(ctx)
+    qtbot.addWidget(window)
+    for key in ('overview', 'latency', 'dns', SETTINGS_ID):
+        window.open(key)
+        assert not isinstance(window.stack.currentWidget(), ErrorPage), key
+    from features.latency.settings_ui import TargetsSection
+    assert window.pages[SETTINGS_ID].findChildren(TargetsSection)
+    window.close()
+
+
+def test_a_tool_whose_settings_section_breaks_does_not_break_settings(qtbot, ctx):
+    from app.settings_page import SettingsPage
+
+    class Boom:
+        @staticmethod
+        def settings_section(ctx):
+            raise RuntimeError('boom')
+    page = SettingsPage(ctx, [registry.Tool('boom', 'Boom', 1, Boom)])
+    qtbot.addWidget(page)
+    assert page.run_tests is not None
 
 
 def test_damaged_settings_are_reported_in_the_window(qtbot, ctx):

@@ -1,9 +1,16 @@
 # Health Multitool
 
 A desktop toolbox for Windows and Mac that answers "Why is my internet slow?" and "Is my computer healthy?" in plain
-language. Version **v.0.1.0** has the **Overview**: live processor, memory, graphics card, drives and network, with
-one plain verdict at the top. Speed test, latency, DNS and the slow-internet wizard come in the next versions
-(see [PROJECT-PLAN.md](PROJECT-PLAN.md)).
+language. Version **v.0.2.0** has three tools (see [PROJECT-PLAN.md](PROJECT-PLAN.md) for what comes next):
+
+- **Overview:** live processor, memory, graphics card, drives and network, with one plain verdict at the top.
+- **Latency:** pings your router and one public server every second and draws a live timeline of delay and lost
+  pings. The verdict says which side is the problem: your home network (Wi-Fi, cable, router) or beyond it (your
+  internet provider). The targets can be changed in Settings. One summary per minute is saved to a history file while
+  the page is open.
+- **DNS:** look up a name (addresses and how long it took) and compare your computer's DNS with Cloudflare, Google and
+  Quad9 (speed, and whether the answers match). Flushing the DNS cache is not here: it changes the system, so it comes
+  with the safe fixes later.
 
 The app only reads; it never changes system or network settings and never runs as administrator. Things it can't
 see without administrator rights show a grey "Limited" badge with the reason.
@@ -59,6 +66,6 @@ terminal: `.venv\Scripts\python -m pytest -q` (Windows) or `.venv/bin/python -m 
 
 ## Where things are stored
 
-Settings (and later history and helper programs) live in your user data folder, never in your own documents:
+Settings, the history (`history.db`) and later helper programs live in your user data folder, never in your own documents:
 Windows `%APPDATA%\Health Multitool`, Mac `~/Library/Application Support/Health Multitool`. The exact folder is shown
 in Settings.

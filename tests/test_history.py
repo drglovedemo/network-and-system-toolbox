@@ -1,0 +1,78 @@
+"""The history database: saving and reading latency summaries, keeping a year, and plain errors."""
+from __future__ import annotations
+
+import sqlite3
+
+import pytest
+
+from core import paths
+from core.errors import HealthError
+from core.history import DAY, History, LatencyRow
+
+
+class Clock:
+    def __init__(self, now=1_800_000_000.0):
+        self.now = now
+
+    def __call__(self):
+        return self.now
+
+
+def row(minute, target='router', **kwargs):
+    values = dict(time=minute, target=target, address='192.168.1.1', connection='wifi', sent=60, lost=1,
+                  avg_ms=4.5, max_ms=12.0)
+    values.update(kwargs)
+    return LatencyRow(**values)
+
+
+def test_the_history_file_is_where_core_paths_says(isolated_data):
+    history = History()
+    history.add_latency([row(60)])
+    assert paths.history_db().is_file()
+
+
+def test_rows_come_back_as_they_were_saved_oldest_first(tmp_path):
+    history = History(tmp_path / 'h.db', clock=Clock(1000))
+    history.add_latency([row(300, 'public'), row(60, 'router', avg_ms=None, max_ms=None), row(60, 'public')])
+    found = history.latency(0)
+    assert [(r.time, r.target) for r in found] == [(60, 'public'), (60, 'router'), (300, 'public')]
+    assert found[1].avg_ms is None and found[1].connection == 'wifi'
+
+
+def test_reading_a_period_and_one_target(tmp_path):
+    history = History(tmp_path / 'h.db', clock=Clock(1000))
+    history.add_latency([row(m * 60, t) for m in range(5) for t in ('router', 'public')])
+    assert [r.time for r in history.latency(60, 120, 'router')] == [60, 120]
+    assert len(history.latency(0)) == 10                  # until = now (1000 s) holds all five minutes
+
+
+def test_saving_a_minute_twice_keeps_the_newer(tmp_path):
+    history = History(tmp_path / 'h.db')
+    history.add_latency([row(60, lost=1)])
+    history.add_latency([row(60, lost=5)])
+    assert [r.lost for r in history.latency(0, 1e12)] == [5]
+
+
+def test_prune_keeps_the_history_length_and_deletes_older(tmp_path):
+    clock = Clock(400 * DAY)
+    history = History(tmp_path / 'h.db', clock=clock)
+    history.add_latency([row(int(clock.now - days * DAY)) for days in (10, 364, 366, 399)])
+    assert history.prune(365) == 2
+    assert len(history.latency(0)) == 2
+
+
+def test_nothing_to_save_creates_no_file(tmp_path):
+    History(tmp_path / 'x' / 'h.db').add_latency([])
+    assert not (tmp_path / 'x').exists()
+
+
+def test_a_damaged_database_is_a_plain_error(tmp_path):
+    path = tmp_path / 'h.db'
+    path.write_bytes(b'this is not a database' * 50)
+    with pytest.raises(HealthError) as caught:
+        History(path).add_latency([row(60)])
+    assert 'history' in str(caught.value).lower() and not isinstance(caught.value, sqlite3.Error)
+    with pytest.raises(HealthError):
+        History(path).latency(0)
+    with pytest.raises(HealthError):
+        History(path).prune(365)

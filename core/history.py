@@ -1,0 +1,91 @@
+"""The history: records kept over time in one SQLite file (``core.paths.history_db()``), standard library only. No Qt.
+
+M2 stores **latency summaries**, one row per minute per target (not every ping): the minute, which target, the kind
+of connection, how many pings were sent and lost, and the average and highest delay. Later milestones add their own
+tables here (speed tests in M3...). The slow-internet wizard (M4) reads them back.
+
+Every call opens its own short connection, so it is safe from any thread. Any database problem becomes a
+``HealthError`` with a plain message; the tool shows it and keeps working.
+"""
+from __future__ import annotations
+
+import sqlite3
+import time
+from contextlib import closing
+from dataclasses import dataclass
+from pathlib import Path
+
+from . import paths, texts
+from .errors import HealthError
+
+SCHEMA_VERSION = 1
+DAY = 86400
+
+
+@dataclass(frozen=True)
+class LatencyRow:
+    time: int               # start of the minute (seconds since 1970, UTC)
+    target: str             # 'router' or 'public'
+    address: str
+    connection: str         # 'wifi', 'wired', 'other' or 'unknown' (core.platform)
+    sent: int
+    lost: int
+    avg_ms: float | None    # average delay of the pings that got an answer; None when none did
+    max_ms: float | None
+
+
+class History:
+    def __init__(self, path: Path | None = None, clock=time.time):
+        self.path = Path(path) if path else paths.history_db()
+        self.clock = clock
+
+    def _connect(self) -> sqlite3.Connection:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        db = sqlite3.connect(self.path, timeout=5)
+        db.execute('CREATE TABLE IF NOT EXISTS latency ('
+                   'time INTEGER NOT NULL, target TEXT NOT NULL, address TEXT NOT NULL, connection TEXT NOT NULL, '
+                   'sent INTEGER NOT NULL, lost INTEGER NOT NULL, avg_ms REAL, max_ms REAL, '
+                   'PRIMARY KEY (time, target))')
+        db.execute(f'PRAGMA user_version = {SCHEMA_VERSION}')
+        return db
+
+    @staticmethod
+    def _problem(error: Exception) -> HealthError:
+        return HealthError(texts.HISTORY_UNUSABLE.format(detail=error))
+
+    def add_latency(self, rows) -> None:
+        """Save latency summaries. A minute saved twice for the same target is replaced by the newer one."""
+        rows = list(rows)
+        if not rows:
+            return
+        try:
+            with closing(self._connect()) as db, db:
+                db.executemany('INSERT OR REPLACE INTO latency VALUES (?,?,?,?,?,?,?,?)',
+                               [(r.time, r.target, r.address, r.connection, r.sent, r.lost, r.avg_ms, r.max_ms)
+                                for r in rows])
+        except (sqlite3.Error, OSError) as error:
+            raise self._problem(error) from error
+
+    def latency(self, since: float, until: float | None = None, target: str | None = None) -> list[LatencyRow]:
+        """Summaries from ``since`` up to ``until`` (default: now), oldest first; one target or both."""
+        until = self.clock() if until is None else until
+        query = 'SELECT time, target, address, connection, sent, lost, avg_ms, max_ms FROM latency ' \
+                'WHERE time >= ? AND time <= ?'
+        args: list = [int(since), int(until)]
+        if target:
+            query += ' AND target = ?'
+            args.append(target)
+        try:
+            with closing(self._connect()) as db:
+                return [LatencyRow(*row) for row in db.execute(query + ' ORDER BY time, target', args)]
+        except (sqlite3.Error, OSError) as error:
+            raise self._problem(error) from error
+
+    def prune(self, keep_days: float) -> int:
+        """Delete records older than ``keep_days`` days. Returns how many rows went."""
+        limit = int(self.clock() - keep_days * DAY)
+        try:
+            with closing(self._connect()) as db, db:
+                return db.execute('DELETE FROM latency WHERE time < ?', (limit,)).rowcount
+        except (sqlite3.Error, OSError) as error:
+            raise self._problem(error) from error

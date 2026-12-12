@@ -14,6 +14,8 @@ JOB_FAILED = 'Falló'
 CANNOT_START = 'No se pudo iniciar {program}: {reason}'
 TOO_SLOW = '{program} tardó más de {seconds} s y se detuvo.'
 
+HISTORY_UNUSABLE = 'No se pudo usar el archivo del historial, así que no se guardó nada. ({detail})'
+
 PROGRAM_PURPOSE = {
     'nvidia-smi': 'Lee el uso y la temperatura de la tarjeta gráfica NVIDIA.',
 }

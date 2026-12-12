@@ -110,7 +110,7 @@ class MainWindow(QMainWindow):
     def _build(self, key: str) -> QWidget:
         if key == SETTINGS_ID:
             from .settings_page import SettingsPage
-            page = SettingsPage(self.ctx)
+            page = SettingsPage(self.ctx, self.tools)
             page.setup_requested.connect(self.setup_requested)
             return page
         tool = next(t for t in self.tools if t.id == key)
