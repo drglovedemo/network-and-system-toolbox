@@ -2,9 +2,10 @@ This file is how the code is built today. For goals, scope and roadmap, see PROJ
 
 # Health Multitool: Architecture
 
-**Status (12 December 2026): v.0.2.1 (milestone M2 + taskbar icon fix).** The app shell (sidebar, tool registry, background jobs,
-settings, language, setup window, Run tests, launchers, platform layer), the Overview, the Latency monitor and the DNS
-tools. Next: M3 (speed test with history), not started.
+**Status (12 December 2026): v.0.3.0 (milestone M3).** The app shell (sidebar, tool registry, background jobs,
+settings, language, setup window, Run tests, launchers, platform layer), the Overview, the Latency monitor, the DNS
+tools and the Speed test with history (the setup window installs librespeed-cli). Next: M4 (slow-internet wizard), not
+started.
 
 ## 1. What the app is
 
@@ -19,13 +20,13 @@ and gives plain-language verdicts. One window, a sidebar of tools, slow work in 
 | Language + UI | Python 3.12+ (tested on 3.15), PySide6 6.12 | Same as Audio Multitool; its shell (jobs, setup, language, theme, Run tests) is proven | Electron/web UI: heavier, new stack |
 | System numbers | psutil | CPU, RAM, disks, network, processes on both OSes from one library | Separate per-OS code for every number |
 | DNS (M2) | dnspython | Lookups and resolver comparison without reading `nslookup` text, which changes with the Windows language; also reads the computer's own DNS servers | Parsing `nslookup` |
-| Speed test (M3) | librespeed-cli (installed by the setup window) | Open, uses public LibreSpeed servers, small binary for both OSes | Ookla (owner's rule); iperf3 parked (needs a second machine) |
+| Speed test (M3) | librespeed-cli 1.0.15 (installed by the setup window, Settings or the Speed test page), `--json-stream` output | Open, uses public LibreSpeed servers, small binary for both OSes; one JSON object per line, nothing parsed from text | Ookla (owner's rule); iperf3 parked (needs a second machine) |
 | Disk health (M8) | smartmontools (`smartctl`), with the OS's own Healthy/Warning flag as the no-admin fallback | The standard SMART reader on both OSes | OS flag alone (too little detail) |
 | GPU (Windows) | `nvidia-smi` | Ships with the NVIDIA driver; usage and temperature without admin | Vendor SDKs |
 | GPU (Mac) | `ioreg -c IOAccelerator` ("Device Utilization %") | No admin needed; else "not available on this Mac" | `powermetrics` (needs admin) |
 | Charts | Qt's built-in charts (`PySide6.QtCharts`), used by the Latency timeline. Risk 9 tested: a full hour of 1-second samples (3600 points ×2, worst case with many lost pings) redraws in about 60 ms per second, so no pyqtgraph | No new dependency | pyqtgraph (not needed) |
 | Ping (M2) | Windows: `IcmpSendEcho` from `iphlpapi` through ctypes; Mac/Linux: an unprivileged ICMP socket, then the `ping` program as fallback | No admin and no translated text (risk 1): the OS answers with numbers | Parsing `ping` output on Windows (translated) |
-| History (M2) | SQLite (Python built-in), file `history.db`, `core/history.py` | Many small timed records, queries by date; latency summaries now, speed tests from M3 | JSON files (slow to search as history grows) |
+| History (M2, M3) | SQLite (Python built-in), file `history.db`, `core/history.py` | Many small timed records, queries by date; latency summaries (M2) and speed tests (M3) | JSON files (slow to search as history grows) |
 | Packaging (M5) | PyInstaller, same setup and self-update as Audio Multitool | Already proven for this owner | Other packagers |
 
 ## 3. Files
@@ -46,15 +47,21 @@ app/
   setup/window.py               setup window: language step, then helper programs found / not found
   texts.py (+ _es_mx), setup/texts.py (+ _es_mx)    owner-facing texts
 core/
-  __init__.py                   APP_NAME, __version__ = '0.2.1', VERSION_TEXT = 'v.0.2.1'
+  __init__.py                   APP_NAME, __version__ = '0.3.0', VERSION_TEXT = 'v.0.3.0'
   paths.py                      EVERY data path: data_dir, settings_file, history_db, programs_dir (+ code_dir, packaged)
   settings.py                   settings.json (damaged file kept aside as settings.broken-<date>.json, defaults used)
-  history.py                    History: SQLite at paths.history_db(); latency summaries (add / read / prune); no Qt
+  history.py                    History: SQLite at paths.history_db(); tables latency (M2) and speedtest (M3): add / read /
+                                prune (both tables); no Qt
   jobs.py                       Job + JobManager (one-off background work), Ticker (repeating live readings)
   cancel.py                     CancelToken (Cancel stops a running program at once)
   errors.py                     HealthError, Cancelled, ProgramProblem; explain(error) → plain sentence
   verdict.py                    Status scale good/warning/critical/limited, Verdict, overall(); no Qt
-  programs.py                   helper programs per OS and whether each is found (nvidia-smi in M1)
+  programs.py                   helper programs per OS, whether each is found, and for installable ones the pinned download
+                                (address, SHA-256, size) per system: nvidia-smi (detected only), librespeed-cli (installable)
+  install.py                    install(program, system, job): https download → checksum → unpack only the program into
+                                paths.programs_dir(); Cancel; leaves nothing behind on failure; no Qt
+  install_widget.py             InstallBox (Install button + progress + Cancel) and programs_grid(), used by the setup window,
+                                Settings and the Speed test page
   theme.py                      THE palette, the style sheet, the drawn app icon (.ico writer)
   widgets.py                    label/button/line helpers, StatusBadge, Meter, the 100 ms hover fade
   context.py                    Context(settings, jobs, platform): what every tool page gets
@@ -63,7 +70,8 @@ core/
   platform/                     the ONLY OS-specific code
     __init__.py                 data types (MemoryInfo, DiskInfo, NetTotals, GpuInfo, PingResult, Unavailable + reason
                                 codes), current(), use() (tests)
-    common.py                   BasePlatform: psutil numbers, drive/loopback filtering, find_program, ping through an
+    common.py                   BasePlatform: psutil numbers, drive/loopback filtering, find_program / program_path (the app's
+                                programs folder first), stream_program (runs a helper program through process.stream), ping through an
                                 ICMP socket, dns_servers() (dnspython), default router / connection type (none), set_app_identity (no-op)
     icmp.py                     unprivileged ICMP socket ping, ping-program output reader (Mac); no Windows code
     windows.py                  APPDATA, drive letters, nvidia-smi; IpHelper = ping (IcmpSendEcho), router and kind of
@@ -89,8 +97,18 @@ features/dns/                   the DNS tools (ORDER 30)
   feature.py, logic.py          lookup() and compare() with dnspython (no Qt); ask() never raises, no answer = a result
   ui.py                         DnsPage: name, server, Look up / Compare (background jobs, Cancel)
   texts.py (+ _es_mx), tests/test_dns.py
-tests/                          test_core, test_jobs, test_platform, test_network_platform, test_history, test_verdict,
-                                test_language, test_app
+features/speedtest/             the Speed test (ORDER 40)
+  feature.py                    spec + settings_section(ctx) (the test server, shown by Settings)
+  logic.py                      no Qt: run_test() starts librespeed-cli (`--json-stream --concurrent 6`) through
+                                platform.stream_program, reads its event lines, builds a SpeedRow, saves it; assess() = the
+                                verdict from the named thresholds (ACTIVITIES); list_servers() reads `--list`; summarise()
+  chart.py                      HistoryChart: QtCharts date axis, download+upload or ping+jitter over time
+  ui.py                         SpeedPage: verdict, Start/Cancel + progress, last result rows, history chart; Limited badge +
+                                Install button while librespeed-cli is missing
+  settings_ui.py                the test server picker inside Settings (the list loads only on a click)
+  texts.py (+ _es_mx), tests/test_speedtest.py, tests/test_speedtest_ui.py
+tests/                          test_core, test_jobs, test_platform, test_network_platform, test_history, test_install,
+                                test_verdict, test_language, test_app
 docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...)
 ```
 
@@ -109,8 +127,11 @@ docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...)
 6. **Packaging-ready:** every data path comes from `core/paths.py` (user data folder), never from the code folder.
 7. **Never touches the owner's files.** The storage explorer (M9) only reads sizes and opens Explorer/Finder.
 8. **Outbound connections only:** the Latency monitor's pings (your router and one public server, 1.1.1.1 by default,
-   only while its page is open), speed test server, public IP / leak service, DNS queries the user triggers, setup
-   downloads from each program's publisher (pinned versions, checksums). No telemetry.
+   only while its page is open), the speed test (a LibreSpeed server, only when Start is clicked; the server list
+   from librespeed.org only when "Get the server list" is clicked), public IP / leak service, DNS queries the user
+   triggers, helper-program downloads from each program's publisher (pinned versions, checksums, only after the
+   owner clicks Install; never system-wide, never admin). No telemetry: librespeed-cli is not given `--share`, so
+   nothing is uploaded to librespeed.org.
 9. **Errors are plain-language messages**; "no internet" is a verdict, not a crash. An unexpected error shows a plain
    message box (`app/main.py` crash handler) and the app keeps running.
 
@@ -147,6 +168,26 @@ docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...)
   DNS ≥ 100 ms (≥ 300 critical) and a public one at least twice as fast → named; own answers share no address with all
   public ones → warning (shared address = match, because big sites rotate addresses); a name that exists nowhere is a
   spelling warning, not an outage. Flush DNS is a fix and waits for M11 (owner's decision, 12 December 2026).
+- **Speed test:** Start → a job (`ctx.jobs`) → `logic.run_test`: `platform.program_path('librespeed-cli')` (None → the
+  page shows "Limited" + Install) → `platform.stream_program([...,'--json-stream','--concurrent','6'(,'--server',id)])`.
+  The program prints one JSON object per line: a `phase` line (ping / download / upload), a `progress` line every second
+  (percent of the 15 s stage, Mbps so far) and a final `result` line; progress bar: ping 0-8 %, download 8-54 %, upload
+  54-100 %. Anything else it prints (for people) goes to stderr and is only kept to explain a failure. The result becomes
+  a `SpeedRow` (the report's client address and provider are dropped), is saved in `core.history` and old history is pruned
+  (`history_days`), then the page shows it and reloads the chart (the history is read in a job). Cancel stops the program
+  and its children at once; nothing is saved. A history that cannot be written does not hide the result: the page says so.
+  Verdict (`logic.ACTIVITIES`, named constants): browsing and email ≥ 1 / 0.5 Mbps down/up, ping ≤ 300 ms, jitter ≤ 100;
+  HD video ≥ 5 Mbps down; video calls ≥ 3 / 3 Mbps, ping ≤ 150, jitter ≤ 40; online games ≥ 5 / 1 Mbps, ping ≤ 60, jitter
+  ≤ 30; 4K video ≥ 25 Mbps down. Fails browsing → critical; fails HD video or video calls → warning; only games / 4K
+  missing → good (still named). From 400 Mbps the page adds a note that the program can read about 10 % below a browser
+  test (PROJECT-PLAN risk 2: measured). The server list (`librespeed-cli --list`, lines `12: Name (url) [Sponsor…]`) is
+  only loaded on a click in Settings; the pick is saved as `speedtest_server`.
+- **Install a helper program:** Install button (setup window / Settings / Speed test page) → job `core.install.install`:
+  download the pinned https file (`core.programs.Download`: address, SHA-256, size) to `programs/<name>.download` → check
+  the SHA-256 (a mismatch is thrown away with a plain message) → copy only the program out of the archive (zip on Windows,
+  tar.gz on Mac; never a path from inside the archive, never extractall) → `programs/<name>.exe.new` → replace. Cancel or a
+  failure removes the partial files. librespeed-cli 1.0.15: Windows `windows_amd64.zip` (4.1 MB), Mac `darwin_arm64.tar.gz`
+  (3.8 MB); the checksums are those of the release's own `checksums.txt` and of GitHub's asset digests (both checked).
 - **Wizard (M4):** runs the network checks in order and stops at the first clear cause; reads `core.history`.
 
 ## 6. Data on disk
@@ -154,14 +195,19 @@ docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...)
 | What | Windows | Mac |
 |---|---|---|
 | Settings (JSON) | `%APPDATA%\Health Multitool\settings.json` | `~/Library/Application Support/Health Multitool/settings.json` |
-| History (SQLite, from M2) | same folder, `history.db` | same folder, `history.db` |
+| History (SQLite, from M2; speed tests from M3) | same folder, `history.db` | same folder, `history.db` |
 | Helper programs (from M3) | same folder, `programs\` | same folder, `programs/` |
 | Packaged app (M5) | `%LOCALAPPDATA%\Programs\Health Multitool\` | `/Applications/Health Multitool.app` |
 
 Settings keys: `language` (`en`, `es-MX`, or null until chosen), `setup_done`, `history_days` (365; no screen for it
 yet), `latency_router` (`''` = the router the computer uses) and `latency_public` (`1.1.1.1`); the last two are edited
-in Settings → Latency monitor. History table `latency`: one row per minute per target (`time`, `target`, `address`,
-`connection`, `sent`, `lost`, `avg_ms`, `max_ms`). The environment variable
+in Settings → Latency monitor; `speedtest_server` (`''` = automatic, else LibreSpeed's server number) and
+`speedtest_server_name` (its name, only to show it), edited in Settings → Speed test. History table `latency`: one row
+per minute per target (`time`, `target`, `address`, `connection`, `sent`, `lost`, `avg_ms`, `max_ms`). History table
+`speedtest`: one row per test (`time`, `connection` = wifi / wired / other / unknown, `server` = its name, `download` and
+`upload` in Mbps, `ping` and `jitter` in ms); never the Wi-Fi network's name or the computer's address (owner's decision,
+M3). `PRAGMA user_version` = 2; an older file gets the new table when it is opened. `history_days` pruning covers both
+tables. The environment variable
 `HEALTH_MULTITOOL_DATA` replaces the whole data folder (the tests use a temporary one).
 
 ## 7. Design
@@ -206,15 +252,17 @@ Run tests) stays English.
 | Set up (Mac) | `python3 -m venv .venv` then `.venv/bin/python -m pip install -r requirements.txt` |
 | Desktop shortcut (Windows) | `.venv\Scripts\python make_shortcut.py` |
 | Start | Desktop shortcut (Windows) or `Start Health Multitool.command` (Mac); or `.venv` python `run.pyw` |
-| Tests | `python -m pytest -q` (about 5 s, 300 tests), or Settings → Advanced → Run tests |
+| Tests | `python -m pytest -q` (about 6 s, 370 tests), or Settings → Advanced → Run tests |
 
 Tests use fake OS answers: `conftest.FakePsutil`, saved `nvidia-smi` / `ioreg` / `route` / `networksetup` / `ping` outputs, a
 fake IP Helper and a fake ICMP socket (`tests/test_platform.py`, `tests/test_network_platform.py`), fake DNS servers and
-fake clocks in the tool tests. Two tests call the real Windows IP Helper (skipped elsewhere).
+fake clocks in the tool tests; the speed test with the saved output of a real librespeed-cli 1.0.15 run (JSON lines and
+`--list`) and a fake program runner, installs with a fake download (`core.install.download_file` replaced). Two tests call the real Windows IP Helper (skipped elsewhere).
 Not covered by automatic tests: the look (checked by eye on Windows), real Mac behaviour (only fake outputs: the ICMP
 socket, `route`, `networksetup`, `ping`, `ioreg`), ping and DNS on a Spanish Windows (nothing parsed from text, so no
-difference expected, but not run there), the real network (tests never connect), a GPU other than NVIDIA on Windows,
-Run tests' button in the real window.
+difference expected, but not run there), the real network (tests never connect; a real test and a real install were run
+by hand on Windows), the Mac download (`darwin_arm64.tar.gz`) and running librespeed-cli on a Mac, a GPU other than NVIDIA
+on Windows, Run tests' button in the real window.
 
 **Add a tool:** make `features/<name>/` with `feature.py` (`ID`, `ORDER`, `title()`, `build(ctx)`), `logic.py` (no Qt),
 `ui.py`, `texts.py` + `texts_es_mx.py` (add the module to `TEXT_MODULES` in `tests/test_language.py`) and `tests/`.
@@ -223,6 +271,6 @@ adds `settings_section(ctx)` to `feature.py` (a widget with a `heading`); Settin
 
 ## 10. Versions
 
-Semantic Versioning, shown as `v.X.Y.Z` in the window title, CHANGELOG.md and commit messages. M1 = v.0.1.0, M2 = v.0.2.0; each
+Semantic Versioning, shown as `v.X.Y.Z` in the window title, CHANGELOG.md and commit messages. M1 = v.0.1.0, M2 = v.0.2.0, M3 = v.0.3.0; each
 later milestone bumps MINOR. Every version is tagged on main as `v.X.Y.Z` and the tag is pushed. Audio Multitool tags
 as `V8.4.2`, so its self-update code must be adapted to this tag style when it is copied in M5.

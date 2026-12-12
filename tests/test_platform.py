@@ -165,12 +165,25 @@ def test_loopback_names(name, loopback):
 # ----- helper programs -----
 
 def test_program_check_lists_only_this_computers_programs(fake_ps):
-    windows = WindowsPlatform(ps=fake_ps, which=lambda name: r'C:\Windows\System32\nvidia-smi.exe', env={})
+    windows = WindowsPlatform(ps=fake_ps, which=lambda name: r'C:\Windows\System32\nvidia-smi.exe'
+                              if name == 'nvidia-smi' else None, env={})
     states = programs.check(windows)
-    assert [s.program.id for s in states] == ['nvidia-smi'] and states[0].found
-    assert states[0].purpose and states[0].where_from
-    assert programs.to_install(windows) == []               # comes with the driver: never installed by the app
-    assert programs.check(MacPlatform(ps=fake_ps, which=lambda name: None)) == []
+    assert [s.program.id for s in states] == ['nvidia-smi', 'librespeed-cli']
+    assert states[0].found and not states[1].found
+    assert states[0].purpose and states[0].where_from and states[1].purpose and states[1].where_from
+    assert [s.program.id for s in programs.to_install(windows)] == ['librespeed-cli']   # nvidia-smi: never installed
+    mac = programs.check(MacPlatform(ps=fake_ps, which=lambda name: None))
+    assert [s.program.id for s in mac] == ['librespeed-cli'] and [s.program.id for s in programs.to_install(
+        MacPlatform(ps=fake_ps, which=lambda name: None))] == ['librespeed-cli']
+
+
+def test_a_program_in_the_apps_own_folder_is_found_first(fake_ps, tmp_path):
+    from core import paths
+    paths.programs_dir().mkdir(parents=True)
+    (paths.programs_dir() / 'librespeed-cli.exe').write_bytes(b'x')
+    windows = WindowsPlatform(ps=fake_ps, which=lambda name: None, env={})
+    assert windows.program_path('librespeed-cli') == paths.programs_dir() / 'librespeed-cli.exe'
+    assert programs.to_install(windows) == []
 
 
 # ----- starting programs (real) -----

@@ -18,7 +18,30 @@ HISTORY_UNUSABLE = 'No se pudo usar el archivo del historial, así que no se gua
 
 PROGRAM_PURPOSE = {
     'nvidia-smi': 'Lee el uso y la temperatura de la tarjeta gráfica NVIDIA.',
+    'librespeed-cli': 'Ejecuta la prueba de velocidad.',
 }
 PROGRAM_SOURCE = {
     'nvidia-smi': 'Viene con el controlador de gráficos de NVIDIA. No hay nada que instalar aquí.',
+    'librespeed-cli': 'Programa gratuito del proyecto LibreSpeed. Instalar descarga la versión {version} ({size}) de '
+                      '{publisher} solo en la carpeta propia de esta app: no se instala nada en el sistema y no se '
+                      'necesitan permisos de administrador.',
 }
+
+INSTALL_JOB = 'Instalando {program}'
+CANCEL_INSTALL = 'Cancelar'
+INSTALL_BUTTON = 'Instalar ({size})'
+INSTALL_DOWNLOADING = 'Descargando {program} ({size})…'
+INSTALL_CHECKING = 'Comprobando la descarga…'
+INSTALL_UNPACKING = 'Descomprimiendo…'
+INSTALL_DONE = '{program} está instalado.'
+INSTALL_CANCELLED = 'Instalación cancelada. No se guardó nada.'
+INSTALL_FAILED = 'No se pudo instalar {program}: {reason}'
+INSTALL_NOT_HTTPS = 'La dirección de descarga no es segura, así que no se descargó nada.'
+INSTALL_NOT_AVAILABLE = '{program} no está disponible para esta computadora.'
+INSTALL_SERVER_ERROR = 'El servidor de descarga respondió con un error ({code}). Inténtalo más tarde.'
+INSTALL_NO_CONNECTION = ('La descarga no pudo llegar a internet ({detail}). Revisa tu conexión e inténtalo de nuevo.')
+INSTALL_CHECKSUM = ('El archivo descargado de {program} no coincide con su suma de verificación publicada, así que se '
+                    'descartó y no se instaló nada. Inténtalo de nuevo; si sigue pasando, no lo instales.')
+INSTALL_MISSING_PROGRAM = 'La descarga no contenía {program}, así que no se instaló nada.'
+INSTALL_BAD_ARCHIVE = 'El archivo descargado está dañado, así que no se instaló nada. Inténtalo de nuevo.'
+INSTALL_CANNOT_SAVE = 'No se pudo guardar el programa en {folder}: {detail}'

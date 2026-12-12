@@ -1,8 +1,10 @@
 """The history: records kept over time in one SQLite file (``core.paths.history_db()``), standard library only. No Qt.
 
-M2 stores **latency summaries**, one row per minute per target (not every ping): the minute, which target, the kind
-of connection, how many pings were sent and lost, and the average and highest delay. Later milestones add their own
-tables here (speed tests in M3...). The slow-internet wizard (M4) reads them back.
+Two tables so far. **latency** (M2): one row per minute per target (not every ping): the minute, which target, the
+kind of connection, how many pings were sent and lost, and the average and highest delay. **speedtest** (M3): one row
+per test: when, the kind of connection (never the Wi-Fi network's name: the owner's decision), which server, download
+and upload in Mbps, ping and jitter in ms. Later milestones add their own tables here. The slow-internet wizard (M4)
+reads them back. ``prune`` deletes old rows from every table.
 
 Every call opens its own short connection, so it is safe from any thread. Any database problem becomes a
 ``HealthError`` with a plain message; the tool shows it and keeps working.
@@ -18,7 +20,7 @@ from pathlib import Path
 from . import paths, texts
 from .errors import HealthError
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 DAY = 86400
 
 
@@ -34,6 +36,17 @@ class LatencyRow:
     max_ms: float | None
 
 
+@dataclass(frozen=True)
+class SpeedRow:
+    time: int               # when the test finished (seconds since 1970, UTC)
+    connection: str         # 'wifi', 'wired', 'other' or 'unknown' (core.platform); never the network's name
+    server: str             # the test server's name, as the program reports it
+    download: float         # Mbps
+    upload: float           # Mbps
+    ping: float             # ms
+    jitter: float           # ms
+
+
 class History:
     def __init__(self, path: Path | None = None, clock=time.time):
         self.path = Path(path) if path else paths.history_db()
@@ -46,6 +59,9 @@ class History:
                    'time INTEGER NOT NULL, target TEXT NOT NULL, address TEXT NOT NULL, connection TEXT NOT NULL, '
                    'sent INTEGER NOT NULL, lost INTEGER NOT NULL, avg_ms REAL, max_ms REAL, '
                    'PRIMARY KEY (time, target))')
+        db.execute('CREATE TABLE IF NOT EXISTS speedtest ('
+                   'time INTEGER PRIMARY KEY, connection TEXT NOT NULL, server TEXT NOT NULL, '
+                   'download REAL NOT NULL, upload REAL NOT NULL, ping REAL NOT NULL, jitter REAL NOT NULL)')
         db.execute(f'PRAGMA user_version = {SCHEMA_VERSION}')
         return db
 
@@ -81,11 +97,32 @@ class History:
         except (sqlite3.Error, OSError) as error:
             raise self._problem(error) from error
 
+    def add_speedtest(self, row: SpeedRow) -> None:
+        """Save one finished speed test (a test saved twice in the same second is replaced)."""
+        try:
+            with closing(self._connect()) as db, db:
+                db.execute('INSERT OR REPLACE INTO speedtest VALUES (?,?,?,?,?,?,?)',
+                           (row.time, row.connection, row.server, row.download, row.upload, row.ping, row.jitter))
+        except (sqlite3.Error, OSError) as error:
+            raise self._problem(error) from error
+
+    def speedtests(self, since: float = 0, until: float | None = None) -> list[SpeedRow]:
+        """Speed tests from ``since`` up to ``until`` (default: now), oldest first."""
+        until = self.clock() if until is None else until
+        try:
+            with closing(self._connect()) as db:
+                return [SpeedRow(*row) for row in db.execute(
+                    'SELECT time, connection, server, download, upload, ping, jitter FROM speedtest '
+                    'WHERE time >= ? AND time <= ? ORDER BY time', (int(since), int(until)))]
+        except (sqlite3.Error, OSError) as error:
+            raise self._problem(error) from error
+
     def prune(self, keep_days: float) -> int:
-        """Delete records older than ``keep_days`` days. Returns how many rows went."""
+        """Delete records older than ``keep_days`` days from every table. Returns how many rows went."""
         limit = int(self.clock() - keep_days * DAY)
         try:
             with closing(self._connect()) as db, db:
-                return db.execute('DELETE FROM latency WHERE time < ?', (limit,)).rowcount
+                return sum(db.execute(f'DELETE FROM {table} WHERE time < ?', (limit,)).rowcount
+                           for table in ('latency', 'speedtest'))
         except (sqlite3.Error, OSError) as error:
             raise self._problem(error) from error
