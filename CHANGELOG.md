@@ -8,6 +8,28 @@ Versions follow Semantic Versioning (`MAJOR.MINOR.PATCH`), written `v.X.Y.Z`:
 
 Newest first, one entry per version.
 
+## v.0.3.0 - 12 December 2026
+
+Milestone M3: Speed test with history.
+
+- **Speed test:** a new tool that measures download, upload, ping and jitter against a public LibreSpeed server (about
+  45 seconds), shows which server it used and says in plain words what your connection is good for ("fine for
+  browsing and email, HD video and video calls, but not for 4K video", and why). Cancel stops it at once; the window
+  never freezes.
+- **History:** every finished test is saved (time, Wi-Fi or cable, server, download, upload, ping, jitter) and drawn as
+  a chart (download and upload, or ping and jitter; last 30 / 90 days, a year or everything), with the typical values
+  of the period. The network's name is not saved, only whether it was Wi-Fi or cable. Old history is deleted after a
+  year for both the latency and the speed tests. The slow-internet wizard will compare new tests with it.
+- **Helper program:** the speed test uses librespeed-cli. The setup window, Settings and the Speed test page have an
+  **Install** button that says what it downloads (version 1.0.15, about 4 MB, from the publisher's GitHub page), checks
+  the download against the publisher's checksum and keeps it only in the app's own folder: nothing is installed on the
+  system and no administrator rights are needed. Nothing is downloaded until you click. Without it the page shows
+  "Limited" and the button.
+- **Settings → Speed test:** pick the test server (Automatic, or one from LibreSpeed's list, loaded only when you click).
+- Compared with a browser test on a connection of about 700 Mbps, the program read about 10 % lower; the page says so
+  for fast connections. The program is run with 6 connections, which fixed an upload reading that was 36 % too low.
+- Not tried on a Mac yet.
+
 ## v.0.2.1 - 12 December 2026
 
 - The taskbar now shows the app's own pulse-line icon instead of the Python icon (Windows).

@@ -1,7 +1,8 @@
 """What Windows and Mac share: numbers from psutil (CPU, memory, drives, network) and finding helper programs.
 
 ``BasePlatform`` takes its sources as arguments so tests can give fake OS answers:
-``ps`` (the psutil module), ``runner`` (``process.run``), ``which`` (``shutil.which``), ``env`` and ``home``.
+``ps`` (the psutil module), ``runner`` (``process.run``), ``streamer`` (``process.stream``), ``which``
+(``shutil.which``), ``env`` and ``home``.
 """
 from __future__ import annotations
 
@@ -12,6 +13,7 @@ import socket
 import time
 from pathlib import Path
 
+from .. import paths
 from . import (CONNECTION_UNKNOWN, NEEDS_ADMIN, NO_DNS, NO_PING, NOT_SUPPORTED, PING_UNREACHABLE, DiskInfo, MemoryInfo,
                NetTotals, PingResult, Unavailable, icmp, process)
 
@@ -20,7 +22,7 @@ class BasePlatform:
     name = 'other'
     size_base = 1024          # drive sizes as the file manager shows them (Explorer: 1024s)
 
-    def __init__(self, *, ps=None, runner=None, which=None, env=None, home=None, sockets=None, clock=None,
+    def __init__(self, *, ps=None, runner=None, streamer=None, which=None, env=None, home=None, sockets=None, clock=None,
                  dns_config=None):
         self.sockets = sockets or socket.socket         # opens the ICMP socket (tests give a fake one)
         self.clock = clock or time.perf_counter
@@ -29,6 +31,7 @@ class BasePlatform:
             import psutil as ps
         self.ps = ps
         self.runner = runner or process.run
+        self.streamer = streamer or process.stream
         self.which = which or shutil.which
         self.env = os.environ if env is None else env
         self.home = Path(home) if home else Path.home()
@@ -167,3 +170,13 @@ class BasePlatform:
             if candidate.is_file():
                 return candidate
         return None
+
+    def program_path(self, name: str) -> Path | None:
+        """A helper program the app can run: the one the setup window installed into the app's own programs folder
+        (``core.paths.programs_dir``), else one on PATH or in its usual places; None when there is none."""
+        return self.find_program(name, [paths.programs_dir()])
+
+    def stream_program(self, args, *, on_stdout=None, on_stderr=None, cancel=None) -> int:
+        """Run a helper program (never through a shell, no console window) and hand each output line to
+        ``on_stdout`` while it runs. Cancel stops it and everything it started. Returns the exit code."""
+        return self.streamer(args, on_stdout=on_stdout, on_stderr=on_stderr, cancel=cancel)

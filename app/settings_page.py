@@ -4,13 +4,13 @@ from __future__ import annotations
 import sys
 
 from PySide6.QtCore import QProcess, Qt, Signal
-from PySide6.QtWidgets import (QApplication, QComboBox, QGridLayout, QHBoxLayout, QPlainTextEdit, QProgressBar,
+from PySide6.QtWidgets import (QApplication, QComboBox, QHBoxLayout, QPlainTextEdit, QProgressBar,
                                QScrollArea, QVBoxLayout, QWidget)
 
 from core import VERSION_TEXT, language, paths, programs
 from core.jobs import CANCELLED, DONE
-from core.verdict import Status
-from core.widgets import StatusBadge, button, label
+from core.install_widget import programs_grid
+from core.widgets import button, label
 
 from . import selftest, texts
 
@@ -71,18 +71,7 @@ class SettingsPage(QWidget):
         layout.addWidget(label(texts.PROGRAMS, 'section'))
         states = programs.check(ctx.platform)
         if states:
-            grid = QGridLayout()
-            grid.setHorizontalSpacing(18)
-            grid.setVerticalSpacing(4)
-            for number, state in enumerate(states):
-                found = texts.FOUND_AT.format(path=state.path) if state.found else texts.NOT_FOUND
-                grid.addWidget(label(state.program.id), 2 * number, 0, Qt.AlignmentFlag.AlignTop)
-                grid.addWidget(label(f'{state.purpose} {state.where_from}', 'dim', wrap=True), 2 * number, 1)
-                grid.addWidget(StatusBadge(Status.GOOD if state.found else Status.LIMITED, found), 2 * number, 2,
-                               Qt.AlignmentFlag.AlignTop)
-                grid.addWidget(label(found, 'dim', wrap=True, selectable=True), 2 * number + 1, 1)
-            grid.setColumnStretch(1, 1)
-            layout.addLayout(grid)
+            layout.addLayout(programs_grid(ctx, states, texts.FOUND_AT, texts.NOT_FOUND, 'dim'))
         else:
             layout.addWidget(label(texts.NO_PROGRAMS, 'dim'))
         setup_row = QHBoxLayout()

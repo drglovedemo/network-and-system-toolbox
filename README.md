@@ -1,7 +1,7 @@
 # Health Multitool
 
 A desktop toolbox for Windows and Mac that answers "Why is my internet slow?" and "Is my computer healthy?" in plain
-language. Version **v.0.2.0** has three tools (see [PROJECT-PLAN.md](PROJECT-PLAN.md) for what comes next):
+language. Version **v.0.3.0** has four tools (see [PROJECT-PLAN.md](PROJECT-PLAN.md) for what comes next):
 
 - **Overview:** live processor, memory, graphics card, drives and network, with one plain verdict at the top.
 - **Latency:** pings your router and one public server every second and draws a live timeline of delay and lost
@@ -11,6 +11,12 @@ language. Version **v.0.2.0** has three tools (see [PROJECT-PLAN.md](PROJECT-PLA
 - **DNS:** look up a name (addresses and how long it took) and compare your computer's DNS with Cloudflare, Google and
   Quad9 (speed, and whether the answers match). Flushing the DNS cache is not here: it changes the system, so it comes
   with the safe fixes later.
+- **Speed test:** measures download, upload, ping and jitter (about 45 seconds) and says what your connection is good
+  for, for example "fine for browsing and email, HD video and video calls, but not for 4K video". Every result is
+  saved and drawn as a chart, so you can see whether it was always like this. The test server can be picked in
+  Settings. It needs the small helper program librespeed-cli: the **Install** button (setup window, Settings or the
+  Speed test page) downloads it, about 4 MB, from its publisher's GitHub page into the app's own folder. Nothing is
+  installed on the system, no administrator rights are needed, and nothing is downloaded until you click.
 
 The app only reads; it never changes system or network settings and never runs as administrator. Things it can't
 see without administrator rights show a grey "Limited" badge with the reason.
@@ -50,7 +56,8 @@ python3 -m venv .venv
 - From a terminal: `.venv\Scripts\python run.pyw` (Windows) or `.venv/bin/python run.pyw` (Mac).
 
 The first start asks for your language (English or Español (México)) and shows which helper programs this computer
-has. You can change the language later in Settings (the app restarts to show it).
+has, with an Install button for the ones the app can install (the speed test's librespeed-cli). You can change the
+language later in Settings (the app restarts to show it).
 
 ## Check that it works
 
@@ -66,6 +73,6 @@ terminal: `.venv\Scripts\python -m pytest -q` (Windows) or `.venv/bin/python -m 
 
 ## Where things are stored
 
-Settings, the history (`history.db`) and later helper programs live in your user data folder, never in your own documents:
+Settings, the history (`history.db`: latency summaries and speed tests) and the helper programs (`programs`) live in your user data folder, never in your own documents:
 Windows `%APPDATA%\Health Multitool`, Mac `~/Library/Application Support/Health Multitool`. The exact folder is shown
 in Settings.

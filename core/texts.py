@@ -27,9 +27,33 @@ HISTORY_UNUSABLE = 'The history file could not be used, so nothing was saved. ({
 # ----- core.programs: what each helper program is for and where it comes from -----
 PROGRAM_PURPOSE = {
     'nvidia-smi': 'Reads the NVIDIA graphics card’s use and temperature.',
+    'librespeed-cli': 'Runs the speed test.',
 }
 PROGRAM_SOURCE = {
     'nvidia-smi': 'Comes with the NVIDIA graphics driver. Nothing to install here.',
+    'librespeed-cli': 'Free program from the LibreSpeed project. Install downloads version {version} ({size}) from '
+                      '{publisher} into this app’s own folder only: nothing is installed on the system and no '
+                      'administrator rights are needed.',
 }
+
+# ----- core.install and core.install_widget: installing a helper program -----
+INSTALL_JOB = 'Installing {program}'
+CANCEL_INSTALL = 'Cancel'
+INSTALL_BUTTON = 'Install ({size})'
+INSTALL_DOWNLOADING = 'Downloading {program} ({size})…'
+INSTALL_CHECKING = 'Checking the download…'
+INSTALL_UNPACKING = 'Unpacking…'
+INSTALL_DONE = '{program} is installed.'
+INSTALL_CANCELLED = 'Install cancelled. Nothing was kept.'
+INSTALL_FAILED = 'Could not install {program}: {reason}'
+INSTALL_NOT_HTTPS = 'The download address is not secure, so nothing was downloaded.'
+INSTALL_NOT_AVAILABLE = '{program} is not available for this computer.'
+INSTALL_SERVER_ERROR = 'The download server answered with an error ({code}). Try again later.'
+INSTALL_NO_CONNECTION = 'The download could not reach the internet ({detail}). Check your connection and try again.'
+INSTALL_CHECKSUM = ('The downloaded file for {program} does not match its published checksum, so it was thrown away '
+                    'and nothing was installed. Try again; if it keeps happening, do not install it.')
+INSTALL_MISSING_PROGRAM = 'The download did not contain {program}, so nothing was installed.'
+INSTALL_BAD_ARCHIVE = 'The downloaded file is damaged, so nothing was installed. Try again.'
+INSTALL_CANNOT_SAVE = 'The program could not be saved in {folder}: {detail}'
 
 language.register(__name__)

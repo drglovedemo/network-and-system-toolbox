@@ -1,4 +1,4 @@
-"""The history database: saving and reading latency summaries, keeping a year, and plain errors."""
+"""The history database: saving and reading latency summaries and speed tests, keeping a year, and plain errors."""
 from __future__ import annotations
 
 import sqlite3
@@ -7,7 +7,7 @@ import pytest
 
 from core import paths
 from core.errors import HealthError
-from core.history import DAY, History, LatencyRow
+from core.history import DAY, History, LatencyRow, SpeedRow
 
 
 class Clock:
@@ -76,3 +76,62 @@ def test_a_damaged_database_is_a_plain_error(tmp_path):
         History(path).latency(0)
     with pytest.raises(HealthError):
         History(path).prune(365)
+
+
+# ----- speed tests (M3) -----
+
+def speed(when, **kwargs):
+    values = dict(time=when, connection='wired', server='Atlanta, United States (Clouvider)', download=681.25,
+                  upload=358.11, ping=34.92, jitter=0.9)
+    values.update(kwargs)
+    return SpeedRow(**values)
+
+
+def test_speed_tests_come_back_as_saved_oldest_first(tmp_path):
+    history = History(tmp_path / 'h.db', clock=Clock(1000))
+    history.add_speedtest(speed(500))
+    history.add_speedtest(speed(100, download=50.5, connection='wifi'))
+    found = history.speedtests(0)
+    assert [r.time for r in found] == [100, 500]
+    assert found[0] == speed(100, download=50.5, connection='wifi')
+    assert [r.time for r in history.speedtests(200)] == [500]
+    assert history.speedtests(0, until=300) == [found[0]]
+
+
+def test_the_history_file_has_no_place_for_a_network_name_or_address(tmp_path):
+    History(tmp_path / 'h.db').add_speedtest(speed(5))
+    with sqlite3.connect(tmp_path / 'h.db') as db:
+        columns = [c[1] for c in db.execute('PRAGMA table_info(speedtest)')]
+    assert columns == ['time', 'connection', 'server', 'download', 'upload', 'ping', 'jitter']
+
+
+def test_prune_covers_both_tables(tmp_path):
+    clock = Clock(400 * DAY)
+    history = History(tmp_path / 'h.db', clock=clock)
+    history.add_latency([row(int(clock.now - days * DAY)) for days in (10, 366)])
+    for days in (10, 20, 366, 399):
+        history.add_speedtest(speed(int(clock.now - days * DAY)))
+    assert history.prune(365) == 3
+    assert len(history.latency(0)) == 1
+    assert len(history.speedtests(0)) == 2
+
+
+def test_an_older_history_file_gets_the_speed_table(tmp_path):
+    path = tmp_path / 'h.db'
+    History(path).add_latency([row(60)])          # as M2 wrote it
+    with sqlite3.connect(path) as db:
+        db.execute('DROP TABLE speedtest')
+        db.execute('PRAGMA user_version = 1')
+    history = History(path)
+    assert history.speedtests(0) == []
+    history.add_speedtest(speed(7))
+    assert len(history.speedtests(0)) == 1 and len(history.latency(0)) == 1
+
+
+def test_a_damaged_database_is_a_plain_error_for_speed_tests_too(tmp_path):
+    path = tmp_path / 'h.db'
+    path.write_bytes(b'this is not a database' * 50)
+    with pytest.raises(HealthError):
+        History(path).add_speedtest(speed(1))
+    with pytest.raises(HealthError):
+        History(path).speedtests(0)

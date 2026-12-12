@@ -99,6 +99,14 @@ Now lives in ARCHITECTURE.md.
    address are asked from Windows directly (IP Helper), no text is parsed, no admin needed (checked as a normal user on
    Windows). Mac: ICMP socket, then `ping`'s untranslated `time=`; not run on a Mac yet. Traceroute (M6) still open.
 2. LibreSpeed public servers may under-report fast connections. Test: 3 runs of librespeed-cli vs a browser test.
+   *Result (M3, 12 December 2026, Windows, wired, a connection of about 700 Mbps, librespeed-cli 1.0.15 vs the
+   librespeed.org browser test, same server: Denver, Sharktech):* browser 699 / 627, 718 / 653, 672 / 615 Mbps
+   (download / upload; average 696 / 632). librespeed-cli with its standard 3 connections: 660 / 433, 595 / 401,
+   599 / 375 (average 618 / 403): download 11 % lower, **upload 36 % lower**. With `--concurrent 6`: 632 / 586,
+   622 / 578, 602 / 564 (average 619 / 576): download 11 % lower, upload 9 % lower; 12 connections gave no better
+   result. So the app runs the program with 6 connections, and the Speed test page adds a plain note for connections
+   from 400 Mbps (the CLI can read about 10 % below a browser test). Slower connections were not tested. Ping was
+   35-38 ms to both servers; the browser page shows no ping. Automatic server choice picked Atlanta (Clouvider).
 3. Wi-Fi details hidden without Location permission (Mac certain, Windows 11 likely). Test: read signal and channel on
    both as a normal user.
 4. "Who's hogging my bandwidth" may be impossible without admin. Test: psutil per-process data on both; if missing,
@@ -121,7 +129,7 @@ M1 ships as v.0.1.0; each later milestone bumps MINOR (all are *New feature*).
 |---|---|---|---|---|
 | M1 | App shell (sidebar, jobs, setup window, EN/ES-MX, Run tests, launchers, platform layer) + Overview; built packaging-ready | New feature | Opus · high | v.0.1.0 |
 | M2 | Latency monitor + DNS tools | New feature | Sonnet · high | v.0.2.0 |
-| M3 | Speed test with history (setup installs librespeed-cli) | New feature | Sonnet · high | |
+| M3 | Speed test with history (setup installs librespeed-cli) | New feature | Sonnet · high | v.0.3.0 |
 | M4 | Slow-internet wizard (uses M2–M3 + basic Wi-Fi link info) | New feature | Opus · high | |
 | M5 | Packaged app: Windows .exe in AppData\Local, Mac .app in Applications, launcher, self-update from GitHub releases | New feature | Sonnet · high | |
 | M6 | Traceroute + public IP / leak check + connections | New feature | Sonnet · high | |
@@ -148,6 +156,8 @@ M1 ships as v.0.1.0; each later milestone bumps MINOR (all are *New feature*).
   (M12); one app, network first; name **Health Multitool** (no clash found in a quick search); packaged app as M5,
   with M1 built packaging-ready; Flush DNS waits for the safe-fixes milestone M11 (asked in M2: it changes the system's
   DNS cache, and on a Mac needs the admin password), so M2's DNS tool is read-only.
+- **Decision (owner, M3, 12 December 2026):** the speed test history saves only the connection type (wifi / wired /
+  other), never the Wi-Fi network's name.
 - **Decisions (Claude):** copy Audio Multitool's shell, don't share code with it; no made-up composite health score;
   the app never runs as admin as a whole.
 - **Assumptions:** personal use, not an app-store release; Mac = Apple Silicon, macOS 14+; English by default, Spanish
@@ -160,4 +170,5 @@ M1 ships as v.0.1.0; each later milestone bumps MINOR (all are *New feature*).
 
 1. Which fixes make the M11 list? Proposal: flush DNS, switch DNS to a chosen public resolver (undo restores the old
    one), renew the IP address. Decide before M11.
-2. Should history save the Wi-Fi network's name (useful to compare home vs elsewhere, but private)? Decide in M3.
+2. ~~Should history save the Wi-Fi network's name?~~ **Decided in M3 (owner, 12 December 2026): no.** History keeps only
+   the connection type (wifi / wired / other / unknown).
