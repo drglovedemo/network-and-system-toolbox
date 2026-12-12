@@ -1,5 +1,6 @@
 """Offline smoke test of a real frozen executable. Requires a fresh, isolated trial directory."""
 import os
+import ssl
 import sys
 import traceback
 
@@ -26,6 +27,8 @@ def main():
     app.setStyleSheet(theme.QSS)
     app.setWindowIcon(theme.app_icon())
     try:
+        if not ssl.create_default_context().get_ca_certs():
+            raise RuntimeError('No HTTPS trust roots')
         store = settings.current()
         ctx = Context(settings=store, jobs=JobManager(app), platform=platform.current())
         setup = SetupWindow(ctx)

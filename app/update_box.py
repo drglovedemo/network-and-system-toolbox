@@ -29,7 +29,7 @@ class UpdateBox(QWidget):
         self.bar = QProgressBar()
         self.bar.setProperty('role', 'progress')
         self.bar.setTextVisible(False)
-        row.addWidget(self.action)
+        row.addWidget(self.action, 0, Qt.AlignmentFlag.AlignLeft)
         row.addWidget(self.cancel_button)
         row.addWidget(self.bar, 1)
         box.addLayout(row)

@@ -35,7 +35,7 @@ run.pyw                         start without a console window (Windows); also w
 make_shortcut.py                makes the Windows desktop shortcut (icon drawn by core/theme.py into assets/, git-ignored)
 Start Health Multitool.command  Mac launcher (double-click; runs .venv/bin/python run.pyw; executable in git)
 requirements.txt                PySide6, psutil, dnspython, pytest, pytest-qt
-requirements-build.txt          pinned app and packaging dependencies
+requirements-build.txt          pinned app and packaging dependencies, Mac HTTPS certificate bundle
 build_app.py                    native build, icons, ZIP with Mac links, verification and SHA-256
 packaging/Health.spec           PyInstaller tool markers, dynamic imports, translations, Mac identity and purpose strings
 packaging/updater.py            small independent helper that waits for confirmation and app exit
@@ -85,7 +85,7 @@ core/
   updates/                      releases.py (GitHub), archive.py (safe ZIP), stage.py (prepare and confirm),
                                 transaction.py (trial and rollback), texts.py + texts_es_mx.py (prompts)
   platform/                     the ONLY OS-specific code
-    bundle.py                   package layouts, installation paths, launching frozen children, helper errors
+    bundle.py                   package layouts, installation paths, Mac HTTPS roots, launching children, helper errors
     __init__.py                 data types (MemoryInfo, DiskInfo, NetTotals, GpuInfo, PingResult, WifiLink, Unavailable +
                                 reason codes), signal_from_rssi(), current(), use() (tests)
     common.py                   BasePlatform: psutil numbers, drive/loopback filtering, find_program / program_path (the app's

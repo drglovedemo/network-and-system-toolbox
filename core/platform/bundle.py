@@ -59,6 +59,13 @@ def linked(path):
     return path.is_symlink() or path.is_junction()
 
 
+def trust_roots():
+    """A standalone Mac has no python.org certificate installation. Use the bundled CA file."""
+    if sys.platform == 'darwin':
+        import certifi
+        os.environ.setdefault('SSL_CERT_FILE', certifi.where())
+
+
 def alert(message):
     """The parent window has closed. The updater carries no second copy of Qt."""
     if sys.platform == 'win32':

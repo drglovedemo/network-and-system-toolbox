@@ -31,7 +31,8 @@ def test_plain_error_becomes_failed_with_that_message(qtbot):
         raise HealthError('The drive went away.')
 
     job = manager.submit('Fails', 'test', work, start=False)
-    with qtbot.waitSignal(job.failed, timeout=3000) as signal:
+    # Keep the manager alive until both signals are delivered, including on slower CI runners.
+    with qtbot.waitSignal(job.finished, timeout=3000), qtbot.waitSignal(job.failed, timeout=3000) as signal:
         job.start()
     assert signal.args == ['The drive went away.']
     assert job.state == FAILED
