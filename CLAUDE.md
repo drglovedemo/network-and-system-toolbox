@@ -9,7 +9,8 @@
 - Every user-facing text needs English and Spanish (Mexico).
 - Handoffs (owner's rule for this project): write them to `docs/handoffs/M<n> HANDOFF.md` (e.g. `M2 HANDOFF.md`), never a
   root HANDOFF.md, and commit them. A second handoff in the same milestone adds a number (`M2 HANDOFF 2.md`); one
-  between milestones uses the version (`v.0.2.1 HANDOFF.md`). Never overwrite an older handoff.
+  between milestones uses the version (`v.0.2.1 HANDOFF.md`). Never overwrite an older handoff. Write paths relative to
+  the project folder; when a full path is needed, give both the Windows and the Mac path.
 - Every version gets a git tag (owner's rule): after merging a version into main, tag that commit `v.X.Y.Z` (same as
   the CHANGELOG, e.g. `git tag -a v.0.1.0 -m "v.0.1.0"`) and push it (`git push origin v.0.1.0`). Never move or
   delete a pushed tag.

@@ -4,8 +4,10 @@
 Model: Claude Opus   Effort: high
 Why: M1 builds many connected parts at once (shell, jobs, platform layer, setup window, two languages, Run tests,
 Overview), but most of it copies Audio Multitool's proven shell, so high is enough. Go to xhigh only if it stalls.
-How: open a NEW session in `C:\Users\user\Documents\Claude Code Projects\network-and-system-toolbox`, paste the
-prompt below.
+How: open a NEW session in the project folder and paste the prompt below. Windows:
+`C:\Users\user\Documents\Claude Code Projects\network-and-system-toolbox` · Mac:
+`~/Documents/Claude Code Projects/network-and-system-toolbox`. Best on Windows (the NVIDIA GPU part of the Overview
+can only be checked there).
 
 ## Prompt (copy everything in the box)
 ```
@@ -14,8 +16,8 @@ Windows and Mac that answers "Why is my internet slow?" and "Is my computer heal
 This session's one task: build M1 = the app shell + the Overview tool.
 
 Read first: CLAUDE.md, ARCHITECTURE.md, docs/handoffs/M1 HANDOFF.md. Read PROJECT-PLAN.md sections 4, 5, 7, 8 and 10 (M1 row).
-Reference app (copy its patterns, don't import from it): C:\Users\user\Documents\Claude Code Projects\audio-multitool
-- read its ARCHITECTURE.md sections 9 (jobs), 11 (look), 12 (tests), 15 (Windows/macOS) and only the files you need
+Reference app (copy its patterns, don't import from it): the audio-multitool folder next to this project
+(../audio-multitool) - read its ARCHITECTURE.md sections 9 (jobs), 11 (look), 12 (tests), 15 (Windows/macOS) and only the files you need
 (core/jobs.py, core/theme.py, app/selftest.py, app/setup/, the language files; docs/translation.md for the EN/ES approach).
 
 Load the `new-project` skill and follow its sections 4 (desktop app), 5, 6, 7.2-7.3 and 8. Already done, skip: folder,
