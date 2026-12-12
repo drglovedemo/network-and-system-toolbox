@@ -183,6 +183,15 @@ class WindowsPlatform(BasePlatform):
         found = parse_nvidia_smi(result.out) if result.code == 0 else []
         return found or Unavailable(GPU_NO_ANSWER)
 
+    def set_app_identity(self, app_id: str) -> None:
+        """Windows groups a program's windows by its "AppUserModelID"; started from run.pyw that is Python's, so the
+        taskbar would show Python's icon. Our own id makes it show the app's icon."""
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(app_id)
+        except (AttributeError, OSError):
+            pass                            # only the icon grouping is lost
+
     # ----- the network path -----
 
     def default_gateway(self):

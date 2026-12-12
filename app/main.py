@@ -45,6 +45,7 @@ def run_setup(window_or_none, ctx) -> None:
 
 
 def main() -> int:
+    platform.current().set_app_identity('HealthMultitool.App')      # before any window: its own taskbar icon
     app = QApplication.instance() or QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
     app.setStyle('Fusion')

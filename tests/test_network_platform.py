@@ -380,3 +380,9 @@ def test_every_platform_answers_the_same_network_questions(fake_ps):
         system = platform.for_system(name)
         for method in ('default_gateway', 'connection_type', 'ping', 'dns_servers'):
             assert callable(getattr(system, method))
+
+
+def test_setting_the_app_identity_never_fails_and_is_a_no_op_off_windows(fake_ps):
+    BasePlatform(ps=fake_ps).set_app_identity('X.Y')
+    MacPlatform(ps=fake_ps).set_app_identity('X.Y')
+    WindowsPlatform(ps=fake_ps).set_app_identity('HealthMultitoolTest.App')
