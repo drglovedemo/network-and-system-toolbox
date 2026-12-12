@@ -1,0 +1,159 @@
+This file is the intent and roadmap. For how the code is built today, see ARCHITECTURE.md; if they disagree, ARCHITECTURE.md wins.
+
+# Health Multitool: project plan
+
+Tags: **[you]** = the owner said it, **[me]** = Claude's suggestion. Approved 12 December 2026.
+
+## 1. Pitch
+
+A desktop toolbox for Windows and Mac that answers two plain questions: **"Why is my internet slow?"** and
+**"Is my computer healthy?"** Built like Audio Multitool: one window, a sidebar of tools, background jobs so it
+never freezes, plain verdicts first (what's wrong, why, what to do) with numbers underneath. [you]
+
+**Core promise:** an answer without needing to know what a "hop" or "SMART" is.
+
+Comparable tools each cover one corner and none gives a verdict: PingPlotter (latency), CrystalDiskInfo (disk health),
+WizTree/DaisyDisk (space), Fing (home devices), GlassWire (connections). [me]
+
+## 2. Users and use
+
+The owner first, on the Windows desktop and the MacBook; later possibly family or friends who aren't technical. Opened
+when something feels wrong, plus occasional checkups. Not always running (tray mode comes later). [you]
+
+## 3. Scope
+
+- **MVP (M1–M4):** overview, latency monitor, DNS tools, speed test with history, slow-internet wizard. [you]
+- **Later (M5–M12):** packaged app, traceroute, public IP and leak check, connections, Wi-Fi, home devices, disk
+  health, battery, storage, startup apps, benchmark, health report, safe fixes, tray mode. [you]
+- **Not doing:** Ookla [you]; packet capture [you]; scanning anything outside private address ranges [you]; deleting
+  or "cleaning" files from the storage explorer [me]; "PC optimizer" tricks such as registry cleaning [me]; running the
+  whole app as admin [me].
+
+## 4. Features
+
+| Tool | What it does | Priority | Module |
+|---|---|---|---|
+| Overview | Live CPU, RAM, GPU (nvidia-smi on Windows, basic on Mac), disks, network; one-line verdict at top [you] | MVP | `overview` |
+| Latency monitor | Pings your router and the internet; timeline of delay and packet loss; says which side is bad [you] | MVP | `latency` |
+| DNS tools | Lookup, compare resolvers (speed + answers), flush [you] | MVP | `dns` |
+| Speed test | LibreSpeed test, saved history, chart [you] | MVP | `speedtest` |
+| Slow-internet wizard | Checks in order (link → router → ISP → DNS → speed vs your history) → plain verdict + next step [you] | MVP | `wizard` |
+| Traceroute | Path to a site, plain "where it slows down" [you] | Later | `traceroute` |
+| Public IP and leak check | Public IP, VPN on/off, DNS leak [you] | Later | `public_ip` |
+| Connections | Which programs use which ports or connections [you] | Later | `connections` |
+| Wi-Fi | Signal, channel, crowded channels nearby [you] | Later | `wifi` |
+| Home devices | Devices on your home network, private ranges only [you] | Later | `lan_devices` |
+| Disk health | SMART → "healthy" or "worry" with the reason [you] | Later | `disk_health` |
+| Battery | Health and cycles; says "no battery" on the desktop [you] | Later | `battery` |
+| Storage explorer | What takes up space; read-only, "show in Explorer/Finder" only [you]/[me] | Later | `storage` |
+| Startup apps | What starts with the computer and what runs in the background [you] | Later | `startup_apps` |
+| Benchmark | Quick CPU/disk/RAM test, saved results [you] | Later | `benchmark` |
+| Health report | Export to HTML (prints to PDF), option to hide IPs and device names [you]/[me] | Later | `report` |
+| Safe fixes | Short allowed list; each confirmed, explained, undoable [you] | Later | inside each tool, shared confirm/undo helper |
+| Tray mode | Background monitoring and alerts [you] | Later | `tray` |
+
+## 5. Platforms
+
+Windows 10/11 and macOS on Apple Silicon, one repo. [you] One-OS limits and permissions:
+- nvidia-smi exists only on the Windows PC; its GPU temperature needs no admin, so the overview gets it for free. [me]
+- Mac: the old `airport` tool is gone; Wi-Fi network names are hidden without Location permission. Windows 11 likely
+  also asks for location before Wi-Fi scans (to confirm). [me]
+- Mac (macOS 15+): "Local Network" permission is needed to reach home devices. [me]
+- Mac permissions attach properly only to a real `.app`, which is why the packaged app (M5) comes before Wi-Fi and
+  home devices (M7). [me]
+- Temperatures and fans need admin on both and are very limited on Apple Silicon: parked. [you]
+
+## 6. Technical direction
+
+Now lives in ARCHITECTURE.md.
+
+## 7. Look and feel
+
+- **Mood:** a calm diagnostic instrument, more like a doctor's report than a gaming dashboard.
+- Same family as Audio Multitool (graphite base, dense table-first pages, same controls and button rule) with one
+  muted steel-blue accent so the two apps don't look identical. Amber and green can't be the accent: they mean status
+  here. [me]
+- Status scale good / warning / critical / limited, always colour + symbol + word, never colour alone; status colours
+  only mean status. The verdict sits large at the top left, details below. [me, from research]
+- Avoid: speedometer dials, RGB "gamer" looks, invented "health score 87/100" numbers, filler intros. [me]
+- Key screens: Overview, Wizard (a checklist that fills in, then verdict + what to do), Latency timeline,
+  Speed test + history, Setup window, Settings → Advanced → Run tests.
+
+## 8. App specifics
+
+- **Data kept over time:** speed tests, latency summaries (per minute, not every ping), benchmark runs, disk health
+  snapshots; each with time and connection type. Default history length: 1 year. [me]
+- **Export:** health report as HTML. CSV export is parked.
+- **Offline:** system tools work fully offline; network tools treat "no internet" as a verdict, not an error.
+- **Settings:** language (EN / ES-MX), latency targets (default: your router + one public server), speed test server
+  (auto/pick), history length, programs (Install / Run setup again), Advanced → Run tests.
+- **Safety:** reads only by default and never touches your files. Fixes come from a fixed allowed list: each shows
+  exactly what changes, asks first, saves an undo, and uses the OS's own admin prompt one action at a time.
+  **Outbound connections:** speed test server, public IP / leak service, DNS queries you trigger, setup downloads from
+  each program's publisher. Nothing else, no telemetry. [you]/[me]
+
+## 9. Risks and unknowns (each with a small test)
+
+1. Ping/traceroute output is translated on a Spanish Windows and must work without admin. Test: run both on Windows
+   (EN + ES) and Mac as a normal user; if parsing is fragile, ask the OS directly.
+2. LibreSpeed public servers may under-report fast connections. Test: 3 runs of librespeed-cli vs a browser test.
+3. Wi-Fi details hidden without Location permission (Mac certain, Windows 11 likely). Test: read signal and channel on
+   both as a normal user.
+4. "Who's hogging my bandwidth" may be impossible without admin. Test: psutil per-process data on both; if missing,
+   the wizard says "total use now", not a program name.
+5. SMART without admin. Test: what the NVMe drives and the Mac SSD show without admin vs the OS health flag.
+6. smartmontools for Windows ships as an admin installer. Test: whether the setup window can unpack it into the app's
+   own programs folder.
+7. Mac GPU use without admin. Test: read it from the system registry (ioreg); otherwise "not available on this Mac".
+8. Flush DNS needs the admin password on Mac (Windows probably not). Test both.
+9. Live charts stutter. Test: 1 hour of 1-second samples.
+10. Mac permission prompts in an unsigned `.app`. Test in M5: Location and Local Network prompts appear and remember
+    the answer; the first-open warning (right-click → Open once) is the only hurdle.
+
+## 10. Milestones
+
+M1 ships as v.0.1.0; each later milestone bumps MINOR (all are *New feature*).
+
+| # | What | Change type | Model · effort | Shipped in |
+|---|---|---|---|---|
+| M1 | App shell (sidebar, jobs, setup window, EN/ES-MX, Run tests, launchers, platform layer) + Overview; built packaging-ready | New feature | Opus · high | |
+| M2 | Latency monitor + DNS tools | New feature | Sonnet · high | |
+| M3 | Speed test with history (setup installs librespeed-cli) | New feature | Sonnet · high | |
+| M4 | Slow-internet wizard (uses M2–M3 + basic Wi-Fi link info) | New feature | Opus · high | |
+| M5 | Packaged app: Windows .exe in AppData\Local, Mac .app in Applications, launcher, self-update from GitHub releases | New feature | Sonnet · high | |
+| M6 | Traceroute + public IP / leak check + connections | New feature | Sonnet · high | |
+| M7 | Wi-Fi tool + home devices (tested in the packaged app) | New feature | Opus · high | |
+| M8 | Disk health + battery | New feature | Opus · high | |
+| M9 | Storage explorer + startup apps | New feature | Sonnet · high | |
+| M10 | Benchmark + health report export | New feature | Sonnet · high | |
+| M11 | Safe fixes (confirm + undo) | New feature | Opus · xhigh | |
+| M12 | Tray mode with background monitoring and alerts | New feature | Sonnet · high | |
+
+## 11. Testing plan
+
+- **Automatic:** command-output readers with saved samples (Windows English and Spanish, Mac); wizard rules (given
+  these measurements → this verdict); history saving; platform layer with fake OS answers; jobs never block the
+  window; every text has a Spanish version; setup window with fake downloads; fix confirm/undo with a fake system.
+  CI on Windows and Mac.
+- **Run tests** button in Settings → Advanced with plain-language results.
+- **By eye only:** real speed tests and Wi-Fi, permission prompts, admin-limited labels, the look, Mac behaviour on the
+  MacBook.
+
+## 12. Decisions, assumptions, parked ideas
+
+- **Decisions (owner, 12 December 2026):** read-only plus safe fixes (fixes in M11); window-only until tray mode
+  (M12); one app, network first; name **Health Multitool** (no clash found in a quick search); packaged app as M5,
+  with M1 built packaging-ready.
+- **Decisions (Claude):** copy Audio Multitool's shell, don't share code with it; no made-up composite health score;
+  the app never runs as admin as a whole.
+- **Assumptions:** personal use, not an app-store release; Mac = Apple Silicon, macOS 14+; English by default, Spanish
+  chosen in setup; speed tests use public LibreSpeed servers; folder and repo keep the name
+  `network-and-system-toolbox`.
+- **Parked:** CPU temperatures and fans; iperf3 LAN test; CSV export; scheduled speed tests (needs tray mode);
+  packet capture.
+
+## 13. Open questions
+
+1. Which fixes make the M11 list? Proposal: flush DNS, switch DNS to a chosen public resolver (undo restores the old
+   one), renew the IP address. Decide before M11.
+2. Should history save the Wi-Fi network's name (useful to compare home vs elsewhere, but private)? Decide in M3.
