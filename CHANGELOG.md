@@ -8,6 +8,14 @@ Versions follow Semantic Versioning (`MAJOR.MINOR.PATCH`), written `v.X.Y.Z`:
 
 Newest first, one entry per version.
 
+## v.0.5.0 - release candidate
+
+- Run a packaged copy on Windows x64 or Apple Silicon Mac without setting up Python.
+- Check for GitHub updates in Settings. You choose when to download and restart. The app keeps the previous copy
+  for recovery and leaves settings, history and helper programs in place.
+- Run four offline checks from Settings → Advanced in packaged copies, in English or Mexican Spanish.
+- Publication and hands-on Mac permission checks are pending.
+
 ## v.0.4.0 - 12 December 2026
 
 Milestone M4: the slow-internet wizard.

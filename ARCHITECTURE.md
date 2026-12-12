@@ -2,10 +2,9 @@ This file is how the code is built today. For goals, scope and roadmap, see PROJ
 
 # Health Multitool: Architecture
 
-**Status (12 December 2026): v.0.4.0 (milestone M4).** The app shell (sidebar, tool registry, background jobs,
-settings, language, setup window, Run tests, launchers, platform layer), the Overview, the slow-internet wizard, the
-Latency monitor, the DNS tools and the Speed test with history (the setup window installs librespeed-cli). Next: M5
-(packaged app), only when the owner says so.
+**Status (12 December 2026) — v.0.5.0, M5 release candidate.** Five tools plus packaged installation, offline
+diagnostics and optional GitHub updates. [Build and release checks](docs/RELEASE.md) include manual Mac permission
+and first-open checks. M5 publication is pending.
 
 ## 1. What the app is
 
@@ -27,7 +26,7 @@ and gives plain-language verdicts. One window, a sidebar of tools, slow work in 
 | Charts | Qt's built-in charts (`PySide6.QtCharts`), used by the Latency timeline. Risk 9 tested: a full hour of 1-second samples (3600 points ×2, worst case with many lost pings) redraws in about 60 ms per second, so no pyqtgraph | No new dependency | pyqtgraph (not needed) |
 | Ping (M2) | Windows: `IcmpSendEcho` from `iphlpapi` through ctypes; Mac/Linux: an unprivileged ICMP socket, then the `ping` program as fallback | No admin and no translated text (risk 1): the OS answers with numbers | Parsing `ping` output on Windows (translated) |
 | History (M2, M3) | SQLite (Python built-in), file `history.db`, `core/history.py` | Many small timed records, queries by date; latency summaries (M2) and speed tests (M3) | JSON files (slow to search as history grows) |
-| Packaging (M5) | PyInstaller, same setup and self-update as Audio Multitool | Already proven for this owner | Other packagers |
+| Packaging (M5) | Native PyInstaller directory builds, Windows x64 and macOS arm64 | Fast launch, independent replacement helper | A self-extracting main app |
 
 ## 3. Files
 
@@ -36,6 +35,11 @@ run.pyw                         start without a console window (Windows); also w
 make_shortcut.py                makes the Windows desktop shortcut (icon drawn by core/theme.py into assets/, git-ignored)
 Start Health Multitool.command  Mac launcher (double-click; runs .venv/bin/python run.pyw; executable in git)
 requirements.txt                PySide6, psutil, dnspython, pytest, pytest-qt
+requirements-build.txt          pinned app and packaging dependencies
+build_app.py                    native build, icons, ZIP with Mac links, verification and SHA-256
+packaging/Health.spec           PyInstaller tool markers, dynamic imports, translations, Mac identity and purpose strings
+packaging/updater.py            small independent helper that waits for confirmation and app exit
+.github/workflows/              tests.yml (source), packages.yml (native builds and verified artifacts)
 conftest.py, pytest.ini         test setup: temporary data folder per test, hidden windows, a fake psutil
 app/
   main.py                       start-up: Qt app, style, language, crash handler, setup window on first start, window
@@ -43,11 +47,14 @@ app/
   registry.py                   finds features/<name>/feature.py; a tool that fails to import is listed with its error
   settings_page.py              Settings: language (+ Restart now), each tool's own section (feature.settings_section),
                                 helper programs (+ Run setup again), Run tests
-  selftest.py                   Run tests: pytest in a separate python.exe as a job; plain-language result
+  selftest.py                   source pytest or packaged diagnostics as a job
+  diagnostics.py                check tool inventory, translations, chart series and in-memory SQLite
+  package_check.py              isolated frozen setup, both languages, all pages and Run tests button
+  update_box.py                 Settings check, install, progress and cancel controls
   setup/window.py               setup window: language step, then helper programs found / not found
   texts.py (+ _es_mx), setup/texts.py (+ _es_mx)    owner-facing texts
 core/
-  __init__.py                   APP_NAME, __version__ = '0.3.0', VERSION_TEXT = 'v.0.3.0'
+  __init__.py                   APP_NAME, __version__, VERSION_TEXT (single version source)
   paths.py                      EVERY data path: data_dir, settings_file, history_db, programs_dir (+ code_dir, packaged)
   settings.py                   settings.json (damaged file kept aside as settings.broken-<date>.json, defaults used)
   history.py                    History: SQLite at paths.history_db(); tables latency (M2) and speedtest (M3): add / read /
@@ -75,7 +82,10 @@ core/
   context.py                    Context(settings, jobs, platform): what every tool page gets
   language.py                   English / Spanish (Mexico) switching (copied from Audio Multitool)
   texts.py (+ _es_mx)           status words, error texts, helper program descriptions
+  updates/                      releases.py (GitHub), archive.py (safe ZIP), stage.py (prepare and confirm),
+                                transaction.py (trial and rollback), texts.py + texts_es_mx.py (prompts)
   platform/                     the ONLY OS-specific code
+    bundle.py                   package layouts, installation paths, launching frozen children, helper errors
     __init__.py                 data types (MemoryInfo, DiskInfo, NetTotals, GpuInfo, PingResult, WifiLink, Unavailable +
                                 reason codes), signal_from_rssi(), current(), use() (tests)
     common.py                   BasePlatform: psutil numbers, drive/loopback filtering, find_program / program_path (the app's
@@ -126,7 +136,7 @@ features/speedtest/             the Speed test (ORDER 40)
                                 Install button while librespeed-cli is missing
   settings_ui.py                the test server picker inside Settings (the list loads only on a click)
   texts.py (+ _es_mx), tests/test_speedtest.py, tests/test_speedtest_ui.py
-tests/                          test_core, test_jobs, test_platform, test_network_platform, test_history, test_install,
+tests/                          test_package, test_releases, test_core, test_jobs, test_platform, test_network_platform, test_history, test_install,
                                 test_verdict, test_language, test_app, test_checks_ping / _dns / _speed (core.checks;
                                 the tools' tests import the fakes and samples from these)
 docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...)
@@ -155,7 +165,7 @@ docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...)
    DNS name `one.one.one.one` asked of your DNS and three public ones, one speed test), the speed test (a LibreSpeed server, only when Start is clicked; the server list
    from librespeed.org only when "Get the server list" is clicked), public IP / leak service, DNS queries the user
    triggers, helper-program downloads from each program's publisher (pinned versions, checksums, only after the
-   owner clicks Install; never system-wide, never admin). No telemetry: librespeed-cli is not given `--share`, so
+   owner clicks Install), GitHub Releases only on a manual check or update. No telemetry: librespeed-cli is not given `--share`, so
    nothing is uploaded to librespeed.org.
 9. **Errors are plain-language messages**; "no internet" is a verdict, not a crash. An unexpected error shows a plain
    message box (`app/main.py` crash handler) and the app keeps running.
@@ -173,8 +183,13 @@ docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...)
   "Limited" row; the overall verdict is the worst problem's sentence (+ "N more things need a look"); "Limited" never
   makes it worse. Rules: CPU ≥ 90 % for 10 s → warning; memory ≥ 85 % warning, ≥ 95 % critical; drive < 10 % free
   warning, < 5 % critical; GPU ≥ 83 °C warning, ≥ 90 °C critical; no network adapter up → warning.
-- **Run tests:** Settings → Advanced → `selftest.run` as a job: `python -m pytest tests features -v` in the code
-  folder; progress from each result line; "✓ All tests passed (…)" or the failed tests and the log.
+- **Run tests** uses pytest in the source folder. A frozen copy runs four offline component checks, never pytest.
+- **Installation and updates** use the existing single-column Settings design with one action, a progress bar and
+  plain status text. Check asks GitHub for the latest stable release. Install downloads the exact native ZIP,
+  verifies GitHub’s SHA-256 and size, validates paths and layout, then tests a staged copy with disposable data.
+  The separate helper waits for confirmation and exit, renames the old folder into a unique sibling recovery
+  directory, moves the new one into place, tests again and launches. A failed switch restores the previous copy.
+  The first Windows install skips the download and refuses any existing destination. Mac install uses Finder.
 - **Language change:** saved at once; widgets keep their texts, so Settings offers **Restart now** (starts a new copy,
   quits this one). Run setup again from Settings switches back after the dialog and says a restart is needed.
 - **Latency:** `Ticker` every 1 s while the page is visible → `Monitor.sample()` asks `platform.default_gateway()` (every
@@ -305,7 +320,8 @@ Run tests) stays English.
 | Set up (Mac) | `python3 -m venv .venv` then `.venv/bin/python -m pip install -r requirements.txt` |
 | Desktop shortcut (Windows) | `.venv\Scripts\python make_shortcut.py` |
 | Start | Desktop shortcut (Windows) or `Start Health Multitool.command` (Mac); or `.venv` python `run.pyw` |
-| Tests | `python -m pytest -q` (about 9 s, 481 tests), or Settings → Advanced → Run tests |
+| Tests | `python -m pytest -q`, or Settings → Advanced → Run tests |
+| Build | Project Python 3.15 with requirements-build.txt → `python build_app.py` |
 
 Tests use fake OS answers: `conftest.FakePsutil`, saved `nvidia-smi` / `ioreg` / `route` / `networksetup` / `ping` outputs, a
 fake IP Helper and a fake ICMP socket (`tests/test_platform.py`, `tests/test_network_platform.py`), fake DNS servers and
@@ -327,5 +343,5 @@ adds `settings_section(ctx)` to `feature.py` (a widget with a `heading`); Settin
 ## 10. Versions
 
 Semantic Versioning, shown as `v.X.Y.Z` in the window title, CHANGELOG.md and commit messages. M1 = v.0.1.0, M2 = v.0.2.0, M3 = v.0.3.0; each
-later milestone bumps MINOR. Every version is tagged on main as `v.X.Y.Z` and the tag is pushed. Audio Multitool tags
-as `V8.4.2`, so its self-update code must be adapted to this tag style when it is copied in M5.
+later milestone bumps MINOR. Every version is tagged on main as `v.X.Y.Z` and the tag is pushed. Updates accept
+only this exact format, including the dot after v.

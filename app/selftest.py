@@ -1,6 +1,6 @@
 """Settings → Advanced → Run tests: runs the app's own tests (pytest) in a separate Python process, as a background
 job, and turns the result into plain language. The tests use their own temporary data folder (conftest.py), so the
-owner's settings and history are never touched. A packaged app (M5) has no tests: ``unavailable`` says so.
+owner's settings and history are never touched. A packaged app runs offline diagnostics instead.
 """
 from __future__ import annotations
 
@@ -34,11 +34,6 @@ class Outcome:
     message: str            # the plain sentence to show
 
 
-def unavailable() -> str:
-    """Why Run tests can't work in this copy of the app, or ''."""
-    return texts.TESTS_PACKAGED if paths.packaged() else ''
-
-
 def python() -> str:
     """python.exe rather than pythonw.exe (the app runs under pythonw, which prints nothing)."""
     exe = Path(sys.executable)
@@ -66,8 +61,9 @@ def parse_summary(line: str) -> str | None:
 
 def run(job, stream=process.stream) -> Outcome:
     """Body of the background job. Returns the Outcome (passed or not); raises HealthError when pytest can't run."""
-    if unavailable():
-        raise HealthError(unavailable())
+    if paths.packaged():
+        from .diagnostics import checks
+        return checks(job)
     try:
         import pytest  # noqa: F401   (only to give a clear message when it is missing)
     except ImportError:

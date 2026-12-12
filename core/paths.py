@@ -51,5 +51,10 @@ def code_dir() -> Path:
 
 
 def packaged() -> bool:
-    """True inside a packaged app (M5), which has no Python or tests of its own."""
+    """True inside a packaged app, which runs its own offline checks."""
     return bool(getattr(sys, 'frozen', False))
+
+
+def installation(layout) -> Path:
+    """Fixed native destination. Test builds patch this function or use isolated platform roots."""
+    return layout.install_path()

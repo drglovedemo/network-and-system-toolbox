@@ -180,8 +180,40 @@ def test_run_tests_that_cannot_run_is_a_plain_error():
         selftest.run(FakeJob(), fake_pytest([], 4))
 
 
-def test_packaged_app_has_no_tests(monkeypatch):
+def test_packaged_app_runs_offline_checks(monkeypatch):
     monkeypatch.setattr('sys.frozen', True, raising=False)
-    assert selftest.unavailable()
-    with pytest.raises(HealthError):
-        selftest.run(FakeJob(), fake_pytest([], 0))
+    result = selftest.run(FakeJob(), lambda *a, **kw: pytest.fail('ran pytest in a frozen app'))
+    assert not result.passed and 'Tools' in result.message  # the source tree lacks a package manifest
+
+
+def test_update_ui_requires_separate_confirmation(ctx, tmp_path, qtbot, monkeypatch, in_language):
+    from app.update_box import UpdateBox
+    from core.platform import bundle
+    from core.updates import releases, stage, texts
+    from core import paths
+    calls = []
+    monkeypatch.setattr(bundle, 'native', lambda: bundle.WIN)
+    monkeypatch.setattr(bundle.Layout, 'running_folder', lambda self: tmp_path)
+    monkeypatch.setattr(paths, 'installation', lambda layout: tmp_path)
+
+    def check(job, layout):
+        calls.append('check')
+        return releases.Release('v.0.6.0', 'offline', 5000000, '0' * 64)
+
+    def install(job, layout, release):
+        calls.append(release.tag)
+        job.token.cancel()
+
+    monkeypatch.setattr(releases, 'check', check)
+    monkeypatch.setattr(stage, 'handoff', install)
+    page = UpdateBox(ctx)
+    qtbot.addWidget(page)
+    page.show()
+    assert not calls and page.action.text() == texts.CHECK
+    page.action.click()
+    qtbot.waitUntil(page.action.isEnabled)
+    assert calls == ['check'] and 'v.0.6.0' in page.status.text()
+    assert page.action.text() == texts.INSTALL
+    page.action.click()
+    qtbot.waitUntil(page.action.isEnabled)
+    assert calls == ['check', 'v.0.6.0'] and page.status.text() == texts.CANCELLED

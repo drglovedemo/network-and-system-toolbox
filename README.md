@@ -1,7 +1,7 @@
 # Health Multitool
 
 A desktop toolbox for Windows and Mac that answers "Why is my internet slow?" and "Is my computer healthy?" in plain
-language. Version **v.0.4.0** has five tools (see [PROJECT-PLAN.md](PROJECT-PLAN.md) for what comes next):
+language. Version **v.0.5.0** has five tools (see [PROJECT-PLAN.md](PROJECT-PLAN.md) for what comes next):
 
 - **Overview:** live processor, memory, graphics card, drives and network, with one plain verdict at the top.
 - **Slow internet:** one button, "Why is my internet slow?". It checks, in order, the connection (and on Wi-Fi the
@@ -25,7 +25,28 @@ language. Version **v.0.4.0** has five tools (see [PROJECT-PLAN.md](PROJECT-PLAN
 The app only reads; it never changes system or network settings and never runs as administrator. Things it can't
 see without administrator rights show a grey "Limited" badge with the reason.
 
-## Install (once)
+## Install the packaged app
+
+The v.0.5.0 download is being prepared. When it is published, use the matching ZIP and checksum from
+[GitHub Releases](https://github.com/drglovedemo/network-and-system-toolbox/releases).
+The app includes Python. You can also [run from source](#run-from-source).
+
+**Windows 10/11 x64** — Extract all of the Windows ZIP. Open the extracted **Health Multitool** folder and
+double-click **Health Multitool.exe**. Complete setup, then choose **Settings → App updates → Install and open**.
+The installed copy opens from `%LOCALAPPDATA%\Programs\Health Multitool\Health Multitool.exe`. Pin that copy to
+Start or the taskbar. An existing installation stays in place. Open it to check for updates.
+
+**Apple Silicon Mac** — Unzip the macOS download in Finder, drag **Health Multitool.app** to **Applications**
+and double-click it there. If a copy already exists, open it and use Settings instead of replacing it.
+This build has no Apple Developer ID or notarization. If macOS blocks it, stop and check the source and checksum.
+First-open behavior and whether macOS remembers network permissions still need a real Mac check.
+
+**Updates** — Choose **Settings → App updates → Check for updates**. Review the version and download size.
+**Install and restart** closes the app after the download and checks finish. You can cancel during preparation.
+Settings, history and helpers stay in the data folder. A previous copy stays in **Health Multitool recovery-…**
+beside the app. See [verification and recovery](docs/RELEASE.md) if an update is interrupted.
+
+## Run from source
 
 You need Python 3.12 or newer ([python.org](https://www.python.org/downloads/)).
 
@@ -52,7 +73,7 @@ python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 ```
 
-## Start
+### Start from source
 
 - **Windows:** double-click the **Health Multitool** desktop shortcut.
 - **Mac:** double-click **Start Health Multitool.command** in this folder. The first time, macOS may ask: right-click
@@ -65,8 +86,9 @@ language later in Settings (the app restarts to show it).
 
 ## Check that it works
 
-Settings → Advanced → **Run tests** runs the app's own checks and says "✓ All tests passed" or which failed. From a
-terminal: `.venv\Scripts\python -m pytest -q` (Windows) or `.venv/bin/python -m pytest -q` (Mac).
+Settings → Advanced → **Run tests** checks the packaged tools, language files, chart support and an in-memory
+database. It makes no network requests and leaves your history alone. In the source version the same button runs
+the full test suite. You can also use `.venv\Scripts\python -m pytest -q` (Windows) or `.venv/bin/python -m pytest -q` (Mac).
 
 ## Graphics card
 

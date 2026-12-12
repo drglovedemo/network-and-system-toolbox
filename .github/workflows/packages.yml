@@ -1,0 +1,46 @@
+name: Packages
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, 'codex/m5-*']
+    tags: ['v.*']
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Package ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.15'
+          cache: pip
+          cache-dependency-path: requirements-build.txt
+      - name: Create project environment
+        run: python -m venv .venv
+      - if: runner.os == 'Windows'
+        run: Add-Content -LiteralPath $env:GITHUB_PATH -Value "$env:GITHUB_WORKSPACE\.venv\Scripts"
+      - if: runner.os == 'macOS'
+        run: echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
+      - name: Install build dependencies
+        run: python -m pip install --only-binary=:all: -r requirements-build.txt
+      - name: Check tag matches the app
+        if: startsWith(github.ref, 'refs/tags/')
+        run: python -c "import os, core, sys; sys.exit(core.VERSION_TEXT != os.environ['GITHUB_REF_NAME'])"
+      - name: Build and check the extracted ZIP
+        run: python build_app.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Health-Multitool-${{ matrix.os }}
+          compression-level: 0
+          if-no-files-found: error
+          path: dist/*/*.zip*

@@ -11,6 +11,7 @@ from core import VERSION_TEXT, language, paths, programs
 from core.jobs import CANCELLED, DONE
 from core.install_widget import programs_grid
 from core.widgets import button, label
+from core.updates import texts as update_texts
 
 from . import selftest, texts
 
@@ -79,9 +80,16 @@ class SettingsPage(QWidget):
         setup_row.addStretch(1)
         layout.addLayout(setup_row)
 
+        if paths.packaged():
+            from .update_box import UpdateBox
+            self.updates = UpdateBox(ctx)
+            layout.addWidget(label(update_texts.TITLE, 'section'))
+            layout.addWidget(self.updates)
+
         # ----- advanced -----
         layout.addWidget(label(texts.ADVANCED, 'section'))
-        layout.addWidget(label(texts.RUN_TESTS_HINT, 'dim', wrap=True))
+        hint = update_texts.DIAGNOSTICS if paths.packaged() else texts.RUN_TESTS_HINT
+        layout.addWidget(label(hint, 'dim', wrap=True))
         test_row = QHBoxLayout()
         self.run_tests = button(texts.RUN_TESTS, 'primary', on_click=self.start_tests)
         self.cancel_tests = button(texts.CANCEL, on_click=self._cancel_tests)
@@ -104,10 +112,6 @@ class SettingsPage(QWidget):
         self.test_log.setMinimumHeight(160)
         self.test_log.hide()
         layout.addWidget(self.test_log)
-        if selftest.unavailable():
-            self.run_tests.setEnabled(False)
-            self.test_result.setText(selftest.unavailable())
-            self.test_result.show()
 
         layout.addSpacing(12)
         layout.addWidget(label(texts.DATA_FOLDER.format(path=paths.data_dir()), 'dim', wrap=True, selectable=True))
@@ -137,7 +141,12 @@ class SettingsPage(QWidget):
         self.restart.setVisible(changed)
 
     def _restart(self):
-        QProcess.startDetached(sys.executable, sys.argv)
+        if paths.packaged():
+            from core.platform import bundle
+            from pathlib import Path
+            bundle.launch(Path(sys.executable))
+        else:
+            QProcess.startDetached(sys.executable, sys.argv)
         QApplication.quit()
 
     # ----- Run tests -----

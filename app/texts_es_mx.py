@@ -34,7 +34,6 @@ TESTS_FAILED_COUNT = Plural('{count} falló', '{count} fallaron')
 TESTS_ALL_PASSED = '✓ Todas las pruebas se aprobaron ({summary}).'
 TESTS_SOME_FAILED = '✕ Algunas pruebas fallaron ({summary}). Pruebas que fallaron:\n{names}'
 TESTS_CANCELLED = 'Las pruebas se detuvieron.'
-TESTS_PACKAGED = 'Esta copia de la app no tiene pruebas: solo se ejecutan desde la carpeta del proyecto.'
 TESTS_NOT_INSTALLED = ('Las herramientas de prueba no están instaladas. En la carpeta del proyecto ejecuta: '
                        'python -m pip install -r requirements.txt')
 TESTS_NONE = 'No se encontraron pruebas.'

@@ -5,6 +5,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from app.main import main  # noqa: E402
+if getattr(sys, 'frozen', False) and sys.argv[1:2] == ['--package-check']:
+    from app.package_check import main
+else:
+    from app.main import main
 
 sys.exit(main())
