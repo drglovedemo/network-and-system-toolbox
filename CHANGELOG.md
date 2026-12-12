@@ -8,6 +8,17 @@ Versions follow Semantic Versioning (`MAJOR.MINOR.PATCH`), written `v.X.Y.Z`:
 
 Newest first, one entry per version.
 
-## Not released yet
+## v.0.1.0 - 12 December 2026
 
-- v.0.1.0 will be milestone M1: the app shell and the Overview. Planning and setup docs only so far.
+First version (milestone M1).
+
+- **Overview:** live processor use, memory, graphics card (NVIDIA on Windows: use, temperature, video memory; Mac: use
+  where macOS reports it), free space on each drive, and current download/upload speed, updated every second.
+- One plain verdict at the top ("Everything looks normal.", or the worst problem first), and a status badge on every
+  line: ✓ Good, ! Warning, ✕ Critical, – Limited. "Limited" says why the app can't see something (for example, the
+  processor temperature needs administrator rights, which the app never uses).
+- English and Spanish (Mexico): chosen on first start, changeable in Settings (Restart now).
+- Setup window on first start: language, then which helper programs this computer has.
+- Settings → Advanced → Run tests, with a plain result.
+- Desktop shortcut for Windows (`make_shortcut.py`) and `Start Health Multitool.command` for the Mac.
+- The window never freezes: readings and tests run in the background.

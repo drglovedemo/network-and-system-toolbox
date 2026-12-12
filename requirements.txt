@@ -1,0 +1,12 @@
+# What Health Multitool needs (Python 3.12 or newer; tested with 3.15).
+# Install into the project's own .venv:  python -m pip install -r requirements.txt
+
+# App
+PySide6>=6.12
+psutil>=7.0
+
+# Tests (also used by Settings -> Advanced -> Run tests)
+pytest>=9.2
+pytest-qt>=4.5
+
+# Helper programs (not pip packages): nvidia-smi comes with the NVIDIA driver (Windows); nothing else in v.0.1.0.

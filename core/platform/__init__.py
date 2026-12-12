@@ -1,0 +1,85 @@
+"""The ONLY place with OS-specific code. Tools ask ``platform.current()`` for numbers and never run OS commands
+themselves.
+
+``current()`` gives a ``WindowsPlatform`` (windows.py), a ``MacPlatform`` (mac.py) or, elsewhere, the shared
+``BasePlatform`` (common.py). All three answer the same questions with the plain data types below. Something the
+computer won't tell (without admin rights, without a helper program…) comes back as ``Unavailable(reason)``; the tool
+turns the reason code into a plain sentence and a "Limited" badge.
+
+Tests swap in a platform built with fake OS answers: ``platform.use(WindowsPlatform(ps=fake, runner=fake_run))``.
+"""
+from __future__ import annotations
+
+import sys
+from dataclasses import dataclass
+
+# Reason codes of Unavailable (each tool has a plain sentence for each).
+NEEDS_ADMIN = 'needs_admin'                 # only readable with administrator rights, which the app never asks for
+NO_NVIDIA_SMI = 'no_nvidia_smi'             # Windows: nvidia-smi (comes with the NVIDIA driver) not found
+GPU_NO_ANSWER = 'gpu_no_answer'             # the GPU reader ran but gave no usable answer
+MAC_GPU = 'mac_gpu'                         # this Mac doesn't report its GPU use without admin
+NOT_SUPPORTED = 'not_supported'             # this computer doesn't offer it at all
+
+
+@dataclass(frozen=True)
+class Unavailable:
+    reason: str
+
+
+@dataclass(frozen=True)
+class MemoryInfo:
+    total: int              # bytes
+    available: int          # bytes that programs can still use
+
+
+@dataclass(frozen=True)
+class DiskInfo:
+    name: str               # 'C:' on Windows, the volume name on a Mac
+    mount: str
+    total: int              # bytes
+    free: int               # bytes
+    system: bool = False    # the drive the operating system runs from
+
+
+@dataclass(frozen=True)
+class NetTotals:
+    sent: int               # bytes since the computer started (all network adapters except loopback)
+    received: int
+    connected: bool         # at least one network adapter (not loopback) is up
+
+
+@dataclass(frozen=True)
+class GpuInfo:
+    name: str
+    usage: float | None = None          # percent
+    temperature: float | None = None    # °C
+    memory_used: int | None = None      # bytes
+    memory_total: int | None = None     # bytes
+
+
+_current = None
+
+
+def current():
+    global _current
+    if _current is None:
+        _current = for_system(sys.platform)
+    return _current
+
+
+def for_system(name: str):
+    """The platform class for a ``sys.platform`` value."""
+    if name.startswith('win'):
+        from .windows import WindowsPlatform
+        return WindowsPlatform()
+    if name == 'darwin':
+        from .mac import MacPlatform
+        return MacPlatform()
+    from .common import BasePlatform
+    return BasePlatform()
+
+
+def use(platform):
+    """Use this platform from now on (tests; None goes back to the real one)."""
+    global _current
+    _current = platform

@@ -116,7 +116,7 @@ M1 ships as v.0.1.0; each later milestone bumps MINOR (all are *New feature*).
 
 | # | What | Change type | Model · effort | Shipped in |
 |---|---|---|---|---|
-| M1 | App shell (sidebar, jobs, setup window, EN/ES-MX, Run tests, launchers, platform layer) + Overview; built packaging-ready | New feature | Opus · high | |
+| M1 | App shell (sidebar, jobs, setup window, EN/ES-MX, Run tests, launchers, platform layer) + Overview; built packaging-ready | New feature | Opus · high | v.0.1.0 |
 | M2 | Latency monitor + DNS tools | New feature | Sonnet · high | |
 | M3 | Speed test with history (setup installs librespeed-cli) | New feature | Sonnet · high | |
 | M4 | Slow-internet wizard (uses M2–M3 + basic Wi-Fi link info) | New feature | Opus · high | |
