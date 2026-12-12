@@ -16,6 +16,7 @@ Every minute is also saved as a summary in ``core.history`` (not every ping), wi
 from __future__ import annotations
 
 import math
+import threading
 import time
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
@@ -254,6 +255,7 @@ class Monitor:
         self._gateway_at = -math.inf
         self._connection = platforms.CONNECTION_UNKNOWN
         self._connection_at = -math.inf
+        self._lock = threading.RLock()          # the window thread saves the minute (close) while a ping is counted
         self._minute: int | None = None
         self._summary: dict[str, _Minute] = {}
         self._pruned_at = -math.inf
@@ -320,21 +322,23 @@ class Monitor:
 
     def _remember_minute(self, sample: Sample, addresses):
         minute = int(sample.time // 60) * 60
-        if self._minute is not None and minute != self._minute:
-            self.flush()
-        self._minute = minute
-        for key in (ROUTER, PUBLIC):
-            ping = getattr(sample, key)
-            if ping is not None:
-                self._summary.setdefault(key, _Minute(addresses[key], self._connection)).add(ping)
+        with self._lock:
+            if self._minute is not None and minute != self._minute:
+                self.flush()
+            self._minute = minute
+            for key in (ROUTER, PUBLIC):
+                ping = getattr(sample, key)
+                if ping is not None:
+                    self._summary.setdefault(key, _Minute(addresses[key], self._connection)).add(ping)
 
     def flush(self):
         """Save the minute in progress (called at each new minute, and when the window closes)."""
-        if self.history is None or self._minute is None or not self._summary:
+        with self._lock:
+            if self.history is None or self._minute is None or not self._summary:
+                self._summary = {}
+                return
+            rows = [summary.row(self._minute, key) for key, summary in self._summary.items()]
             self._summary = {}
-            return
-        rows = [summary.row(self._minute, key) for key, summary in self._summary.items()]
-        self._summary = {}
         try:
             self.history.add_latency(rows)
             self.history_problem = ''
