@@ -7,3 +7,6 @@
 - The app never runs as admin and never changes system or network settings outside the confirmed, undoable fixes.
 - Every data path comes from `core/paths.py` (keeps the app packaging-ready).
 - Every user-facing text needs English and Spanish (Mexico).
+- Every version gets a git tag (owner's rule): after merging a version into main, tag that commit `v.X.Y.Z` (same as
+  the CHANGELOG, e.g. `git tag -a v.0.1.0 -m "v.0.1.0"`) and push it (`git push origin v.0.1.0`). Never move or
+  delete a pushed tag.

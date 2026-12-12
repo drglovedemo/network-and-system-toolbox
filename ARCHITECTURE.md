@@ -111,3 +111,5 @@ shadows, speedometer dials, emoji icons or made-up health scores; native fonts; 
 ## 9. Versions
 
 Semantic Versioning, shown as `v.X.Y.Z` in the window title, CHANGELOG.md and commit messages. M1 = v.0.1.0.
+Every version is tagged on main as `v.X.Y.Z` and the tag is pushed. Audio Multitool tags as `V8.4.2`, so its
+self-update code must be adapted to this tag style when it is copied in M5.
