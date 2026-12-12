@@ -1,0 +1,162 @@
+"""The app shell: window, tool registry (a broken tool shows an error page), Settings, setup window, Run tests."""
+from __future__ import annotations
+
+import pytest
+
+from app import registry, selftest
+from app.setup.window import SetupWindow
+from app.window import SETTINGS_ID, ErrorPage, MainWindow
+from core import VERSION_TEXT, language, platform
+from core.context import Context
+from core.errors import HealthError
+from core.jobs import JobManager
+from core.platform.windows import WindowsPlatform
+
+
+@pytest.fixture
+def ctx(isolated_data, fake_ps):
+    system = WindowsPlatform(ps=fake_ps, which=lambda name: None, env={'SystemRoot': 'X:\\none'})
+    platform.use(system)
+    return Context(settings=isolated_data, jobs=JobManager(), platform=system)
+
+
+def broken_tools(tmp_path, monkeypatch):
+    """A features folder with one tool that works and one that fails to import."""
+    package = tmp_path / 'fakefeatures'
+    for name, body in (('good', 'ID = "good"\nORDER = 1\ndef title(): return "Good tool"\n'
+                                'def build(ctx):\n    from PySide6.QtWidgets import QLabel\n    return QLabel("ok")\n'),
+                       ('broken', 'import no_such_module_anywhere\n')):
+        (package / name).mkdir(parents=True)
+        (package / name / '__init__.py').write_text('', 'utf-8')
+        (package / name / 'feature.py').write_text(body, 'utf-8')
+    (package / '__init__.py').write_text('', 'utf-8')
+    monkeypatch.syspath_prepend(str(tmp_path))
+    return registry.discover(package, 'fakefeatures')
+
+
+def test_registry_finds_the_overview():
+    tools = registry.discover()
+    assert [t.id for t in tools][0] == 'overview'
+    assert all(t.module is not None for t in tools)
+
+
+def test_broken_tool_is_listed_with_its_error(tmp_path, monkeypatch):
+    tools = broken_tools(tmp_path, monkeypatch)
+    by_id = {t.id: t for t in tools}
+    assert by_id['good'].module is not None
+    assert by_id['broken'].module is None and 'no_such_module_anywhere' in by_id['broken'].error
+
+
+def test_window_shows_an_error_page_for_a_broken_tool_and_keeps_working(qtbot, ctx, tmp_path, monkeypatch):
+    window = MainWindow(ctx, broken_tools(tmp_path, monkeypatch))
+    qtbot.addWidget(window)
+    window.open('broken')
+    assert isinstance(window.stack.currentWidget(), ErrorPage)
+    window.open('good')
+    assert window.stack.currentWidget().text() == 'ok'
+
+
+def test_tool_that_fails_while_building_shows_an_error_page(qtbot, ctx):
+    class Boom:
+        @staticmethod
+        def build(ctx):
+            raise HealthError('Could not build.')
+    window = MainWindow(ctx, [registry.Tool('boom', 'Boom', 1, Boom)])
+    qtbot.addWidget(window)
+    assert isinstance(window.stack.currentWidget(), ErrorPage)
+
+
+def test_window_title_sidebar_and_settings(qtbot, ctx, in_language):
+    window = MainWindow(ctx)
+    qtbot.addWidget(window)
+    assert VERSION_TEXT in window.windowTitle()
+    assert set(window.nav) == {'overview', SETTINGS_ID}
+    assert window.nav['overview'].isChecked()               # the Overview opens first
+    window.open(SETTINGS_ID)
+    assert window.stack.currentWidget() is window.pages[SETTINGS_ID]
+    window.close()
+
+
+def test_damaged_settings_are_reported_in_the_window(qtbot, ctx):
+    ctx.settings.problem = ('damaged', 'C:/kept/settings.broken.json', 'bad json')
+    window = MainWindow(ctx, [])
+    qtbot.addWidget(window)
+    assert not window.banner.isHidden() and 'settings.broken' in window.banner.text()
+
+
+def test_language_choice_in_settings_is_saved_and_asks_for_restart(qtbot, ctx):
+    from app.settings_page import SettingsPage
+    page = SettingsPage(ctx)
+    qtbot.addWidget(page)
+    page.language.setCurrentIndex(page.language.findData(language.SPANISH))
+    assert ctx.settings.get(language.SETTING) == language.SPANISH
+    assert not page.restart.isHidden()
+    assert language.current() == language.ENGLISH          # widgets keep their language until a restart
+
+
+def test_setup_window_language_step_then_programs(qtbot, ctx):
+    ctx.settings.set(language.SETTING, None)
+    setup = SetupWindow(ctx)
+    qtbot.addWidget(setup)
+    spanish = next(b for b in setup.choices.buttons() if b.property('code') == language.SPANISH)
+    spanish.setChecked(True)
+    setup.choose_language()
+    assert ctx.settings.get(language.SETTING) == language.SPANISH
+    assert language.current() == language.SPANISH
+    assert setup.stack.currentWidget() is setup.programs_step
+    setup.finish()
+    assert ctx.settings.get('setup_done') is True
+
+
+# ----- Run tests -----
+
+def test_reads_pytest_lines():
+    assert selftest.parse_line('tests/test_jobs.py::test_done PASSED   [ 42%]') == \
+        ('tests/test_jobs.py::test_done', 'PASSED', 42)
+    assert selftest.parse_line('collected 10 items') is None
+    assert selftest.parse_summary('==== 1 failed, 60 passed in 9.12s ====') == '1 failed, 60 passed in 9.12s'
+
+
+class FakeJob:
+    def __init__(self):
+        from core.cancel import CancelToken
+        self.token = CancelToken()
+        self.reports, self.lines = [], []
+
+    def report(self, progress=None, message=None):
+        self.reports.append((progress, message))
+
+    def log(self, text):
+        self.lines.append(text)
+
+
+def fake_pytest(lines, code):
+    def stream(args, on_stdout=None, on_stderr=None, cancel=None, cwd=None):
+        assert args[1:3] == ['-m', 'pytest']
+        for line in lines:
+            on_stdout(line)
+        return code
+    return stream
+
+
+def test_run_tests_all_passed():
+    outcome = selftest.run(FakeJob(), fake_pytest(['collected 2 items', 'a.py::t1 PASSED [ 50%]',
+                                                   'a.py::t2 PASSED [100%]', '==== 2 passed in 0.1s ===='], 0))
+    assert outcome.passed and outcome.message == '✓ All tests passed (2 passed in 0.1s).'
+
+
+def test_run_tests_names_failures():
+    outcome = selftest.run(FakeJob(), fake_pytest(['a.py::t1 FAILED [100%]', '==== 1 failed in 0.1s ===='], 1))
+    assert not outcome.passed and 'a.py::t1' in outcome.message
+
+
+def test_run_tests_that_cannot_run_is_a_plain_error():
+    with pytest.raises(HealthError, match='code 4'):
+        selftest.run(FakeJob(), fake_pytest([], 4))
+
+
+def test_packaged_app_has_no_tests(monkeypatch):
+    monkeypatch.setattr('sys.frozen', True, raising=False)
+    assert selftest.unavailable()
+    with pytest.raises(HealthError):
+        selftest.run(FakeJob(), fake_pytest([], 0))

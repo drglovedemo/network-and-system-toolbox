@@ -26,3 +26,6 @@ exports/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Generated icon (make_shortcut.py draws it)
+assets/*.ico
