@@ -38,6 +38,7 @@ core/                      __init__.py (__version__), settings.py, paths.py (all
 core/platform/             the ONLY place with OS-specific code: windows.py, mac.py, common interface in __init__.py
 features/<name>/           one folder per tool: feature.py (spec), logic.py (no Qt), ui.py, tests/
 tests/                     tests for app/ and core/ (fake OS answers, saved command outputs EN/ES/Mac)
+docs/handoffs/             one prompt per session handoff ("M1 HANDOFF.md", ...); exists now
 ```
 
 ## 4. Ground rules
