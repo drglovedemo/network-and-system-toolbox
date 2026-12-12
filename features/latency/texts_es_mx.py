@@ -1,0 +1,64 @@
+"""Spanish (Mexico) texts of the Latency monitor: same names, same {fields}. Informal "tú"."""
+
+TITLE = 'Latencia'
+
+MEASURING = 'Midiendo…'
+SAMPLE_FAILED = 'No se pudieron enviar los pings en este momento. Se vuelve a intentar cada segundo. ({detail})'
+ALL_GOOD = 'Tu conexión es estable: el router responde en {router} ms e internet en {internet} ms.'
+ROUTER_DOWN = ('Tu computadora no puede comunicarse con tu router. Revisa que el router esté encendido y que tu Wi-Fi '
+               'o tu cable estén conectados.')
+ROUTER_BAD = ('El problema está en tu red doméstica: en el camino al router, {detail}. Acércate más al router, usa un '
+              'cable o reinicia el router.')
+INTERNET_DOWN = ('Tu red doméstica funciona, pero internet no responde. El problema está después del router, en la '
+                 'conexión con tu proveedor de internet. Reinicia el router; si sigue igual, llama a tu proveedor.')
+INTERNET_BAD = ('Tu red doméstica está bien, pero en el camino a internet, {detail}. El problema está después del '
+                'router: tu proveedor de internet o la ruta hacia el servidor.')
+UNSURE_DOWN = ('Internet no responde y no se pudo revisar el router. Asegúrate de que esta computadora esté conectada '
+               'a tu Wi-Fi o a un cable y de que tu router esté encendido.')
+UNSURE_BAD = ('En el camino a internet, {detail}. No se pudo revisar el router, así que la app no puede saber si la '
+              'causa es tu red doméstica o tu proveedor de internet.')
+UNSURE_GOOD = ('Internet responde en {ms} ms. No se pudo revisar el router, así que no se probó la red doméstica.')
+DETAIL_LOSS = 'se pierde el {percent} % de los pings'
+DETAIL_SLOW = 'los pings tardan {ms} ms'
+DETAIL_AND = '{first} y {second}'
+
+ROUTER_NAME = 'Tu router'
+PUBLIC_NAME = 'Internet'
+NO_ADDRESS = 'no encontrado'
+NOT_READ = '–'
+MS = '{ms} ms'
+NO_ANSWER = 'sin respuesta'
+VALUE = 'Ahora {latest} · promedio {average} ms · {loss} % perdido'
+VALUE_NONE = 'Ahora {latest} · {loss} % perdido'
+OK = 'Normal.'
+ROW_DOWN = 'Ninguno de los últimos pings recibió respuesta.'
+ROUTER_SILENT = ('El router no responde a los pings. Muchos no lo hacen, e internet funciona, así que no es un '
+                 'problema.')
+
+RANGES = {'60': 'Último minuto', '300': 'Últimos 5 minutos', '3600': 'Última hora'}
+RANGE_LABEL = 'Mostrar'
+DELAY_AXIS = 'Retraso (ms)'
+AGO_SECONDS = 'Segundos (0 = ahora)'
+AGO_MINUTES = 'Minutos (0 = ahora)'
+LEGEND_ROUTER = 'Router'
+LEGEND_PUBLIC = 'Internet'
+LEGEND_LOST = ('Los pings perdidos se marcan debajo de la línea: la marca de arriba es del router y la de abajo, de '
+               'internet.')
+CONNECTION = 'Conexión: {kind}'
+CONNECTION_KINDS = {'wifi': 'Wi-Fi', 'wired': 'cable', 'other': 'otra (VPN o móvil)', 'unknown': 'desconocida'}
+HISTORY_NOTE = 'Mientras esta página está abierta, se guarda un resumen por minuto en el historial.'
+
+REASONS = {
+    'no_gateway': 'No se encontró el router: esta computadora no está conectada a una red, o una VPN lo oculta.',
+    'no_ping': 'Esta computadora no deja que la app envíe pings.',
+    'not_supported': 'No disponible en esta computadora.',
+}
+
+SETTINGS_TITLE = 'Monitor de latencia'
+TARGET_ROUTER = 'Dirección del router'
+TARGET_ROUTER_HINT = 'Déjala vacía para usar el router que usa esta computadora.'
+TARGET_PUBLIC = 'Servidor público'
+TARGET_PUBLIC_HINT = 'Una dirección IPv4, como 1.1.1.1 (Cloudflare) u 8.8.8.8 (Google).'
+STANDARD_TARGETS = 'Usar los destinos estándar'
+SAVED = 'Guardado. El monitor lo usa desde el siguiente ping.'
+INVALID = '«{text}» no es una dirección IPv4: cuatro números del 0 al 255 separados por puntos, como 192.168.1.1.'

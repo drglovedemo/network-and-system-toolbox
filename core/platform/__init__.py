@@ -19,6 +19,16 @@ NO_NVIDIA_SMI = 'no_nvidia_smi'             # Windows: nvidia-smi (comes with th
 GPU_NO_ANSWER = 'gpu_no_answer'             # the GPU reader ran but gave no usable answer
 MAC_GPU = 'mac_gpu'                         # this Mac doesn't report its GPU use without admin
 NOT_SUPPORTED = 'not_supported'             # this computer doesn't offer it at all
+NO_GATEWAY = 'no_gateway'                   # no default route: the computer knows no router (not connected, or VPN)
+NO_DNS = 'no_dns'                           # the computer has no DNS server set (not connected)
+NO_PING = 'no_ping'                         # this computer won't let the app send a ping without admin rights
+
+# Why a ping got no answer (a result, never an error), and the kinds of connection the computer is using.
+PING_TIMEOUT = 'timeout'                    # nothing came back in time (the usual sign of packet loss)
+PING_UNREACHABLE = 'unreachable'            # the network said there is no way to that address
+CONNECTION_WIFI, CONNECTION_WIRED = 'wifi', 'wired'
+CONNECTION_OTHER = 'other'                  # a VPN, a mobile modem, a virtual adapter…
+CONNECTION_UNKNOWN = 'unknown'
 
 
 @dataclass(frozen=True)
@@ -55,6 +65,14 @@ class GpuInfo:
     temperature: float | None = None    # °C
     memory_used: int | None = None      # bytes
     memory_total: int | None = None     # bytes
+
+
+@dataclass(frozen=True)
+class PingResult:
+    """One ping. ``ok`` with the delay in ``ms``, or not ok with ``reason`` (PING_TIMEOUT / PING_UNREACHABLE)."""
+    ok: bool
+    ms: float | None = None
+    reason: str = ''
 
 
 _current = None

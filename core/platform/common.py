@@ -5,18 +5,26 @@
 """
 from __future__ import annotations
 
+import ipaddress
 import os
 import shutil
+import socket
+import time
 from pathlib import Path
 
-from . import NEEDS_ADMIN, NOT_SUPPORTED, DiskInfo, MemoryInfo, NetTotals, Unavailable, process
+from . import (CONNECTION_UNKNOWN, NEEDS_ADMIN, NO_DNS, NO_PING, NOT_SUPPORTED, PING_UNREACHABLE, DiskInfo, MemoryInfo,
+               NetTotals, PingResult, Unavailable, icmp, process)
 
 
 class BasePlatform:
     name = 'other'
     size_base = 1024          # drive sizes as the file manager shows them (Explorer: 1024s)
 
-    def __init__(self, *, ps=None, runner=None, which=None, env=None, home=None):
+    def __init__(self, *, ps=None, runner=None, which=None, env=None, home=None, sockets=None, clock=None,
+                 dns_config=None):
+        self.sockets = sockets or socket.socket         # opens the ICMP socket (tests give a fake one)
+        self.clock = clock or time.perf_counter
+        self.dns_config = dns_config                     # a Resolver-like factory (tests); None = dnspython's own
         if ps is None:
             import psutil as ps
         self.ps = ps
@@ -93,6 +101,46 @@ class BasePlatform:
     def gpus(self):
         """A list of GpuInfo, or Unavailable with the reason."""
         return Unavailable(NOT_SUPPORTED)
+
+    # ----- the network path: router, kind of connection, ping -----
+
+    def default_gateway(self):
+        """The router's address (IPv4 text), or Unavailable with the reason (NO_GATEWAY when the computer knows no
+        router, for example while it is not connected)."""
+        return Unavailable(NOT_SUPPORTED)
+
+    def connection_type(self) -> str:
+        """How this computer reaches the network: CONNECTION_WIFI, _WIRED, _OTHER (VPN, mobile…) or _UNKNOWN."""
+        return CONNECTION_UNKNOWN
+
+    @staticmethod
+    def is_ipv4(host: str) -> bool:
+        try:
+            return isinstance(ipaddress.ip_address(host), ipaddress.IPv4Address)
+        except ValueError:
+            return False
+
+    def ping(self, host: str, timeout: float = 1.0):
+        """Ping an IPv4 address once, without admin rights and without reading any translated text. A PingResult:
+        no answer is a result (``ok`` False with a reason), never an error. Unavailable(NO_PING) when the system
+        won't let the app ping at all."""
+        if not self.is_ipv4(host):
+            return PingResult(False, None, PING_UNREACHABLE)
+        try:
+            return icmp.socket_ping(host, timeout, sock_factory=self.sockets, clock=self.clock)
+        except icmp.PingNotAllowed:
+            return Unavailable(NO_PING)
+
+    def dns_servers(self):
+        """The DNS servers this computer is set to use (address text, first one first), read by dnspython from the
+        system's own settings; or Unavailable(NO_DNS) when there are none (not connected)."""
+        try:
+            import dns.resolver
+            found = (self.dns_config or dns.resolver.Resolver)().nameservers
+        except Exception:                # an unreadable system setting is "no servers", not a crash
+            return Unavailable(NO_DNS)
+        servers = [str(address) for address in found if '%' not in str(address)]   # no scoped (link-local) addresses
+        return servers or Unavailable(NO_DNS)
 
     # ----- helper programs -----
 

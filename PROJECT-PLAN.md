@@ -95,7 +95,9 @@ Now lives in ARCHITECTURE.md.
 ## 9. Risks and unknowns (each with a small test)
 
 1. Ping/traceroute output is translated on a Spanish Windows and must work without admin. Test: run both on Windows
-   (EN + ES) and Mac as a normal user; if parsing is fragile, ask the OS directly.
+   (EN + ES) and Mac as a normal user; if parsing is fragile, ask the OS directly. *Result (M2):* ping and the router
+   address are asked from Windows directly (IP Helper), no text is parsed, no admin needed (checked as a normal user on
+   Windows). Mac: ICMP socket, then `ping`'s untranslated `time=`; not run on a Mac yet. Traceroute (M6) still open.
 2. LibreSpeed public servers may under-report fast connections. Test: 3 runs of librespeed-cli vs a browser test.
 3. Wi-Fi details hidden without Location permission (Mac certain, Windows 11 likely). Test: read signal and channel on
    both as a normal user.
@@ -106,7 +108,8 @@ Now lives in ARCHITECTURE.md.
    own programs folder.
 7. Mac GPU use without admin. Test: read it from the system registry (ioreg); otherwise "not available on this Mac".
 8. Flush DNS needs the admin password on Mac (Windows probably not). Test both.
-9. Live charts stutter. Test: 1 hour of 1-second samples.
+9. Live charts stutter. Test: 1 hour of 1-second samples. *Result (M2, Windows, off-screen):* 3600 samples × 2 targets
+   with many lost pings redraw in about 60 ms per second: no stutter, Qt's charts are enough.
 10. Mac permission prompts in an unsigned `.app`. Test in M5: Location and Local Network prompts appear and remember
     the answer; the first-open warning (right-click → Open once) is the only hurdle.
 
@@ -117,7 +120,7 @@ M1 ships as v.0.1.0; each later milestone bumps MINOR (all are *New feature*).
 | # | What | Change type | Model · effort | Shipped in |
 |---|---|---|---|---|
 | M1 | App shell (sidebar, jobs, setup window, EN/ES-MX, Run tests, launchers, platform layer) + Overview; built packaging-ready | New feature | Opus · high | v.0.1.0 |
-| M2 | Latency monitor + DNS tools | New feature | Sonnet · high | |
+| M2 | Latency monitor + DNS tools | New feature | Sonnet · high | v.0.2.0 |
 | M3 | Speed test with history (setup installs librespeed-cli) | New feature | Sonnet · high | |
 | M4 | Slow-internet wizard (uses M2–M3 + basic Wi-Fi link info) | New feature | Opus · high | |
 | M5 | Packaged app: Windows .exe in AppData\Local, Mac .app in Applications, launcher, self-update from GitHub releases | New feature | Sonnet · high | |
@@ -143,7 +146,8 @@ M1 ships as v.0.1.0; each later milestone bumps MINOR (all are *New feature*).
 
 - **Decisions (owner, 12 December 2026):** read-only plus safe fixes (fixes in M11); window-only until tray mode
   (M12); one app, network first; name **Health Multitool** (no clash found in a quick search); packaged app as M5,
-  with M1 built packaging-ready.
+  with M1 built packaging-ready; Flush DNS waits for the safe-fixes milestone M11 (asked in M2: it changes the system's
+  DNS cache, and on a Mac needs the admin password), so M2's DNS tool is read-only.
 - **Decisions (Claude):** copy Audio Multitool's shell, don't share code with it; no made-up composite health score;
   the app never runs as admin as a whole.
 - **Assumptions:** personal use, not an app-store release; Mac = Apple Silicon, macOS 14+; English by default, Spanish

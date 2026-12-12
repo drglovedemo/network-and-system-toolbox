@@ -2,9 +2,9 @@ This file is how the code is built today. For goals, scope and roadmap, see PROJ
 
 # Health Multitool: Architecture
 
-**Status (12 December 2026): v.0.1.0 (milestone M1).** The app shell (sidebar, tool registry, background jobs,
-settings, language, setup window, Run tests, launchers, platform layer) and the Overview tool. Next: M2 (latency
-monitor + DNS tools), not started.
+**Status (12 December 2026): v.0.2.0 (milestone M2).** The app shell (sidebar, tool registry, background jobs,
+settings, language, setup window, Run tests, launchers, platform layer), the Overview, the Latency monitor and the DNS
+tools. Next: M3 (speed test with history), not started.
 
 ## 1. What the app is
 
@@ -18,13 +18,14 @@ and gives plain-language verdicts. One window, a sidebar of tools, slow work in 
 |---|---|---|---|
 | Language + UI | Python 3.12+ (tested on 3.15), PySide6 6.12 | Same as Audio Multitool; its shell (jobs, setup, language, theme, Run tests) is proven | Electron/web UI: heavier, new stack |
 | System numbers | psutil | CPU, RAM, disks, network, processes on both OSes from one library | Separate per-OS code for every number |
-| DNS (M2) | dnspython | Lookups and resolver comparison without reading `nslookup` text, which changes with the Windows language | Parsing `nslookup` |
+| DNS (M2) | dnspython | Lookups and resolver comparison without reading `nslookup` text, which changes with the Windows language; also reads the computer's own DNS servers | Parsing `nslookup` |
 | Speed test (M3) | librespeed-cli (installed by the setup window) | Open, uses public LibreSpeed servers, small binary for both OSes | Ookla (owner's rule); iperf3 parked (needs a second machine) |
 | Disk health (M8) | smartmontools (`smartctl`), with the OS's own Healthy/Warning flag as the no-admin fallback | The standard SMART reader on both OSes | OS flag alone (too little detail) |
 | GPU (Windows) | `nvidia-smi` | Ships with the NVIDIA driver; usage and temperature without admin | Vendor SDKs |
 | GPU (Mac) | `ioreg -c IOAccelerator` ("Device Utilization %") | No admin needed; else "not available on this Mac" | `powermetrics` (needs admin) |
-| Charts | Qt's built-in charts when a tool needs a timeline (M2); pyqtgraph only if they stutter (risk 9). M1 has none | No new dependency first | — |
-| History (M3) | SQLite (Python built-in), file `history.db` | Many small timed records, queries by date | JSON files (slow to search as history grows) |
+| Charts | Qt's built-in charts (`PySide6.QtCharts`), used by the Latency timeline. Risk 9 tested: a full hour of 1-second samples (3600 points ×2, worst case with many lost pings) redraws in about 60 ms per second, so no pyqtgraph | No new dependency | pyqtgraph (not needed) |
+| Ping (M2) | Windows: `IcmpSendEcho` from `iphlpapi` through ctypes; Mac/Linux: an unprivileged ICMP socket, then the `ping` program as fallback | No admin and no translated text (risk 1): the OS answers with numbers | Parsing `ping` output on Windows (translated) |
+| History (M2) | SQLite (Python built-in), file `history.db`, `core/history.py` | Many small timed records, queries by date; latency summaries now, speed tests from M3 | JSON files (slow to search as history grows) |
 | Packaging (M5) | PyInstaller, same setup and self-update as Audio Multitool | Already proven for this owner | Other packagers |
 
 ## 3. Files
@@ -33,20 +34,22 @@ and gives plain-language verdicts. One window, a sidebar of tools, slow work in 
 run.pyw                         start without a console window (Windows); also works with python
 make_shortcut.py                makes the Windows desktop shortcut (icon drawn by core/theme.py into assets/, git-ignored)
 Start Health Multitool.command  Mac launcher (double-click; runs .venv/bin/python run.pyw; executable in git)
-requirements.txt                PySide6, psutil, pytest, pytest-qt
+requirements.txt                PySide6, psutil, dnspython, pytest, pytest-qt
 conftest.py, pytest.ini         test setup: temporary data folder per test, hidden windows, a fake psutil
 app/
   main.py                       start-up: Qt app, style, language, crash handler, setup window on first start, window
   window.py                     MainWindow (sidebar + pages, built on first open) and ErrorPage (a tool that broke)
   registry.py                   finds features/<name>/feature.py; a tool that fails to import is listed with its error
-  settings_page.py              Settings: language (+ Restart now), helper programs (+ Run setup again), Run tests
+  settings_page.py              Settings: language (+ Restart now), each tool's own section (feature.settings_section),
+                                helper programs (+ Run setup again), Run tests
   selftest.py                   Run tests: pytest in a separate python.exe as a job; plain-language result
   setup/window.py               setup window: language step, then helper programs found / not found
   texts.py (+ _es_mx), setup/texts.py (+ _es_mx)    owner-facing texts
 core/
-  __init__.py                   APP_NAME, __version__ = '0.1.0', VERSION_TEXT = 'v.0.1.0'
+  __init__.py                   APP_NAME, __version__ = '0.2.0', VERSION_TEXT = 'v.0.2.0'
   paths.py                      EVERY data path: data_dir, settings_file, history_db, programs_dir (+ code_dir, packaged)
   settings.py                   settings.json (damaged file kept aside as settings.broken-<date>.json, defaults used)
+  history.py                    History: SQLite at paths.history_db(); latency summaries (add / read / prune); no Qt
   jobs.py                       Job + JobManager (one-off background work), Ticker (repeating live readings)
   cancel.py                     CancelToken (Cancel stops a running program at once)
   errors.py                     HealthError, Cancelled, ProgramProblem; explain(error) → plain sentence
@@ -58,18 +61,35 @@ core/
   language.py                   English / Spanish (Mexico) switching (copied from Audio Multitool)
   texts.py (+ _es_mx)           status words, error texts, helper program descriptions
   platform/                     the ONLY OS-specific code
-    __init__.py                 data types (MemoryInfo, DiskInfo, NetTotals, GpuInfo, Unavailable + reason codes),
-                                current(), use() (tests)
-    common.py                   BasePlatform: psutil numbers, drive/loopback filtering, find_program
-    windows.py                  APPDATA, drive letters, nvidia-smi (finds it on PATH, System32 or NVSMI)
-    mac.py                      ~/Library/Application Support, /Volumes, ioreg GPU use, sizes in 1000s like Finder
+    __init__.py                 data types (MemoryInfo, DiskInfo, NetTotals, GpuInfo, PingResult, Unavailable + reason
+                                codes), current(), use() (tests)
+    common.py                   BasePlatform: psutil numbers, drive/loopback filtering, find_program, ping through an
+                                ICMP socket, dns_servers() (dnspython), default router / connection type (none)
+    icmp.py                     unprivileged ICMP socket ping, ping-program output reader (Mac); no Windows code
+    windows.py                  APPDATA, drive letters, nvidia-smi; IpHelper = ping (IcmpSendEcho), router and kind of
+                                connection (GetBestRoute, GetIfEntry) through ctypes, language-independent
+    mac.py                      ~/Library/Application Support, /Volumes, ioreg GPU use, sizes in 1000s like Finder;
+                                router + interface (`route -n get default`), Wi-Fi or cable (`networksetup`), ping
     process.py                  run()/stream(): no shell, no console window, whole tree stopped on timeout/cancel
 features/overview/              the Overview tool
   feature.py                    spec read by the registry: ID, ORDER, title(), build(ctx)
   logic.py                      Sampler (no Qt): readings → rows with verdicts; the thresholds; number formatting
   ui.py                         OverviewPage: verdict top left, one row per part; Ticker every 1 s while visible
   texts.py (+ _es_mx), tests/test_overview.py
-tests/                          test_core, test_jobs, test_platform, test_verdict, test_language, test_app
+features/latency/               the Latency monitor (ORDER 20)
+  feature.py                    spec + settings_section(ctx) (the targets, shown by Settings)
+  logic.py                      Monitor (no Qt): pings router + public server together, rolling hour, verdict, minute
+                                summaries into core.history; every threshold is a named constant at the top
+  timeline.py                   Timeline: QtCharts delay lines + lost-ping marks below zero
+  ui.py                         LatencyPage: verdict, two rows, range selector, timeline; Ticker 1 s while visible
+  settings_ui.py                the router / public server fields inside Settings
+  texts.py (+ _es_mx), tests/test_latency.py
+features/dns/                   the DNS tools (ORDER 30)
+  feature.py, logic.py          lookup() and compare() with dnspython (no Qt); ask() never raises, no answer = a result
+  ui.py                         DnsPage: name, server, Look up / Compare (background jobs, Cancel)
+  texts.py (+ _es_mx), tests/test_dns.py
+tests/                          test_core, test_jobs, test_platform, test_network_platform, test_history, test_verdict,
+                                test_language, test_app
 docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...)
 ```
 
@@ -87,8 +107,9 @@ docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...)
    window appears (the first Overview reading starts once the page is shown).
 6. **Packaging-ready:** every data path comes from `core/paths.py` (user data folder), never from the code folder.
 7. **Never touches the owner's files.** The storage explorer (M9) only reads sizes and opens Explorer/Finder.
-8. **Outbound connections only:** speed test server, public IP / leak service, DNS queries the user triggers, setup
-   downloads from each program's publisher (pinned versions, checksums). No telemetry. M1 makes no connections.
+8. **Outbound connections only:** the Latency monitor's pings (your router and one public server, 1.1.1.1 by default,
+   only while its page is open), speed test server, public IP / leak service, DNS queries the user triggers, setup
+   downloads from each program's publisher (pinned versions, checksums). No telemetry.
 9. **Errors are plain-language messages**; "no internet" is a verdict, not a crash. An unexpected error shows a plain
    message box (`app/main.py` crash handler) and the app keeps running.
 
@@ -109,18 +130,37 @@ docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...)
   folder; progress from each result line; "✓ All tests passed (…)" or the failed tests and the log.
 - **Language change:** saved at once; widgets keep their texts, so Settings offers **Restart now** (starts a new copy,
   quits this one). Run setup again from Settings switches back after the dialog and says a restart is needed.
-- **Wizard (M4):** runs the network checks in order and stops at the first clear cause.
+- **Latency:** `Ticker` every 1 s while the page is visible → `Monitor.sample()` asks `platform.default_gateway()` (every
+  10 s) and `connection_type()` (every 30 s), pings the router and the public server at the same time
+  (`platform.ping`, 1 s limit; no answer = lost ping, never an error) → the last 60 pings of each give loss % and
+  average delay → verdict: router down / lossy / slow → "your home network"; router fine but internet down / lossy /
+  slow → "beyond your router: your internet provider"; a router that ignores pings while the internet works is
+  Limited, not a problem. Rules: loss ≥ 2 % warning, ≥ 10 % critical; router delay ≥ 30 ms warning, ≥ 100 ms critical;
+  internet delay ≥ 100 ms warning, ≥ 250 ms critical; 5 pings in a row unanswered = "does not answer". The timeline keeps
+  the last hour (1 minute / 5 minutes / 1 hour views). Every finished minute is saved to `core.history` per target
+  (sent, lost, average, highest, address, connection type); history older than `history_days` (365) is deleted once a
+  day. The window closing saves the minute in progress. A failing history never stops the pings: the page shows why.
+- **DNS:** a job (`ctx.jobs`): `lookup` asks one server for A and AAAA; `compare` asks every server 3 times at the same
+  time (the computer's own servers from `platform.dns_servers()`, up to 3, then Cloudflare, Google, Quad9 unless they
+  are already among them). Verdict: own DNS silent while public ones answer → "your DNS server is the problem"; own
+  DNS ≥ 100 ms (≥ 300 critical) and a public one at least twice as fast → named; own answers share no address with all
+  public ones → warning (shared address = match, because big sites rotate addresses); a name that exists nowhere is a
+  spelling warning, not an outage. Flush DNS is a fix and waits for M11 (owner's decision, 12 December 2026).
+- **Wizard (M4):** runs the network checks in order and stops at the first clear cause; reads `core.history`.
 
 ## 6. Data on disk
 
 | What | Windows | Mac |
 |---|---|---|
 | Settings (JSON) | `%APPDATA%\Health Multitool\settings.json` | `~/Library/Application Support/Health Multitool/settings.json` |
-| History (SQLite, from M3) | same folder, `history.db` | same folder, `history.db` |
+| History (SQLite, from M2) | same folder, `history.db` | same folder, `history.db` |
 | Helper programs (from M3) | same folder, `programs\` | same folder, `programs/` |
 | Packaged app (M5) | `%LOCALAPPDATA%\Programs\Health Multitool\` | `/Applications/Health Multitool.app` |
 
-Settings keys: `language` (`en`, `es-MX`, or null until chosen) and `setup_done`. The environment variable
+Settings keys: `language` (`en`, `es-MX`, or null until chosen), `setup_done`, `history_days` (365; no screen for it
+yet), `latency_router` (`''` = the router the computer uses) and `latency_public` (`1.1.1.1`); the last two are edited
+in Settings → Latency monitor. History table `latency`: one row per minute per target (`time`, `target`, `address`,
+`connection`, `sent`, `lost`, `avg_ms`, `max_ms`). The environment variable
 `HEALTH_MULTITOOL_DATA` replaces the whole data folder (the tests use a temporary one).
 
 ## 7. Design
@@ -165,18 +205,23 @@ Run tests) stays English.
 | Set up (Mac) | `python3 -m venv .venv` then `.venv/bin/python -m pip install -r requirements.txt` |
 | Desktop shortcut (Windows) | `.venv\Scripts\python make_shortcut.py` |
 | Start | Desktop shortcut (Windows) or `Start Health Multitool.command` (Mac); or `.venv` python `run.pyw` |
-| Tests | `python -m pytest -q` (about 3 s, 107 tests), or Settings → Advanced → Run tests |
+| Tests | `python -m pytest -q` (about 5 s, 300 tests), or Settings → Advanced → Run tests |
 
-Tests use fake OS answers: `conftest.FakePsutil` and saved `nvidia-smi` / `ioreg` outputs in `tests/test_platform.py`.
-Not covered by automatic tests: the look (checked by eye on Windows), real Mac behaviour (only fake `ioreg` output),
-a GPU other than NVIDIA on Windows, Run tests' button in the real window (checked by hand once).
+Tests use fake OS answers: `conftest.FakePsutil`, saved `nvidia-smi` / `ioreg` / `route` / `networksetup` / `ping` outputs, a
+fake IP Helper and a fake ICMP socket (`tests/test_platform.py`, `tests/test_network_platform.py`), fake DNS servers and
+fake clocks in the tool tests. Two tests call the real Windows IP Helper (skipped elsewhere).
+Not covered by automatic tests: the look (checked by eye on Windows), real Mac behaviour (only fake outputs: the ICMP
+socket, `route`, `networksetup`, `ping`, `ioreg`), ping and DNS on a Spanish Windows (nothing parsed from text, so no
+difference expected, but not run there), the real network (tests never connect), a GPU other than NVIDIA on Windows,
+Run tests' button in the real window.
 
 **Add a tool:** make `features/<name>/` with `feature.py` (`ID`, `ORDER`, `title()`, `build(ctx)`), `logic.py` (no Qt),
 `ui.py`, `texts.py` + `texts_es_mx.py` (add the module to `TEXT_MODULES` in `tests/test_language.py`) and `tests/`.
-OS-specific needs go into `core/platform/` as a new method with an `Unavailable` reason.
+OS-specific needs go into `core/platform/` as a new method with an `Unavailable` reason. A tool with settings of its own
+adds `settings_section(ctx)` to `feature.py` (a widget with a `heading`); Settings shows it and survives it failing.
 
 ## 10. Versions
 
-Semantic Versioning, shown as `v.X.Y.Z` in the window title, CHANGELOG.md and commit messages. M1 = v.0.1.0; each
+Semantic Versioning, shown as `v.X.Y.Z` in the window title, CHANGELOG.md and commit messages. M1 = v.0.1.0, M2 = v.0.2.0; each
 later milestone bumps MINOR. Every version is tagged on main as `v.X.Y.Z` and the tag is pushed. Audio Multitool tags
 as `V8.4.2`, so its self-update code must be adapted to this tag style when it is copied in M5.

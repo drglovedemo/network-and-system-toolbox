@@ -21,6 +21,9 @@ JOB_FAILED = 'Failed'
 CANNOT_START = 'Could not start {program}: {reason}'
 TOO_SLOW = '{program} took longer than {seconds} s and was stopped.'
 
+# ----- core.history -----
+HISTORY_UNUSABLE = 'The history file could not be used, so nothing was saved. ({detail})'
+
 # ----- core.programs: what each helper program is for and where it comes from -----
 PROGRAM_PURPOSE = {
     'nvidia-smi': 'Reads the NVIDIA graphics card’s use and temperature.',
