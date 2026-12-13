@@ -12,7 +12,7 @@ Newest first, one entry per version.
 
 - **Licence:** the project is now free software under the GNU GPL, version 3 or later (`LICENSE`), with a list of the
   libraries it uses and their licences (`THIRD-PARTY-NOTICES.md`). Both files are now inside every download (Windows:
-  next to the program and in `_internal`; Mac: inside the app's Resources), so the licence travels with the app when it
+  in the `_internal` folder; Mac: inside the app's Resources), so the licence travels with the app when it
   is copied or passed on.
 - The app's tools are the same as in v.0.6.0 (which was tagged but never published as a download; v.0.6.1 is the first
   download that includes Traceroute, Public IP and leak check and Connections).

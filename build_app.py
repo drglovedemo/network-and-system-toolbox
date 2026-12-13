@@ -70,9 +70,6 @@ def build():
     (work / 'frozen' / layout.helper).rename(work / 'updater.bin')
     subprocess.run([*freeze, 'packaging/Health.spec'], check=True)
     package = work / 'frozen' / layout.folder
-    if layout == bundle.WIN:        # visible beside the program; on the Mac the .app's own Resources folder is the place
-        for name in LICENSE_FILES:
-            shutil.copyfile(ROOT / name, package / name)
     filename = out / layout.archive(VERSION_TEXT)
     write_zip(package, filename)
     print('Checking extracted package...', flush=True)

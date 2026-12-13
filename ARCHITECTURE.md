@@ -38,9 +38,9 @@ LICENSE                         GPL-3.0 text; the project is GPL-3.0-or-later
 THIRD-PARTY-NOTICES.md          libraries and helper programs with their licences (both files are packaged: core.LICENSE_FILES)
 requirements.txt                PySide6, psutil, dnspython, pytest, pytest-qt
 requirements-build.txt          pinned app and packaging dependencies, Mac HTTPS certificate bundle
-build_app.py                    native build, icons, ZIP with Mac links, licence files (a copy beside the Windows program too),
-                                verification (fails if a licence file is missing) and SHA-256
-packaging/Health.spec           PyInstaller tool markers, dynamic imports, translations, licence files, Mac identity and purpose strings
+build_app.py                    native build, icons, ZIP with Mac links, verification (fails if a licence file is missing) and
+                                SHA-256
+packaging/Health.spec           PyInstaller tool markers, dynamic imports, translations, licence files (in _internal / Resources: the ZIP format allows nothing else at the top), Mac identity and purpose strings
 packaging/updater.py            small independent helper that waits for confirmation and app exit
 .github/workflows/              tests.yml (source), packages.yml (native builds and verified artifacts)
 conftest.py, pytest.ini         test setup: temporary data folder per test, hidden windows, a fake psutil

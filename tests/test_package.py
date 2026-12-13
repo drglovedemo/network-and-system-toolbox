@@ -198,4 +198,4 @@ def test_licence_files_exist_and_every_download_carries_them():
     assert 'GNU GENERAL PUBLIC LICENSE' in (root / 'LICENSE').read_text(encoding='utf-8')
     assert 'GPL' in (root / 'THIRD-PARTY-NOTICES.md').read_text(encoding='utf-8')
     assert 'LICENSE_FILES' in (root / 'packaging' / 'Health.spec').read_text(encoding='utf-8')
-    assert (root / 'build_app.py').read_text(encoding='utf-8').count('LICENSE_FILES') >= 3     # import, copy, check
+    assert (root / 'build_app.py').read_text(encoding='utf-8').count('LICENSE_FILES') >= 2     # import, check
