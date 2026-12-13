@@ -8,7 +8,7 @@
 - Every data path comes from `core/paths.py` (keeps the app packaging-ready).
 - Every user-facing text needs English and Spanish (Mexico).
 - Handoffs (owner's rule for this project): write them to `docs/handoffs/M<n> HANDOFF.md` (e.g. `M2 HANDOFF.md`), never a
-  root HANDOFF.md, and commit them. A second handoff in the same milestone adds a number (`M2 HANDOFF 2.md`); one
+  root HANDOFF.md. They stay on this computer only: `docs/handoffs/` is git-ignored, never commit or push them. A second handoff in the same milestone adds a number (`M2 HANDOFF 2.md`); one
   between milestones uses the version (`v.0.2.1 HANDOFF.md`). Never overwrite an older handoff. Write paths relative to
   the project folder; when a full path is needed, give both the Windows and the Mac path.
 - Every version gets a git tag (owner's rule): after merging a version into main, tag that commit `v.X.Y.Z` (same as

@@ -173,7 +173,7 @@ features/traceroute/            Traceroute (ORDER 50)
 tests/                          test_package, test_releases, test_core, test_jobs, test_platform, test_network_platform, test_probes, test_routes, test_history, test_install,
                                 test_connections_platform, test_verdict, test_language, test_app, test_checks_ping / _dns / _speed (core.checks;
                                 the tools' tests import the fakes and samples from these)
-docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...)
+docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...); local only, git-ignored, not in the repo
 ```
 
 ## 4. Ground rules
