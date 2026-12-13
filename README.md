@@ -39,7 +39,7 @@ Start or the taskbar. An existing installation stays in place. Open it to check 
 **Apple Silicon Mac** — Unzip the macOS download in Finder, drag **Health Multitool.app** to **Applications**
 and double-click it there. If a copy already exists, open it and use Settings instead of replacing it.
 This build has no Apple Developer ID or notarization. If macOS blocks it, stop and check the source and checksum.
-First-open behavior and whether macOS remembers network permissions still need a real Mac check.
+Checked on a real Apple Silicon Mac: it opens and runs the network tools without asking for any permission.
 
 **Updates** — Choose **Settings → App updates → Check for updates**. Review the version and download size.
 **Install and restart** closes the app after the download and checks finish. You can cancel during preparation.
