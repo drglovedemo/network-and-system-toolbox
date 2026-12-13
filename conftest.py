@@ -38,8 +38,45 @@ def part(mountpoint, fstype='NTFS', opts='rw,fixed'):
     return types.SimpleNamespace(device=mountpoint, mountpoint=mountpoint, fstype=fstype, opts=opts)
 
 
+class AccessDenied(Exception):
+    """psutil.AccessDenied: the system refuses this program the answer."""
+
+
+class NoSuchProcess(Exception):
+    """psutil.NoSuchProcess: the program ended."""
+
+
+class ZombieProcess(NoSuchProcess):
+    """psutil.ZombieProcess."""
+
+
+def connection(laddr=('192.0.2.10', 50000), raddr=('203.0.113.5', 443), status='ESTABLISHED', kind=1, family=2):
+    """A psutil connection (``kind`` 1 = TCP, 2 = UDP): ``laddr`` / ``raddr`` are (address, port) or () for none."""
+    pair = types.SimpleNamespace
+    return pair(fd=-1, family=family, type=kind, status=status, pid=None,
+                laddr=pair(ip=laddr[0], port=laddr[1]) if laddr else (),
+                raddr=pair(ip=raddr[0], port=raddr[1]) if raddr else ())
+
+
+class FakeProgram:
+    def __init__(self, pid, name, found):
+        self.pid, self.info, self._name, self._found = pid, {'name': name}, name, found
+
+    def name(self):
+        return self._name
+
+    def net_connections(self, kind='inet'):
+        if isinstance(self._found, Exception):
+            raise self._found
+        return list(self._found)
+
+
 class FakePsutil:
-    """Answers like psutil's, set by each test. ``usage`` maps a mount point to (total, free) or an OSError."""
+    """Answers like psutil's, set by each test. ``usage`` maps a mount point to (total, free) or an OSError.
+    ``everything`` is what ``net_connections`` gives (a list of connections with a ``pid``, or an exception to raise);
+    ``programs`` are the programs ``process_iter`` walks through, each with its own connections or an exception."""
+
+    AccessDenied, NoSuchProcess, ZombieProcess = AccessDenied, NoSuchProcess, ZombieProcess
 
     def __init__(self):
         self.cpu = [0.0]
@@ -49,6 +86,22 @@ class FakePsutil:
         self.usage = {'C:\\': (500 * 2**30, 200 * 2**30)}
         self.counters = {'Ethernet': (1000, 2000), 'Loopback Pseudo-Interface 1': (9999, 9999)}
         self.up = {'Ethernet': True, 'Loopback Pseudo-Interface 1': True}
+        self.everything = []
+        self.programs = []
+
+    def net_connections(self, kind='inet'):
+        if isinstance(self.everything, Exception):
+            raise self.everything
+        return list(self.everything)
+
+    def process_iter(self, attrs=None):
+        return iter(list(self.programs))
+
+    def Process(self, pid):
+        for program in self.programs:
+            if program.pid == pid:
+                return program
+        raise NoSuchProcess(pid)
 
     def cpu_percent(self, interval=None):
         return self.cpu.pop(0) if len(self.cpu) > 1 else self.cpu[0]

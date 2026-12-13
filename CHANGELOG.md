@@ -8,6 +8,25 @@ Versions follow Semantic Versioning (`MAJOR.MINOR.PATCH`), written `v.X.Y.Z`:
 
 Newest first, one entry per version.
 
+## v.0.6.0 - 12 December 2026
+
+Milestone M6: three new tools.
+
+- **Traceroute:** type a site and see the path your data takes to it, one line per router, with the delay at each
+  step. The verdict says where it slows down: your own home network, or beyond your router (and at which step the
+  delay jumps). Some routers never answer these test packets; that is normal and the page says so instead of calling
+  it a problem. Cancel works at any time. The test packets are only sent when you click Trace.
+- **Public IP and leak check:** one button. It shows the address the internet sees for you, whether a VPN looks on, and
+  whether your DNS questions go through the VPN or leak out through your normal connection. It contacts one outside
+  service, Cloudflare (`1.1.1.1`), only when you click, and that service sees your public address, the time and the
+  program name "Health-Multitool". Nothing is saved.
+- **Connections:** which programs on this computer have network connections or open ports, who can reach each open
+  port ("only this computer", "anyone on your network") and where each connection goes. It only reads and never asks
+  for administrator rights. On a Mac the system shows only your own programs, so the page shows a grey "Limited"
+  badge with the reason; Windows is expected to show more. Identical lines are merged ("×3").
+- All new texts are in English and Mexican Spanish.
+- Not tried on a real Windows computer yet, and not tried with a real VPN on either system.
+
 ## v.0.5.0 - release candidate
 
 - Run a packaged copy on Windows x64 or Apple Silicon Mac without setting up Python.

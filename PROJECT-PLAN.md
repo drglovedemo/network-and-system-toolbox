@@ -97,7 +97,10 @@ Now lives in ARCHITECTURE.md.
 1. Ping/traceroute output is translated on a Spanish Windows and must work without admin. Test: run both on Windows
    (EN + ES) and Mac as a normal user; if parsing is fragile, ask the OS directly. *Result (M2):* ping and the router
    address are asked from Windows directly (IP Helper), no text is parsed, no admin needed (checked as a normal user on
-   Windows). Mac: ICMP socket, then `ping`'s untranslated `time=`; not run on a Mac yet. Traceroute (M6) still open.
+   Windows). Mac: ICMP socket, then `ping`'s untranslated `time=`; not run on a Mac yet. *Result (M6, traceroute, 12 December 2026,
+   Mac):* an unprivileged ICMP socket with a hop limit receives each router's "time exceeded" answer with the router's
+   address (no admin, no text parsed), so traceroute is built like ping. Windows uses `IcmpSendEcho` with a TTL option
+   (status 11013 = a router's answer); written from its documentation, **not run on Windows yet**.
 2. LibreSpeed public servers may under-report fast connections. Test: 3 runs of librespeed-cli vs a browser test.
    *Result (M3, 12 December 2026, Windows, wired, a connection of about 700 Mbps, librespeed-cli 1.0.15 vs the
    librespeed.org browser test, same server: Denver, Sharktech):* browser 699 / 627, 718 / 653, 672 / 615 Mbps
@@ -110,7 +113,11 @@ Now lives in ARCHITECTURE.md.
 3. Wi-Fi details hidden without Location permission (Mac certain, Windows 11 likely). Test: read signal and channel on
    both as a normal user.
 4. "Who's hogging my bandwidth" may be impossible without admin. Test: psutil per-process data on both; if missing,
-   the wizard says "total use now", not a program name.
+   the wizard says "total use now", not a program name. *Result (M6, 12 December 2026, Mac):* psutil's whole-computer
+   connection list is refused for a normal user, but each of the user's own programs answers about itself (582 of 888
+   programs answered, 306 refused; 47 connections from 8 programs; about 30 ms). So the Connections page lists the
+   user's own programs and shows a "Limited" badge saying the rest is hidden. Windows is expected to give the whole list
+   without admin (some names missing); **not tried on Windows yet**. Bandwidth per program was not looked at.
 5. SMART without admin. Test: what the NVMe drives and the Mac SSD show without admin vs the OS health flag.
 6. smartmontools for Windows ships as an admin installer. Test: whether the setup window can unpack it into the app's
    own programs folder.
@@ -132,7 +139,7 @@ M1 ships as v.0.1.0; each later milestone bumps MINOR (all are *New feature*).
 | M3 | Speed test with history (setup installs librespeed-cli) | New feature | Sonnet · high | v.0.3.0 |
 | M4 | Slow-internet wizard (uses M2–M3 + basic Wi-Fi link info) | New feature | Opus · high | v.0.4.0 |
 | M5 | Packaged app: Windows .exe in AppData\Local, Mac .app in Applications, launcher, self-update from GitHub releases | New feature | Sonnet · high | |
-| M6 | Traceroute + public IP / leak check + connections | New feature | Sonnet · high | |
+| M6 | Traceroute + public IP / leak check + connections | New feature | Sonnet · high | v.0.6.0 |
 | M7 | Wi-Fi tool + home devices (tested in the packaged app) | New feature | Opus · high | |
 | M8 | Disk health + battery | New feature | Opus · high | |
 | M9 | Storage explorer + startup apps | New feature | Sonnet · high | |

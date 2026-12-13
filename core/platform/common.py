@@ -16,8 +16,12 @@ import time
 from pathlib import Path
 
 from .. import paths
-from . import (CONNECTION_UNKNOWN, NEEDS_ADMIN, NO_DNS, NO_PING, NOT_SUPPORTED, PING_UNREACHABLE, DiskInfo, MemoryInfo,
+from . import (CONN_CLOSING, CONN_CONNECTED, CONN_CONNECTING, CONN_LISTENING, CONN_OPEN, CONNECTION_UNKNOWN, NEEDS_ADMIN,
+               NO_DNS, NO_PING, NOT_SUPPORTED, PING_UNREACHABLE, Connection, ConnectionList, DiskInfo, MemoryInfo,
                NetTotals, PingResult, Unavailable, icmp, process)
+
+_STATES = {'LISTEN': CONN_LISTENING, 'ESTABLISHED': CONN_CONNECTED, 'SYN_SENT': CONN_CONNECTING,
+           'SYN_RECV': CONN_CONNECTING, 'NONE': CONN_OPEN}          # psutil's words; anything else is on its way out
 
 
 class BasePlatform:
@@ -118,6 +122,65 @@ class BasePlatform:
     def connection_type(self) -> str:
         """How this computer reaches the network: CONNECTION_WIFI, _WIRED, _OTHER (VPN, mobile…) or _UNKNOWN."""
         return CONNECTION_UNKNOWN
+
+    def connections(self):
+        """Which programs have network connections (TCP) or open ports (TCP and UDP, IPv4 and IPv6), as a ConnectionList,
+        or Unavailable (NOT_SUPPORTED) when the computer will not say at all. Never needs admin rights, and so shows
+        only what the system gives a normal user: Windows lists every program's connections but not always the program's
+        name; a Mac lists only the programs of the person who is using it. When some are missing, ``hidden`` says so."""
+        ps = self.ps
+        try:
+            everything = ps.net_connections(kind='inet')                 # the whole computer at once
+        except (ps.AccessDenied, PermissionError):
+            everything = None                                            # macOS: only root may do this
+        except (OSError, NotImplementedError):
+            return Unavailable(NOT_SUPPORTED)
+        if everything is not None:
+            return self._named(everything)
+        return self._per_program()
+
+    def _named(self, everything) -> ConnectionList:
+        """Connections that come with a process number: the program's name is looked up once per number."""
+        ps, names, hidden, items = self.ps, {}, False, []
+        for raw in everything:
+            pid = raw.pid or None
+            if pid is not None and pid not in names:
+                try:
+                    names[pid] = ps.Process(pid).name()
+                except (ps.NoSuchProcess, ps.AccessDenied, ps.ZombieProcess):
+                    names[pid] = ''
+            name = names.get(pid, '')
+            hidden = hidden or not name
+            items.append(self._connection(name, pid, raw))
+        return ConnectionList(tuple(items), Unavailable(NEEDS_ADMIN) if hidden else None)
+
+    def _per_program(self) -> ConnectionList | Unavailable:
+        """Ask each program for its own connections: allowed for the programs of the same person, not for the
+        system's. The programs that refuse are counted, not listed."""
+        ps, hidden, items = self.ps, False, []
+        try:
+            programs = list(ps.process_iter(['name']))
+        except (OSError, NotImplementedError):
+            return Unavailable(NOT_SUPPORTED)
+        for program in programs:
+            try:
+                found = program.net_connections(kind='inet')
+            except ps.AccessDenied:
+                hidden = True
+                continue
+            except (ps.NoSuchProcess, ps.ZombieProcess):                 # it ended while we looked
+                continue
+            name = (program.info or {}).get('name') or ''
+            items.extend(self._connection(name, program.pid, raw) for raw in found)
+        return ConnectionList(tuple(items), Unavailable(NEEDS_ADMIN) if hidden else None)
+
+    @staticmethod
+    def _connection(name: str, pid: int | None, raw) -> Connection:
+        udp = raw.type == socket.SOCK_DGRAM
+        state = CONN_OPEN if udp else _STATES.get(raw.status, CONN_CLOSING)
+        remote = raw.raddr if raw.raddr else None
+        return Connection(name, pid, 'udp' if udp else 'tcp', state, raw.laddr.ip, raw.laddr.port,
+                          remote.ip if remote else '', remote.port if remote else None)
 
     def route_to(self, address: str):
         """Where traffic to ``address`` (IPv4 or IPv6 text) leaves this computer: ROUTE_VPN (through a tunnel adapter),

@@ -129,6 +129,14 @@ QLineEdit:hover {{ border-color: {p['text']}; }}
 QLineEdit:focus {{ border-color: {p['accent']}; }}
 QLineEdit:disabled {{ color: {p['faint']}; border-color: {p['line']}; }}
 
+QTableView {{ background: transparent; border: none; gridline-color: transparent; outline: none;
+    selection-background-color: {p['hover']}; selection-color: {p['text']}; }}
+QTableView::item {{ padding: 3px 8px; border: none; }}
+QHeaderView {{ background: transparent; }}
+QHeaderView::section {{ background: transparent; color: {p['dim']}; border: none; border-bottom: 1px solid {p['line']};
+    padding: 4px 8px; text-align: left; }}
+QTableCornerButton::section {{ background: transparent; border: none; }}
+
 QProgressBar {{ background: {p['raised']}; border: none; border-radius: 3px; max-height: 6px; min-height: 6px; }}
 QProgressBar::chunk {{ background: {p['meter']}; border-radius: 3px; }}
 QProgressBar[role="progress"] {{ max-height: 8px; min-height: 8px; }}

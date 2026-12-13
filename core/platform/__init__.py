@@ -32,6 +32,13 @@ CONNECTION_WIFI, CONNECTION_WIRED = 'wifi', 'wired'
 CONNECTION_OTHER = 'other'                  # a VPN, a mobile modem, a virtual adapter…
 CONNECTION_UNKNOWN = 'unknown'
 
+# The state of a connection of a program (``Connection.state``).
+CONN_LISTENING = 'listening'                # waiting for others to connect to this port
+CONN_CONNECTED = 'connected'                # talking to the address and port at the other end
+CONN_CONNECTING = 'connecting'              # asking for a connection that is not made yet
+CONN_CLOSING = 'closing'                    # ending, or waiting a moment after ending
+CONN_OPEN = 'open'                          # a UDP port in use (UDP has no connection)
+
 # Where traffic to an address leaves this computer (``platform.route_to``).
 ROUTE_VPN = 'vpn'                           # through a tunnel adapter: a VPN
 ROUTE_NORMAL = 'normal'                     # through the Wi-Fi, the cable or another ordinary adapter
@@ -95,6 +102,27 @@ class HopProbe:
     kind: str
     ms: float | None = None
     address: str = ''
+
+
+@dataclass(frozen=True)
+class Connection:
+    """One network connection or open port of a program."""
+    program: str                            # the program's name ('' when the system does not say)
+    pid: int | None
+    protocol: str                           # 'tcp' or 'udp'
+    state: str                              # CONN_*
+    local_address: str
+    local_port: int
+    remote_address: str = ''                # '' for a port that waits
+    remote_port: int | None = None
+
+
+@dataclass(frozen=True)
+class ConnectionList:
+    """What a normal user can see of the computer's connections. ``hidden`` is None when everything is shown, else an
+    Unavailable (NEEDS_ADMIN) saying some programs' connections are not shown."""
+    items: tuple[Connection, ...]
+    hidden: Unavailable | None = None
 
 
 @dataclass(frozen=True)

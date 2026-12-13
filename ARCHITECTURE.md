@@ -2,9 +2,9 @@ This file is how the code is built today. For goals, scope and roadmap, see PROJ
 
 # Health Multitool: Architecture
 
-**Status (12 December 2026) — v.0.5.0, M5 release candidate.** Five tools plus packaged installation, offline
-diagnostics and optional GitHub updates. [Build and release checks](docs/RELEASE.md) include manual Mac permission
-and first-open checks. M5 publication is pending.
+**Status (12 December 2026) — v.0.6.0, M6.** Eight tools (M6 added Traceroute, Public IP and leak check and
+Connections) plus packaged installation, offline diagnostics and optional GitHub updates. [Build and release
+checks](docs/RELEASE.md) include manual Mac permission and first-open checks. M5 publication is pending.
 
 ## 1. What the app is
 
@@ -78,7 +78,8 @@ core/
                                 paths.programs_dir(); Cancel; leaves nothing behind on failure; no Qt
   install_widget.py             InstallBox (Install button + progress + Cancel) and programs_grid(), used by the setup window,
                                 Settings and the Speed test page
-  theme.py                      THE palette, the style sheet, the drawn app icon (.ico writer)
+  theme.py                      THE palette, the style sheet (tables included: QTableView / QHeaderView), the drawn app icon
+                                (.ico writer)
   widgets.py                    label/button/line helpers, StatusBadge, Meter, the 100 ms hover fade
   context.py                    Context(settings, jobs, platform): what every tool page gets
   language.py                   English / Spanish (Mexico) switching (copied from Audio Multitool)
@@ -92,7 +93,9 @@ core/
     common.py                   BasePlatform: psutil numbers, drive/loopback filtering, find_program / program_path (the app's
                                 programs folder first), stream_program (runs a helper program through process.stream), ping through an
                                 ICMP socket, dns_servers() (dnspython), default router / connection type / Wi-Fi link (none),
-                                set_app_identity (no-op)
+                                set_app_identity (no-op), connections(): psutil's whole-computer list, else (when the system
+                                refuses it) each of the person's own programs one by one; what stays hidden is named in
+                                ConnectionList.hidden
     icmp.py                     unprivileged ICMP socket ping and traceroute probe (a hop limit, answers read by their
                                 number and destination), ping-program output reader (Mac); no Windows code
     windows.py                  APPDATA, drive letters, nvidia-smi; IpHelper = ping (IcmpSendEcho), router and kind of
@@ -150,6 +153,13 @@ features/public_ip/             Public IP and leak check (ORDER 60)
                                 the platform, judge() = verdict + three rows (IP, VPN, DNS questions); run()
   ui.py                         PublicIpPage: what it contacts (always shown), Check / Cancel, verdict, rows
   texts.py (+ _es_mx), tests/test_public_ip.py
+features/connections/           Connections (ORDER 70)
+  feature.py                    spec read by the registry
+  logic.py                      no Qt: where() / reach() (this computer, your network, the internet), read() = Snapshot (one
+                                summary verdict, a separate note saying what is hidden, rows with identical lines merged
+                                as "×N"), filtered(), sort_key()
+  ui.py                         ConnectionsPage: reads when first shown and on Refresh (a job), filter box, note, table
+  texts.py (+ _es_mx), tests/test_connections.py (inside the feature folder)
 features/traceroute/            Traceroute (ORDER 50)
   feature.py                    spec read by the registry
   logic.py                      no Qt: resolve() the name, trace() hop by hop (3 probes per hop at the same time, Cancel
@@ -158,7 +168,7 @@ features/traceroute/            Traceroute (ORDER 50)
   ui.py                         TraceroutePage: site, Trace / Cancel, verdict, table that fills in hop by hop
   texts.py (+ _es_mx), tests/test_traceroute.py
 tests/                          test_package, test_releases, test_core, test_jobs, test_platform, test_network_platform, test_probes, test_routes, test_history, test_install,
-                                test_verdict, test_language, test_app, test_checks_ping / _dns / _speed (core.checks;
+                                test_connections_platform, test_verdict, test_language, test_app, test_checks_ping / _dns / _speed (core.checks;
                                 the tools' tests import the fakes and samples from these)
 docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...)
 ```
@@ -302,6 +312,18 @@ docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...)
   server, or a computer that cannot say = Limited; otherwise good. A VPN that carries only some traffic is not seen (the
   VPN row says so). Never saved, never run before the button is clicked.
 
+- **Connections (M6):** the page reads when it is first shown and on Refresh (a job → `logic.read` →
+  `platform.connections()`); nothing is sent anywhere and nothing is saved. What the system gives a normal user was
+  tested for real (PROJECT-PLAN risk 4, 12 December 2026, Mac): the whole-computer list is refused, but each of the
+  person's own programs answers about itself (582 of 888 programs answered, 306 refused; 47 connections from 8
+  programs). So the platform layer tries the whole list first and, when refused, asks the programs one by one; what is
+  missing (other users' programs, system programs, a program that refused) is `ConnectionList.hidden` =
+  `Unavailable(NEEDS_ADMIN)`. The verdict is one summary line: Good when everything is visible, **Limited** when
+  something is hidden, with the reason in a separate note (never an admin prompt). Each row: program, TCP / UDP, port,
+  state (waiting / connected / connecting / closing / open) and details ("reachable by: only this computer / anyone on
+  your network", or "203.0.113.5:443 · the internet"); identical rows are merged ("name (×3)"). Windows is expected to
+  list every program (some without a name, shown as "Unknown program") but was not tried.
+
 ## 6. Data on disk
 
 | What | Windows | Mac |
@@ -379,7 +401,9 @@ The traceroute with a scripted path (made-up routers on documentation addresses)
 "time exceeded" a Mac delivers (checked by hand on a real Mac: the first 8 bytes of our message are quoted, not the
 payload), and the Windows status codes with a fake IP Helper (one test calls the real IP Helper, skipped elsewhere).
 The Public IP check with fake routes and a fake opener (tests never connect). Not tried with a real VPN on either OS:
-only "no VPN" was read for real (Mac).
+only "no VPN" was read for real (Mac). Connections with a fake psutil (`conftest.FakePsutil`: a refused whole list, programs
+that refuse, programs that vanish) and made-up connections on documentation addresses; the Mac's real answer was read by
+hand (not stored: it holds the owner's programs).
 Not covered by automatic tests: the look (checked by eye on Windows), real Mac behaviour (only fake outputs: the ICMP
 socket, `route`, `networksetup`, `ping`, `ioreg`), ping and DNS on a Spanish Windows (nothing parsed from text, so no
 difference expected, but not run there), the real network (tests never connect; a real test and a real install were run

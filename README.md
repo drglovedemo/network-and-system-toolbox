@@ -1,7 +1,7 @@
 # Health Multitool
 
 A desktop toolbox for Windows and Mac that answers "Why is my internet slow?" and "Is my computer healthy?" in plain
-language. Version **v.0.5.0** has five tools (see [PROJECT-PLAN.md](PROJECT-PLAN.md) for what comes next):
+language. Version **v.0.6.0** has eight tools (see [PROJECT-PLAN.md](PROJECT-PLAN.md) for what comes next):
 
 - **Overview:** live processor, memory, graphics card, drives and network, with one plain verdict at the top.
 - **Slow internet:** one button, "Why is my internet slow?". It checks, in order, the connection (and on Wi-Fi the
@@ -21,13 +21,21 @@ language. Version **v.0.5.0** has five tools (see [PROJECT-PLAN.md](PROJECT-PLAN
   Settings. It needs the small helper program librespeed-cli: the **Install** button (setup window, Settings or the
   Speed test page) downloads it, about 4 MB, from its publisher's GitHub page into the app's own folder. Nothing is
   installed on the system, no administrator rights are needed, and nothing is downloaded until you click.
+- **Traceroute:** type a site and see the path to it, one line per router with its delay, and a plain verdict on where
+  it slows down (your home network, or beyond your router). Silent routers are normal and are explained. Test packets
+  are sent only when you click Trace.
+- **Public IP and leak check:** shows the address the internet sees for you, whether a VPN looks on and whether your DNS
+  questions leak around it. When you click Check it contacts one outside service (Cloudflare, `1.1.1.1`), which sees
+  your public address, the time and the program name "Health-Multitool". Nothing is saved.
+- **Connections:** which programs have network connections or open ports, and who can reach each port. Read-only; no
+  administrator rights. A Mac shows only your own programs, so the page carries a grey "Limited" badge with the reason.
 
 The app only reads; it never changes system or network settings and never runs as administrator. Things it can't
 see without administrator rights show a grey "Limited" badge with the reason.
 
 ## Install the packaged app
 
-The v.0.5.0 download is being prepared. When it is published, use the matching ZIP and checksum from
+The v.0.6.0 download is being prepared. When it is published, use the matching ZIP and checksum from
 [GitHub Releases](https://github.com/drglovedemo/network-and-system-toolbox/releases).
 The app includes Python. You can also [run from source](#run-from-source).
 
