@@ -70,6 +70,7 @@ core/
     dns.py                      ask(), servers_for(), run_trials() (servers asked at the same time, Cancel) and find(): one
                                 Finding (kind + status + numbers) per comparison; thresholds; the tools word it themselves
     speed.py                    run_test() (librespeed-cli `--json-stream`), assess() + ACTIVITIES (what a speed is good for)
+    names.py                    clean_name(): what was typed or pasted → a host name (DNS and Traceroute)
     texts.py (+ _es_mx)         the speed test's progress, failure and verdict texts
   programs.py                   helper programs per OS, whether each is found, and for installable ones the pinned download
                                 (address, SHA-256, size) per system: nvidia-smi (detected only), librespeed-cli (installable)
@@ -92,13 +93,16 @@ core/
                                 programs folder first), stream_program (runs a helper program through process.stream), ping through an
                                 ICMP socket, dns_servers() (dnspython), default router / connection type / Wi-Fi link (none),
                                 set_app_identity (no-op)
-    icmp.py                     unprivileged ICMP socket ping, ping-program output reader (Mac); no Windows code
+    icmp.py                     unprivileged ICMP socket ping and traceroute probe (a hop limit, answers read by their
+                                number and destination), ping-program output reader (Mac); no Windows code
     windows.py                  APPDATA, drive letters, nvidia-smi; IpHelper = ping (IcmpSendEcho), router and kind of
                                 connection (GetBestRoute, GetIfEntry) through ctypes, language-independent; WlanApi = Wi-Fi
                                 signal %, dBm and link speed (wlanapi: WlanQueryInterface, never the network's name);
+                                the traceroute probe is IcmpSendEcho with a TTL (reply status 11013 = a router's answer);
                                 set_app_identity (own AppUserModelID: the taskbar shows the app's icon, not Python's)
     mac.py                      ~/Library/Application Support, /Volumes, ioreg GPU use, sizes in 1000s like Finder;
-                                router + interface (`route -n get default`), Wi-Fi or cable (`networksetup`), ping;
+                                router + interface (`route -n get default`), Wi-Fi or cable (`networksetup`), ping,
+                                traceroute probe (ICMP socket with IP_TTL: routers' "time exceeded" answers arrive);
                                 Wi-Fi signal + link speed (`system_profiler -json SPAirPortDataType`, never the name)
     process.py                  run()/stream(): no shell, no console window, whole tree stopped on timeout/cancel
 features/overview/              the Overview tool
@@ -136,7 +140,14 @@ features/speedtest/             the Speed test (ORDER 40)
                                 Install button while librespeed-cli is missing
   settings_ui.py                the test server picker inside Settings (the list loads only on a click)
   texts.py (+ _es_mx), tests/test_speedtest.py, tests/test_speedtest_ui.py
-tests/                          test_package, test_releases, test_core, test_jobs, test_platform, test_network_platform, test_history, test_install,
+features/traceroute/            Traceroute (ORDER 50)
+  feature.py                    spec read by the registry
+  logic.py                      no Qt: resolve() the name, trace() hop by hop (3 probes per hop at the same time, Cancel
+                                within about a second), judge() = verdict + rows; find_jump(), router_hop(); the constants
+                                (30 hops, 8 silent hops = "goes quiet", 30 ms = a notable step) at the top
+  ui.py                         TraceroutePage: site, Trace / Cancel, verdict, table that fills in hop by hop
+  texts.py (+ _es_mx), tests/test_traceroute.py
+tests/                          test_package, test_releases, test_core, test_jobs, test_platform, test_network_platform, test_probes, test_history, test_install,
                                 test_verdict, test_language, test_app, test_checks_ping / _dns / _speed (core.checks;
                                 the tools' tests import the fakes and samples from these)
 docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...)
@@ -160,7 +171,8 @@ docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...)
    window appears (the first Overview reading starts once the page is shown).
 6. **Packaging-ready:** every data path comes from `core/paths.py` (user data folder), never from the code folder.
 7. **Never touches the owner's files.** The storage explorer (M9) only reads sizes and opens Explorer/Finder.
-8. **Outbound connections only:** the Latency monitor's pings (your router and one public server, 1.1.1.1 by default,
+8. **Outbound connections only:** Traceroute's test packets (only when Trace is clicked: three small pings per hop,
+   up to 30 hops, to the site the owner typed; the name is looked up like the DNS tool does), the Latency monitor's pings (your router and one public server, 1.1.1.1 by default,
    only while its page is open), the wizard (only when its button is clicked: 60 pings each to the same two targets, the
    DNS name `one.one.one.one` asked of your DNS and three public ones, one speed test), the speed test (a LibreSpeed server, only when Start is clicked; the server list
    from librespeed.org only when "Get the server list" is clicked), public IP / leak service, DNS queries the user
@@ -255,6 +267,20 @@ docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...)
   be checked). Cancel stops the pings within about a second, DNS at once and the speed test's program at once (stopped
   on a thread of its own so the window never waits). The wizard's own result is not saved (only its speed test).
 
+- **Traceroute (M6):** Trace → a job → `logic.run`: the typed text → `clean_name` → an IPv4 address (typed addresses are
+  used as they are; a name is asked of the computer's own DNS, then Cloudflare, Google, Quad9 through `core.checks.dns`).
+  `trace` asks `platform.probe(address, ttl, 1 s)` three times at the same time for hop 1, 2, 3 …: Mac = an unprivileged
+  ICMP datagram socket with `IP_TTL` (the router where the hop limit runs out sends "time exceeded" quoting our packet;
+  matched by its sequence number and destination); Windows = `IcmpSendEcho` with a TTL option (status 11013 + the
+  router's address). A hop with no answer is normal. It ends when the site answers, a router says "destination
+  unreachable", 8 hops in a row stay silent ("goes quiet") or 30 hops are reached. No text of any program is read, so
+  Windows' language does not matter. Verdict, in order: nothing answered (not connected when the computer knows no route
+  out, else Limited); a router says no way on (warning; "your own router" or "beyond your router"); your router ≥ 30 ms
+  warning, ≥ 100 critical (`core.checks.ping` thresholds) = "your home network"; the end ≥ 100 ms warning, ≥ 250
+  critical = slow, naming the hop where the delay jumps (the biggest rise ≥ 30 ms that the later hops never fall back
+  below, so a router that is only slow to answer about itself is not blamed) and "beyond your router"; fast but never
+  reached = Limited, "goes quiet" (many servers ignore these packets). Reverse names are not looked up. Nothing is saved.
+
 ## 6. Data on disk
 
 | What | Windows | Mac |
@@ -328,6 +354,9 @@ fake IP Helper and a fake ICMP socket (`tests/test_platform.py`, `tests/test_net
 fake clocks in the tool tests; the wizard with a fake platform, fake DNS, a fake clock and a fake speed test; Wi-Fi
 with a fake WLAN library and a saved-style `system_profiler` JSON; the speed test with the saved output of a real librespeed-cli 1.0.15 run (JSON lines and
 `--list`) and a fake program runner, installs with a fake download (`core.install.download_file` replaced). Two tests call the real Windows IP Helper and one the real WLAN library (skipped elsewhere).
+The traceroute with a scripted path (made-up routers on documentation addresses), ICMP packets built like the real
+"time exceeded" a Mac delivers (checked by hand on a real Mac: the first 8 bytes of our message are quoted, not the
+payload), and the Windows status codes with a fake IP Helper (one test calls the real IP Helper, skipped elsewhere).
 Not covered by automatic tests: the look (checked by eye on Windows), real Mac behaviour (only fake outputs: the ICMP
 socket, `route`, `networksetup`, `ping`, `ioreg`), ping and DNS on a Spanish Windows (nothing parsed from text, so no
 difference expected, but not run there), the real network (tests never connect; a real test and a real install were run

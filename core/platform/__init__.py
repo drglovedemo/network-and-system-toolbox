@@ -32,6 +32,12 @@ CONNECTION_WIFI, CONNECTION_WIRED = 'wifi', 'wired'
 CONNECTION_OTHER = 'other'                  # a VPN, a mobile modem, a virtual adapter…
 CONNECTION_UNKNOWN = 'unknown'
 
+# What one traceroute probe (a test packet that dies after a set number of hops) came back as.
+PROBE_REACHED = 'reached'                   # the destination itself answered
+PROBE_HOP = 'hop'                           # a router on the way answered "time ran out here": its address is known
+PROBE_TIMEOUT = 'timeout'                   # nothing came back in time (normal: many routers never answer)
+PROBE_UNREACHABLE = 'unreachable'           # a router (or this computer) says there is no way on to the destination
+
 
 @dataclass(frozen=True)
 class Unavailable:
@@ -75,6 +81,15 @@ class PingResult:
     ok: bool
     ms: float | None = None
     reason: str = ''
+
+
+@dataclass(frozen=True)
+class HopProbe:
+    """One traceroute probe. ``kind`` is a PROBE_* value; ``address`` is who answered (IPv4 text, '' when nobody did or
+    the answerer is unknown) and ``ms`` how long the answer took."""
+    kind: str
+    ms: float | None = None
+    address: str = ''
 
 
 @dataclass(frozen=True)

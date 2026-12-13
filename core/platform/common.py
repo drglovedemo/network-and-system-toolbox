@@ -7,7 +7,9 @@
 from __future__ import annotations
 
 import ipaddress
+import itertools
 import os
+import random
 import shutil
 import socket
 import time
@@ -27,6 +29,7 @@ class BasePlatform:
         self.sockets = sockets or socket.socket         # opens the ICMP socket (tests give a fake one)
         self.clock = clock or time.perf_counter
         self.dns_config = dns_config                     # a Resolver-like factory (tests); None = dnspython's own
+        self._sequence = itertools.count(random.randrange(1, 0xF000))      # numbers that tell our probes apart
         if ps is None:
             import psutil as ps
         self.ps = ps
@@ -138,6 +141,16 @@ class BasePlatform:
             return icmp.socket_ping(host, timeout, sock_factory=self.sockets, clock=self.clock)
         except icmp.PingNotAllowed:
             return Unavailable(NO_PING)
+
+    def next_sequence(self) -> int:
+        """A 16-bit number for one test packet (so an answer to another probe is never mistaken for ours)."""
+        return next(self._sequence) % 0xFFFF + 1
+
+    def probe(self, host: str, ttl: int, timeout: float = 1.0):
+        """One traceroute probe: a test packet to the IPv4 address ``host`` that is allowed ``ttl`` hops. A HopProbe
+        (who answered and how fast; no answer is a result, never an error), or Unavailable (NO_PING when the system
+        won't let the app send one without admin rights, NOT_SUPPORTED on a computer that has no way to)."""
+        return Unavailable(NOT_SUPPORTED)
 
     def dns_servers(self):
         """The DNS servers this computer is set to use (address text, first one first), read by dnspython from the

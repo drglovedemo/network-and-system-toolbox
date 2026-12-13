@@ -12,8 +12,9 @@ from pathlib import Path
 from typing import NamedTuple
 
 from . import (CONNECTION_OTHER, CONNECTION_UNKNOWN, CONNECTION_WIFI, CONNECTION_WIRED, GPU_NO_ANSWER, NO_GATEWAY,
-               NO_NVIDIA_SMI, NO_PING, NO_WIFI, NOT_SUPPORTED, PING_TIMEOUT, PING_UNREACHABLE, WIFI_LOCATION, GpuInfo,
-               PingResult, Unavailable, WifiLink, signal_from_rssi)
+               NO_NVIDIA_SMI, NO_PING, NO_WIFI, NOT_SUPPORTED, PING_TIMEOUT, PING_UNREACHABLE, PROBE_HOP, PROBE_REACHED,
+               PROBE_TIMEOUT, PROBE_UNREACHABLE, WIFI_LOCATION, GpuInfo, HopProbe, PingResult, Unavailable, WifiLink,
+               signal_from_rssi)
 from .common import BasePlatform
 from ..errors import ProgramProblem
 
@@ -49,6 +50,8 @@ def parse_nvidia_smi(text: str) -> list[GpuInfo]:
 # IP_STATUS values IcmpSendEcho reports (0 = a reply came). Only "timed out" is a plain timeout; the others mean the
 # network said there is no way there, or that this computer has no working network.
 IP_SUCCESS, IP_REQ_TIMED_OUT = 0, 11010
+IP_TTL_EXPIRED_TRANSIT, IP_TTL_EXPIRED_REASSEM = 11013, 11014        # "time exceeded": a router on the way answered
+IP_DEST_UNREACHABLE = range(11002, 11006)       # network / host / protocol / port unreachable: a router says no way on
 IF_TYPE_ETHERNET, IF_TYPE_WIFI = 6, 71
 ECHO_PAYLOAD = b'HealthMultitool'
 _PROBE = '1.1.1.1'          # any public address: asks Windows which route it would use to leave the home network
@@ -59,6 +62,17 @@ def ping_result(status: int, milliseconds: float) -> PingResult:
     if status == IP_SUCCESS:
         return PingResult(True, milliseconds)
     return PingResult(False, None, PING_TIMEOUT if status == IP_REQ_TIMED_OUT else PING_UNREACHABLE)
+
+
+def probe_result(status: int, address: str, milliseconds: float) -> HopProbe:
+    """An IP_STATUS code, who answered and the measured time → a HopProbe."""
+    if status == IP_SUCCESS:
+        return HopProbe(PROBE_REACHED, milliseconds, address)
+    if status in (IP_TTL_EXPIRED_TRANSIT, IP_TTL_EXPIRED_REASSEM):
+        return HopProbe(PROBE_HOP, milliseconds, address)
+    if status == IP_REQ_TIMED_OUT:
+        return HopProbe(PROBE_TIMEOUT)
+    return HopProbe(PROBE_UNREACHABLE, milliseconds if address else None, address)
 
 
 def connection_kind(if_type: int | None) -> str:
@@ -107,6 +121,33 @@ class IpHelper:
             if count == 0:
                 return ctypes.get_last_error() or 11050
             return int.from_bytes(reply.raw[4:8], 'little')          # ICMP_ECHO_REPLY.Status
+        finally:
+            dll.IcmpCloseHandle(handle)
+
+    def echo_hop(self, address: str, ttl: int, timeout_ms: int) -> tuple[int, str]:
+        """One traceroute probe: a ping that is allowed ``ttl`` hops. Returns (IP_STATUS, who answered as IPv4 text,
+        '' when nobody did). A router where the hop limit runs out answers with IP_TTL_EXPIRED_TRANSIT and its own
+        address. Each call has its own handle: safe from threads."""
+        import ctypes
+        import socket
+
+        class Options(ctypes.Structure):                    # IP_OPTION_INFORMATION
+            _fields_ = [('Ttl', ctypes.c_ubyte), ('Tos', ctypes.c_ubyte), ('Flags', ctypes.c_ubyte),
+                        ('OptionsSize', ctypes.c_ubyte), ('OptionsData', ctypes.c_void_p)]
+
+        dll = self._api()
+        handle = dll.IcmpCreateFile()
+        if not handle or handle == ctypes.c_void_p(-1).value:
+            return 11050, ''                                # IP_GENERAL_FAILURE
+        try:
+            options = Options(Ttl=max(1, min(255, int(ttl))))
+            reply = ctypes.create_string_buffer(256)
+            count = dll.IcmpSendEcho(handle, self._number(address), ECHO_PAYLOAD, len(ECHO_PAYLOAD),
+                                     ctypes.byref(options), reply, len(reply), timeout_ms)
+            if count == 0:
+                return ctypes.get_last_error() or 11050, ''
+            status = int.from_bytes(reply.raw[4:8], 'little')              # ICMP_ECHO_REPLY.Status
+            return status, socket.inet_ntoa(reply.raw[0:4])                # ICMP_ECHO_REPLY.Address
         finally:
             dll.IcmpCloseHandle(handle)
 
@@ -372,6 +413,17 @@ class WindowsPlatform(BasePlatform):
         except OSError:
             return Unavailable(NO_PING)
         return ping_result(status, (self.clock() - started) * 1000.0)
+
+    def probe(self, host: str, ttl: int, timeout: float = 1.0):
+        if not self.is_ipv4(host):
+            return Unavailable(NOT_SUPPORTED)
+        address = str(ipaddress.IPv4Address(host))
+        started = self.clock()
+        try:
+            status, answerer = self.iphelper.echo_hop(address, ttl, max(1, int(timeout * 1000)))
+        except OSError:
+            return Unavailable(NO_PING)
+        return probe_result(status, answerer, (self.clock() - started) * 1000.0)
 
     def wifi_link(self):
         try:

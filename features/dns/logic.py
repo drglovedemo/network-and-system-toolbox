@@ -17,6 +17,7 @@ from core.checks import dns as checks
 from core.checks import format_ms  # noqa: F401 (the page uses it from here)
 from core.checks.dns import (MAX_SYSTEM_SERVERS, PUBLIC_SERVERS, SLOW_MS, TIMEOUT, TRIES,  # noqa: F401
                              VERY_SLOW_MS, Answer, Server, ask, make_resolver, servers_for)
+from core.checks.names import clean_name  # noqa: F401 (the page uses it from here)
 from core.verdict import Status, Verdict
 
 from . import texts
@@ -42,19 +43,6 @@ class Result:
 
 
 # ---------- names and numbers in words ----------
-
-def clean_name(text: str) -> str:
-    """What was typed or pasted → a host name: 'https://www.Example.com/page?x' → 'www.example.com'."""
-    name = text.strip().lower()
-    if '://' in name:
-        name = name.split('://', 1)[1]
-    name = name.split('/', 1)[0].split('?', 1)[0].split('#', 1)[0]
-    if '@' in name:
-        name = name.rsplit('@', 1)[1]
-    if name.count(':') == 1:                    # a port: example.com:8080
-        name = name.split(':', 1)[0]
-    return name.rstrip('.')
-
 
 def server_name(server: Server) -> str:
     return (texts.SYSTEM_SERVER.format(address=server.address) if server.system

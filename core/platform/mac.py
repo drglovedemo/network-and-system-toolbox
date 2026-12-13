@@ -164,6 +164,17 @@ class MacPlatform(BasePlatform):
             return Unavailable(NO_PING)
         return icmp.parse_ping_output(result.code, result.out + result.err)
 
+    def probe(self, host: str, ttl: int, timeout: float = 1.0):
+        """An unprivileged ICMP socket with a hop limit: the routers' "time exceeded" answers reach it (checked on a
+        real Mac). No program fallback: ``traceroute`` prints text and needs elevated rights on some Macs."""
+        if not self.is_ipv4(host):
+            return Unavailable(NOT_SUPPORTED)
+        try:
+            return icmp.socket_probe(host, ttl, timeout, sock_factory=self.sockets, clock=self.clock,
+                                     sequence=self.next_sequence())
+        except icmp.PingNotAllowed:
+            return Unavailable(NO_PING)
+
     def wifi_link(self):
         program = self.find_program('system_profiler')
         if program is None:
