@@ -98,11 +98,15 @@ core/
     windows.py                  APPDATA, drive letters, nvidia-smi; IpHelper = ping (IcmpSendEcho), router and kind of
                                 connection (GetBestRoute, GetIfEntry) through ctypes, language-independent; WlanApi = Wi-Fi
                                 signal %, dBm and link speed (wlanapi: WlanQueryInterface, never the network's name);
-                                the traceroute probe is IcmpSendEcho with a TTL (reply status 11013 = a router's answer);
+                                the traceroute probe is IcmpSendEcho with a TTL (reply status 11013 = a router's answer); route_to() =
+                                GetBestRoute + the adapter's type and description (a PPP / tunnel type or a VPN
+                                program's words such as "TAP-Windows", "WireGuard" = a VPN; "Hyper-V virtual" is not);
                                 set_app_identity (own AppUserModelID: the taskbar shows the app's icon, not Python's)
     mac.py                      ~/Library/Application Support, /Volumes, ioreg GPU use, sizes in 1000s like Finder;
                                 router + interface (`route -n get default`), Wi-Fi or cable (`networksetup`), ping,
                                 traceroute probe (ICMP socket with IP_TTL: routers' "time exceeded" answers arrive);
+                                route_to() = `route -n get <address>` → its interface (utun / ipsec / ppp / tun / tap /
+                                wg = a VPN, lo = this computer, else the normal connection); nothing is sent;
                                 Wi-Fi signal + link speed (`system_profiler -json SPAirPortDataType`, never the name)
     process.py                  run()/stream(): no shell, no console window, whole tree stopped on timeout/cancel
 features/overview/              the Overview tool
@@ -140,6 +144,12 @@ features/speedtest/             the Speed test (ORDER 40)
                                 Install button while librespeed-cli is missing
   settings_ui.py                the test server picker inside Settings (the list loads only on a click)
   texts.py (+ _es_mx), tests/test_speedtest.py, tests/test_speedtest_ui.py
+features/public_ip/             Public IP and leak check (ORDER 60)
+  feature.py                    spec read by the registry
+  logic.py                      no Qt: fetch() (the one outside question), parse_trace(), route_of() / dns_routes() from
+                                the platform, judge() = verdict + three rows (IP, VPN, DNS questions); run()
+  ui.py                         PublicIpPage: what it contacts (always shown), Check / Cancel, verdict, rows
+  texts.py (+ _es_mx), tests/test_public_ip.py
 features/traceroute/            Traceroute (ORDER 50)
   feature.py                    spec read by the registry
   logic.py                      no Qt: resolve() the name, trace() hop by hop (3 probes per hop at the same time, Cancel
@@ -147,7 +157,7 @@ features/traceroute/            Traceroute (ORDER 50)
                                 (30 hops, 8 silent hops = "goes quiet", 30 ms = a notable step) at the top
   ui.py                         TraceroutePage: site, Trace / Cancel, verdict, table that fills in hop by hop
   texts.py (+ _es_mx), tests/test_traceroute.py
-tests/                          test_package, test_releases, test_core, test_jobs, test_platform, test_network_platform, test_probes, test_history, test_install,
+tests/                          test_package, test_releases, test_core, test_jobs, test_platform, test_network_platform, test_probes, test_routes, test_history, test_install,
                                 test_verdict, test_language, test_app, test_checks_ping / _dns / _speed (core.checks;
                                 the tools' tests import the fakes and samples from these)
 docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...)
@@ -175,7 +185,9 @@ docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...)
    up to 30 hops, to the site the owner typed; the name is looked up like the DNS tool does), the Latency monitor's pings (your router and one public server, 1.1.1.1 by default,
    only while its page is open), the wizard (only when its button is clicked: 60 pings each to the same two targets, the
    DNS name `one.one.one.one` asked of your DNS and three public ones, one speed test), the speed test (a LibreSpeed server, only when Start is clicked; the server list
-   from librespeed.org only when "Get the server list" is clicked), public IP / leak service, DNS queries the user
+   from librespeed.org only when "Get the server list" is clicked), the Public IP page (only when Check is clicked: one
+   HTTPS request to `https://1.1.1.1/cdn-cgi/trace`, Cloudflare, chosen by the owner on 12 December 2026; it sees the
+   public IP address, the time and the program name "Health-Multitool"; nothing is saved), DNS queries the user
    triggers, helper-program downloads from each program's publisher (pinned versions, checksums, only after the
    owner clicks Install), GitHub Releases only on a manual check or update. No telemetry: librespeed-cli is not given `--share`, so
    nothing is uploaded to librespeed.org.
@@ -281,6 +293,15 @@ docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...)
   below, so a router that is only slow to answer about itself is not blamed) and "beyond your router"; fast but never
   reached = Limited, "goes quiet" (many servers ignore these packets). Reverse names are not looked up. Nothing is saved.
 
+- **Public IP and leak check (M6):** Check → a job → `logic.run`: this computer's side first (`platform.route_to` for
+  1.1.1.1, the path the check itself takes: a tunnel adapter = "a VPN looks on"; and for each DNS server the computer uses,
+  up to 8), then the one outside question (`fetch`: a plain GET, 6 s, answer read up to 8 KB; `parse_trace` takes `ip=`,
+  `loc=` and `warp=` from its `key=value` lines). Verdict, in order: a DNS server reached through the normal connection
+  while a VPN looks on = **DNS leak** (warning, the servers named); the service could not be reached = warning (the other
+  two rows are still shown); a VPN that is only Cloudflare's WARP, a DNS handled by a program on this computer, no DNS
+  server, or a computer that cannot say = Limited; otherwise good. A VPN that carries only some traffic is not seen (the
+  VPN row says so). Never saved, never run before the button is clicked.
+
 ## 6. Data on disk
 
 | What | Windows | Mac |
@@ -357,6 +378,8 @@ with a fake WLAN library and a saved-style `system_profiler` JSON; the speed tes
 The traceroute with a scripted path (made-up routers on documentation addresses), ICMP packets built like the real
 "time exceeded" a Mac delivers (checked by hand on a real Mac: the first 8 bytes of our message are quoted, not the
 payload), and the Windows status codes with a fake IP Helper (one test calls the real IP Helper, skipped elsewhere).
+The Public IP check with fake routes and a fake opener (tests never connect). Not tried with a real VPN on either OS:
+only "no VPN" was read for real (Mac).
 Not covered by automatic tests: the look (checked by eye on Windows), real Mac behaviour (only fake outputs: the ICMP
 socket, `route`, `networksetup`, `ping`, `ioreg`), ping and DNS on a Spanish Windows (nothing parsed from text, so no
 difference expected, but not run there), the real network (tests never connect; a real test and a real install were run

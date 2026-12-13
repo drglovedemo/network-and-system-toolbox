@@ -9,8 +9,11 @@ import json
 import re
 from pathlib import Path
 
+import ipaddress
+
 from . import (CONNECTION_OTHER, CONNECTION_UNKNOWN, CONNECTION_WIFI, CONNECTION_WIRED, MAC_GPU, NO_GATEWAY, NO_PING,
-               NO_WIFI, NOT_SUPPORTED, WIFI_LOCATION, GpuInfo, Unavailable, WifiLink, icmp, signal_from_rssi)
+               NO_WIFI, NOT_SUPPORTED, ROUTE_LOCAL, ROUTE_NORMAL, ROUTE_VPN, WIFI_LOCATION, GpuInfo, Unavailable,
+               WifiLink, icmp, signal_from_rssi)
 from .common import BasePlatform
 from ..errors import ProgramProblem
 
@@ -33,6 +36,17 @@ def parse_route_get(text: str) -> tuple[str | None, str | None]:
 def parse_hardware_ports(text: str) -> dict[str, str]:
     """Interface name → port name from ``networksetup -listallhardwareports`` ('en0' → 'Wi-Fi')."""
     return {device: port for port, device in _PORT.findall(text)}
+
+
+TUNNEL_INTERFACES = ('utun', 'ipsec', 'ppp', 'tun', 'tap', 'wg')        # the names VPN programs' adapters get
+
+
+def route_kind(interface: str) -> str:
+    """ROUTE_LOCAL / ROUTE_VPN / ROUTE_NORMAL for the interface a route uses ('lo0', 'utun4', 'en0')."""
+    lowered = interface.lower()
+    if lowered.startswith('lo'):
+        return ROUTE_LOCAL
+    return ROUTE_VPN if lowered.startswith(TUNNEL_INTERFACES) else ROUTE_NORMAL
 
 
 def connection_kind(port: str | None) -> str:
@@ -145,6 +159,24 @@ class MacPlatform(BasePlatform):
         except ProgramProblem:
             return CONNECTION_UNKNOWN
         return connection_kind(parse_hardware_ports(result.out).get(interface))
+
+    def route_to(self, address: str):
+        """The interface ``route -n get <address>`` names (nothing is sent; its ``interface:`` line is not translated)."""
+        try:
+            ip = ipaddress.ip_address(address)
+        except ValueError:
+            return Unavailable(NOT_SUPPORTED)
+        if ip.is_loopback:
+            return ROUTE_LOCAL
+        program = self.find_program('route')
+        if program is None:
+            return Unavailable(NOT_SUPPORTED)
+        try:
+            result = self.runner([program, '-n', 'get', *(['-inet6'] if ip.version == 6 else []), address], timeout=5)
+        except ProgramProblem:
+            return Unavailable(NOT_SUPPORTED)
+        _, interface = parse_route_get(result.out) if result.code == 0 else (None, None)
+        return route_kind(interface) if interface else Unavailable(NO_GATEWAY)
 
     def ping(self, host: str, timeout: float = 1.0):
         """An unprivileged ICMP socket; if the system refuses it, the ``ping`` program (its ``time=`` is not

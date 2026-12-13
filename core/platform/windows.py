@@ -13,8 +13,8 @@ from typing import NamedTuple
 
 from . import (CONNECTION_OTHER, CONNECTION_UNKNOWN, CONNECTION_WIFI, CONNECTION_WIRED, GPU_NO_ANSWER, NO_GATEWAY,
                NO_NVIDIA_SMI, NO_PING, NO_WIFI, NOT_SUPPORTED, PING_TIMEOUT, PING_UNREACHABLE, PROBE_HOP, PROBE_REACHED,
-               PROBE_TIMEOUT, PROBE_UNREACHABLE, WIFI_LOCATION, GpuInfo, HopProbe, PingResult, Unavailable, WifiLink,
-               signal_from_rssi)
+               PROBE_TIMEOUT, PROBE_UNREACHABLE, ROUTE_LOCAL, ROUTE_NORMAL, ROUTE_VPN, WIFI_LOCATION, GpuInfo, HopProbe,
+               PingResult, Unavailable, WifiLink, signal_from_rssi)
 from .common import BasePlatform
 from ..errors import ProgramProblem
 
@@ -73,6 +73,19 @@ def probe_result(status: int, address: str, milliseconds: float) -> HopProbe:
     if status == IP_REQ_TIMED_OUT:
         return HopProbe(PROBE_TIMEOUT)
     return HopProbe(PROBE_UNREACHABLE, milliseconds if address else None, address)
+
+
+IF_TYPE_PPP, IF_TYPE_TUNNEL = 23, 131
+TUNNEL_WORDS = ('tap-windows', 'wintun', 'wireguard', 'openvpn', 'vpn', 'tunnel', 'anyconnect', 'nordlynx',
+                'globalprotect', 'fortinet', 'pulse secure')       # in the adapter's description (a driver's own name)
+
+
+def tunnel_adapter(if_type: int | None, description: str) -> bool:
+    """A VPN's adapter: a PPP or tunnel interface type, or a description with a VPN program's usual words. (Many VPN
+    adapters call themselves plain Ethernet, so the type alone is not enough; "virtual" alone is not a VPN either:
+    Hyper-V and WSL adapters are virtual.)"""
+    lowered = description.lower()
+    return if_type in (IF_TYPE_PPP, IF_TYPE_TUNNEL) or any(word in lowered for word in TUNNEL_WORDS)
 
 
 def connection_kind(if_type: int | None) -> str:
@@ -168,14 +181,25 @@ class IpHelper:
         hop = socket.inet_ntoa(row.NextHop.to_bytes(4, 'little')) if row.NextHop else None
         return hop, int(row.IfIndex)
 
+    def _interface_row(self, index: int):
+        """The MIB_IFROW of an interface as a 2048-byte buffer (512 bytes of name, then the index, type…), or None."""
+        import ctypes
+        buffer = ctypes.create_string_buffer(2048)
+        buffer[512:516] = int(index).to_bytes(4, 'little')
+        return buffer if self._api_call('GetIfEntry', buffer) == 0 else None
+
     def interface_type(self, index: int) -> int | None:
         """The IANA interface type of an interface (6 Ethernet, 71 Wi-Fi…), or None."""
-        import ctypes
-        buffer = ctypes.create_string_buffer(2048)                 # MIB_IFROW: 512 bytes of name, then the index, type
-        buffer[512:516] = int(index).to_bytes(4, 'little')
-        if self._api_call('GetIfEntry', buffer) != 0:
-            return None
-        return int.from_bytes(buffer.raw[516:520], 'little')
+        buffer = self._interface_row(index)
+        return None if buffer is None else int.from_bytes(buffer.raw[516:520], 'little')
+
+    def interface_description(self, index: int) -> str:
+        """The adapter's description from its driver ('Intel(R) Ethernet Connection…', 'TAP-Windows Adapter V9'), or ''."""
+        buffer = self._interface_row(index)
+        if buffer is None:
+            return ''
+        length = min(int.from_bytes(buffer.raw[600:604], 'little'), 256)          # MIB_IFROW.dwDescrLen, then bDescr
+        return buffer.raw[604:604 + length].split(b'\0', 1)[0].decode('latin-1')
 
     def _api_call(self, name: str, *args) -> int:
         import ctypes
@@ -413,6 +437,24 @@ class WindowsPlatform(BasePlatform):
         except OSError:
             return Unavailable(NO_PING)
         return ping_result(status, (self.clock() - started) * 1000.0)
+
+    def route_to(self, address: str):
+        try:
+            ip = ipaddress.ip_address(address)
+        except ValueError:
+            return Unavailable(NOT_SUPPORTED)
+        if ip.is_loopback:
+            return ROUTE_LOCAL
+        if ip.version != 4:
+            return Unavailable(NOT_SUPPORTED)                      # GetBestRoute is IPv4 only
+        try:
+            found = self.iphelper.best_route(str(ip))
+            if not found:
+                return Unavailable(NO_GATEWAY)
+            tunnel = tunnel_adapter(self.iphelper.interface_type(found[1]), self.iphelper.interface_description(found[1]))
+        except OSError:
+            return Unavailable(NOT_SUPPORTED)
+        return ROUTE_VPN if tunnel else ROUTE_NORMAL
 
     def probe(self, host: str, ttl: int, timeout: float = 1.0):
         if not self.is_ipv4(host):

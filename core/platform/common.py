@@ -119,6 +119,13 @@ class BasePlatform:
         """How this computer reaches the network: CONNECTION_WIFI, _WIRED, _OTHER (VPN, mobile…) or _UNKNOWN."""
         return CONNECTION_UNKNOWN
 
+    def route_to(self, address: str):
+        """Where traffic to ``address`` (IPv4 or IPv6 text) leaves this computer: ROUTE_VPN (through a tunnel adapter),
+        ROUTE_NORMAL (the Wi-Fi, the cable…) or ROUTE_LOCAL (a program on this computer), or Unavailable (NO_GATEWAY when
+        the computer has no way there, NOT_SUPPORTED when it cannot tell). Reads the computer's routing table: nothing
+        is sent."""
+        return Unavailable(NOT_SUPPORTED)
+
     def wifi_link(self):
         """The Wi-Fi link in use (a WifiLink: signal, strength, link speed; never the network's name), or Unavailable:
         NO_WIFI (not on Wi-Fi), WIFI_LOCATION (hidden without Location permission) or NOT_SUPPORTED."""

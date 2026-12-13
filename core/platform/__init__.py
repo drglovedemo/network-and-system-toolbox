@@ -32,6 +32,11 @@ CONNECTION_WIFI, CONNECTION_WIRED = 'wifi', 'wired'
 CONNECTION_OTHER = 'other'                  # a VPN, a mobile modem, a virtual adapter…
 CONNECTION_UNKNOWN = 'unknown'
 
+# Where traffic to an address leaves this computer (``platform.route_to``).
+ROUTE_VPN = 'vpn'                           # through a tunnel adapter: a VPN
+ROUTE_NORMAL = 'normal'                     # through the Wi-Fi, the cable or another ordinary adapter
+ROUTE_LOCAL = 'local'                       # never leaves this computer (a program on this computer answers)
+
 # What one traceroute probe (a test packet that dies after a set number of hops) came back as.
 PROBE_REACHED = 'reached'                   # the destination itself answered
 PROBE_HOP = 'hop'                           # a router on the way answered "time ran out here": its address is known
