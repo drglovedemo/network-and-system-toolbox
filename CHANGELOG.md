@@ -12,6 +12,9 @@ Newest first, one entry per version.
 
 Milestone M6: three new tools.
 
+- **Licence added:** the project is now free software under GPL-3.0 or later (`LICENSE`), with a list of the libraries it
+  uses and their licences (`THIRD-PARTY-NOTICES.md`). Documents only; the app itself did not change.
+
 - **Traceroute:** type a site and see the path your data takes to it, one line per router, with the delay at each
   step. The verdict says where it slows down: your own home network, or beyond your router (and at which step the
   delay jumps). Some routers never answer these test packets; that is normal and the page says so instead of calling

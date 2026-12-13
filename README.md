@@ -117,3 +117,10 @@ the full test suite. You can also use `.venv\Scripts\python -m pytest -q` (Windo
 Settings, the history (`history.db`: latency summaries and speed tests) and the helper programs (`programs`) live in your user data folder, never in your own documents:
 Windows `%APPDATA%\Health Multitool`, Mac `~/Library/Application Support/Health Multitool`. The exact folder is shown
 in Settings.
+
+## Licence
+
+Health Multitool is free software under the **GNU General Public License, version 3 or later** (`LICENSE`).
+Copyright (C) 2026 drglovedemo. You may use, copy, change and share it under those terms. The libraries it is built on
+(PySide6, psutil, dnspython, PyInstaller) and the optional speed test helper (librespeed-cli) keep their own licences,
+listed in `THIRD-PARTY-NOTICES.md`.

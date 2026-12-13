@@ -34,6 +34,8 @@ and gives plain-language verdicts. One window, a sidebar of tools, slow work in 
 run.pyw                         start without a console window (Windows); also works with python
 make_shortcut.py                makes the Windows desktop shortcut (icon drawn by core/theme.py into assets/, git-ignored)
 Start Health Multitool.app  Mac source launcher (double-click; no Terminal; runs .venv/bin/python run.pyw)
+LICENSE                         GPL-3.0 text; the project is GPL-3.0-or-later
+THIRD-PARTY-NOTICES.md          libraries and helper programs with their licences
 requirements.txt                PySide6, psutil, dnspython, pytest, pytest-qt
 requirements-build.txt          pinned app and packaging dependencies, Mac HTTPS certificate bundle
 build_app.py                    native build, icons, ZIP with Mac links, verification and SHA-256

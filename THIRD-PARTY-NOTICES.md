@@ -1,0 +1,26 @@
+# Third-party notices
+
+Copyright (C) 2026 drglovedemo
+
+Health Multitool is free software under the **GNU General Public License, version 3 or (at your option) any later
+version** (see `LICENSE`). Its source code is public at https://github.com/drglovedemo/network-and-system-toolbox;
+anyone who receives the packaged app can get the matching source there.
+
+The packaged app contains these programs and libraries. Each keeps its own licence.
+
+| Part | Used for | Licence |
+|---|---|---|
+| Python | runs the app | Python Software Foundation License |
+| PySide6 / Qt 6 (shiboken6) | the windows, charts and live timeline | used under GPL-3.0 (offered by Qt as LGPL-3.0, GPL-2.0 or GPL-3.0) |
+| psutil | processor, memory, drives, network and connection numbers | BSD-3-Clause |
+| dnspython | the DNS tool | ISC |
+| PyInstaller (build tool, its small start-up program is in the app) | makes the packaged app | GPL-2.0-or-later with an exception that allows any licence for the app |
+| certifi (Mac packaged app only) | HTTPS certificate list | MPL-2.0 |
+
+Exact versions: `requirements-build.txt`. Each package's own licence text is in its folder inside the app, in the
+`*.dist-info` folders.
+
+**Not part of the app.** librespeed-cli (the speed test helper, LGPL-3.0, from
+https://github.com/librespeed/speedtest-cli) is not in the download. It is fetched from its publisher into the app's
+own folder only when you click **Install**, and it stays under its own licence. nvidia-smi comes with the NVIDIA
+driver and is only detected, never copied.
