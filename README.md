@@ -73,6 +73,13 @@ python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 ```
 
+If your Python came from python.org, run its certificate step once (change `3.14` to your version), or downloads
+such as the speed-test helper fail with "certificate verify failed":
+
+```bash
+open "/Applications/Python 3.14/Install Certificates.command"
+```
+
 ### Start from source
 
 - **Windows:** double-click the **Health Multitool** desktop shortcut.
