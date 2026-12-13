@@ -1,0 +1,9 @@
+#!/bin/bash
+# Double-click launcher for running Health Multitool from source on a Mac: no Terminal window.
+# Keep this app in the project folder (it finds the project's own .venv from there).
+cd "$(dirname "$0")/../../.." || exit 1
+if [ ! -x .venv/bin/python ]; then
+    osascript -e 'display dialog "Health Multitool is not set up yet. In Terminal, in the project folder, run:\n\npython3 -m venv .venv\n.venv/bin/python -m pip install -r requirements.txt\n\n(See README.md.)" buttons {"OK"} default button "OK" with icon caution with title "Health Multitool"' >/dev/null
+    exit 1
+fi
+exec .venv/bin/python run.pyw

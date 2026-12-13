@@ -83,7 +83,7 @@ open "/Applications/Python 3.14/Install Certificates.command"
 ### Start from source
 
 - **Windows:** double-click the **Health Multitool** desktop shortcut.
-- **Mac:** double-click **Start Health Multitool.command** in this folder. The first time, macOS may ask: right-click
+- **Mac:** double-click **Start Health Multitool** (the app icon) in this folder; no Terminal window opens. The first time, macOS may ask: right-click
   it → Open → Open.
 - From a terminal: `.venv\Scripts\python run.pyw` (Windows) or `.venv/bin/python run.pyw` (Mac).
 

@@ -33,7 +33,7 @@ and gives plain-language verdicts. One window, a sidebar of tools, slow work in 
 ```
 run.pyw                         start without a console window (Windows); also works with python
 make_shortcut.py                makes the Windows desktop shortcut (icon drawn by core/theme.py into assets/, git-ignored)
-Start Health Multitool.command  Mac launcher (double-click; runs .venv/bin/python run.pyw; executable in git)
+Start Health Multitool.app  Mac source launcher (double-click; no Terminal; runs .venv/bin/python run.pyw)
 requirements.txt                PySide6, psutil, dnspython, pytest, pytest-qt
 requirements-build.txt          pinned app and packaging dependencies, Mac HTTPS certificate bundle
 build_app.py                    native build, icons, ZIP with Mac links, verification and SHA-256
@@ -319,7 +319,7 @@ Run tests) stays English.
 | Set up (Windows) | `py -m venv .venv` then `.venv\Scripts\python -m pip install -r requirements.txt` |
 | Set up (Mac) | `python3 -m venv .venv` then `.venv/bin/python -m pip install -r requirements.txt` |
 | Desktop shortcut (Windows) | `.venv\Scripts\python make_shortcut.py` |
-| Start | Desktop shortcut (Windows) or `Start Health Multitool.command` (Mac); or `.venv` python `run.pyw` |
+| Start | Desktop shortcut (Windows) or `Start Health Multitool.app` (Mac); or `.venv` python `run.pyw` |
 | Tests | `python -m pytest -q`, or Settings → Advanced → Run tests |
 | Build | Project Python 3.15 with requirements-build.txt → `python build_app.py` |
 

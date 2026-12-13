@@ -3,7 +3,7 @@
     .venv\\Scripts\\python make_shortcut.py
 
 It starts ``.venv\\Scripts\\pythonw.exe run.pyw`` in this folder. On a Mac, double-click
-"Start Health Multitool.command" instead (this script only says so).
+"Start Health Multitool" instead (this script only says so).
 """
 from __future__ import annotations
 
@@ -59,7 +59,7 @@ def create(folder: Path) -> Path:
 
 def main() -> int:
     if os.name != 'nt':
-        print('On a Mac, double-click "Start Health Multitool.command" in this folder to start the app.')
+        print('On a Mac, double-click "Start Health Multitool" (the app) in this folder to start the app.')
         return 0
     if not (ROOT / '.venv' / 'Scripts' / 'pythonw.exe').is_file():
         print('First create the .venv and install the requirements (see README.md), then run this again.')
