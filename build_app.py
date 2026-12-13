@@ -11,7 +11,7 @@ import time
 import zipfile
 from pathlib import Path
 
-from core import APP_NAME, VERSION_TEXT
+from core import APP_NAME, LICENSE_FILES, VERSION_TEXT
 from core.cancel import CancelToken
 from core.platform import bundle
 from core.updates import archive, transaction
@@ -70,11 +70,17 @@ def build():
     (work / 'frozen' / layout.helper).rename(work / 'updater.bin')
     subprocess.run([*freeze, 'packaging/Health.spec'], check=True)
     package = work / 'frozen' / layout.folder
+    if layout == bundle.WIN:        # visible beside the program; on the Mac the .app's own Resources folder is the place
+        for name in LICENSE_FILES:
+            shutil.copyfile(ROOT / name, package / name)
     filename = out / layout.archive(VERSION_TEXT)
     write_zip(package, filename)
     print('Checking extracted package...', flush=True)
     with tempfile.TemporaryDirectory(prefix='hm-build-') as temp:
         root = archive.unpack(filename, Path(temp), layout, VERSION_TEXT, CancelToken())
+        for name in LICENSE_FILES:
+            if not (root / layout.resources / name).is_file():
+                raise RuntimeError(f'{name} is missing from the package.')
         if layout == bundle.MAC:
             subprocess.run(['/usr/bin/codesign', '--verify', '--deep', '--strict', str(root)], check=True)
         helper = Path(temp) / layout.helper

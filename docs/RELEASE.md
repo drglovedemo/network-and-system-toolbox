@@ -60,7 +60,8 @@ Recovery folders can take several hundred MB per update. They stay until you rev
    evidence of permission. Avoid changing machine-wide security or privacy settings.
 3. After the version is merged and tagged, download the two **Packages** artifacts for the tag. Extract the
    outer Actions wrappers only. Keep the inner ZIPs intact to preserve Mac links and executable permissions.
-   Verify both checksums and review the four files with the owner. This workflow never publishes.
+   Verify both checksums, confirm each ZIP holds `LICENSE` and `THIRD-PARTY-NOTICES.md` (`unzip -l`), and review the four
+   files with the owner. This workflow never publishes.
 4. Only with publication approval and completed checks, attach those two ZIPs and their two .sha256 files to the
    existing tag in GitHub Releases, using the exact filenames. Review release notes and mark the stable channel's
    latest release. Confirm GitHub's asset digest matches each local checksum. Before publication the update

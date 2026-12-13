@@ -8,12 +8,18 @@ Versions follow Semantic Versioning (`MAJOR.MINOR.PATCH`), written `v.X.Y.Z`:
 
 Newest first, one entry per version.
 
-## v.0.6.0 - 12 December 2026
+## v.0.6.1 - 13 December 2026
+
+- **Licence:** the project is now free software under the GNU GPL, version 3 or later (`LICENSE`), with a list of the
+  libraries it uses and their licences (`THIRD-PARTY-NOTICES.md`). Both files are now inside every download (Windows:
+  next to the program and in `_internal`; Mac: inside the app's Resources), so the licence travels with the app when it
+  is copied or passed on.
+- The app's tools are the same as in v.0.6.0 (which was tagged but never published as a download; v.0.6.1 is the first
+  download that includes Traceroute, Public IP and leak check and Connections).
+
+## v.0.6.0 - 12 December 2026 (tag only, not published as a download)
 
 Milestone M6: three new tools.
-
-- **Licence added:** the project is now free software under GPL-3.0 or later (`LICENSE`), with a list of the libraries it
-  uses and their licences (`THIRD-PARTY-NOTICES.md`). Documents only; the app itself did not change.
 
 - **Traceroute:** type a site and see the path your data takes to it, one line per router, with the delay at each
   step. The verdict says where it slows down: your own home network, or beyond your router (and at which step the

@@ -3,12 +3,13 @@ import io
 import json
 import stat
 import zipfile
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from build_app import write_zip
-from core import VERSION_TEXT, paths
+from core import LICENSE_FILES, VERSION_TEXT, paths
 from core.cancel import CancelToken
 from core.errors import Cancelled, HealthError
 from core.platform.bundle import MAC, WIN, Layout
@@ -186,3 +187,15 @@ def test_failed_staging_leaves_old_app_and_no_partial_files(installed, problem, 
         stage.prepare(job, WIN, release)
     assert list(installed.parent.iterdir()) == [installed]
     assert (installed / WIN.executable).read_text() == VERSION_TEXT
+
+
+def test_licence_files_exist_and_every_download_carries_them():
+    """The licence must travel with the app: the files exist, and both the PyInstaller spec and the build use them."""
+    root = Path(__file__).resolve().parent.parent
+    assert LICENSE_FILES == ('LICENSE', 'THIRD-PARTY-NOTICES.md')
+    for name in LICENSE_FILES:
+        assert (root / name).stat().st_size > 1000
+    assert 'GNU GENERAL PUBLIC LICENSE' in (root / 'LICENSE').read_text(encoding='utf-8')
+    assert 'GPL' in (root / 'THIRD-PARTY-NOTICES.md').read_text(encoding='utf-8')
+    assert 'LICENSE_FILES' in (root / 'packaging' / 'Health.spec').read_text(encoding='utf-8')
+    assert (root / 'build_app.py').read_text(encoding='utf-8').count('LICENSE_FILES') >= 3     # import, copy, check

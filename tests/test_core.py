@@ -14,8 +14,8 @@ from core.platform.windows import WindowsPlatform
 
 
 def test_version_is_shown_with_a_dot_after_v():
-    assert __version__ == '0.6.0'
-    assert VERSION_TEXT == 'v.0.6.0'
+    assert __version__ == '0.6.1'
+    assert VERSION_TEXT == 'v.0.6.1'
 
 
 def test_every_data_path_is_inside_the_data_folder(tmp_path):

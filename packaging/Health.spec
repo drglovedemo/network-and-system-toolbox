@@ -6,7 +6,7 @@ from pathlib import Path
 
 root = Path(SPECPATH).parent
 sys.path.insert(0, str(root))
-from core import APP_NAME, __version__
+from core import APP_NAME, LICENSE_FILES, __version__
 from core.platform.bundle import IDENTITY
 
 work = Path(os.environ['HM_WORK'])
@@ -15,6 +15,7 @@ tools = json.loads(manifest.read_text())['tools']
 mac = sys.platform == 'darwin'
 icon = str(work / ('app.icns' if mac else 'app.ico'))
 datas = [(str(manifest), '.'), (str(work / 'updater.bin'), '.')]
+datas += [(str(root / name), '.') for name in LICENSE_FILES]
 hidden = ['PySide6.QtCharts']
 for name in tools:
     # Loose discovery markers for registry.discover, compiled modules for all lazy imports.

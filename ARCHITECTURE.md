@@ -2,7 +2,7 @@ This file is how the code is built today. For goals, scope and roadmap, see PROJ
 
 # Health Multitool: Architecture
 
-**Status (12 December 2026) — v.0.6.0, M6.** Eight tools (M6 added Traceroute, Public IP and leak check and
+**Status (13 December 2026) — v.0.6.1 (M6).** Eight tools (M6 added Traceroute, Public IP and leak check and
 Connections) plus packaged installation, offline diagnostics and optional GitHub updates. [Build and release
 checks](docs/RELEASE.md) include manual Mac permission and first-open checks. M5 publication is pending.
 
@@ -35,11 +35,12 @@ run.pyw                         start without a console window (Windows); also w
 make_shortcut.py                makes the Windows desktop shortcut (icon drawn by core/theme.py into assets/, git-ignored)
 Start Health Multitool.app  Mac source launcher (double-click; no Terminal; runs .venv/bin/python run.pyw)
 LICENSE                         GPL-3.0 text; the project is GPL-3.0-or-later
-THIRD-PARTY-NOTICES.md          libraries and helper programs with their licences
+THIRD-PARTY-NOTICES.md          libraries and helper programs with their licences (both files are packaged: core.LICENSE_FILES)
 requirements.txt                PySide6, psutil, dnspython, pytest, pytest-qt
 requirements-build.txt          pinned app and packaging dependencies, Mac HTTPS certificate bundle
-build_app.py                    native build, icons, ZIP with Mac links, verification and SHA-256
-packaging/Health.spec           PyInstaller tool markers, dynamic imports, translations, Mac identity and purpose strings
+build_app.py                    native build, icons, ZIP with Mac links, licence files (a copy beside the Windows program too),
+                                verification (fails if a licence file is missing) and SHA-256
+packaging/Health.spec           PyInstaller tool markers, dynamic imports, translations, licence files, Mac identity and purpose strings
 packaging/updater.py            small independent helper that waits for confirmation and app exit
 .github/workflows/              tests.yml (source), packages.yml (native builds and verified artifacts)
 conftest.py, pytest.ini         test setup: temporary data folder per test, hidden windows, a fake psutil
