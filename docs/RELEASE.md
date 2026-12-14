@@ -32,12 +32,12 @@ In the folder containing both files, compare the two SHA-256 values on Windows, 
 Stop if they differ. Substitute the release tag for future versions.
 
 ```powershell
-(Get-FileHash -Algorithm SHA256 .\Health-Multitool-v.0.5.0-windows-x64.zip).Hash.ToLower()
-Get-Content .\Health-Multitool-v.0.5.0-windows-x64.zip.sha256
+(Get-FileHash -Algorithm SHA256 .\Health-Multitool-v.0.6.1-windows-x64.zip).Hash.ToLower()
+Get-Content .\Health-Multitool-v.0.6.1-windows-x64.zip.sha256
 ```
 
 ```bash
-shasum -a 256 -c Health-Multitool-v.0.5.0-macos-arm64.zip.sha256
+shasum -a 256 -c Health-Multitool-v.0.6.1-macos-arm64.zip.sha256
 ```
 
 ## Recovery

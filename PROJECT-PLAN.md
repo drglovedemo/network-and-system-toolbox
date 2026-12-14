@@ -138,7 +138,7 @@ M1 ships as v.0.1.0; each later milestone bumps MINOR (all are *New feature*).
 | M2 | Latency monitor + DNS tools | New feature | Sonnet · high | v.0.2.0 |
 | M3 | Speed test with history (setup installs librespeed-cli) | New feature | Sonnet · high | v.0.3.0 |
 | M4 | Slow-internet wizard (uses M2–M3 + basic Wi-Fi link info) | New feature | Opus · high | v.0.4.0 |
-| M5 | Packaged app: Windows .exe in AppData\Local, Mac .app in Applications, launcher, self-update from GitHub releases | New feature | Sonnet · high | |
+| M5 | Packaged app: Windows .exe in AppData\Local, Mac .app in Applications, launcher, self-update from GitHub releases | New feature | Sonnet · high | v.0.5.0 (download withdrawn for a missing licence; first download with a licence is v.0.6.1) |
 | M6 | Traceroute + public IP / leak check + connections | New feature | Sonnet · high | v.0.6.1 (tag v.0.6.0 was made first; the first download is v.0.6.1) |
 | M7 | Wi-Fi tool + home devices (tested in the packaged app) | New feature | Opus · high | |
 | M8 | Disk health + battery | New feature | Opus · high | |

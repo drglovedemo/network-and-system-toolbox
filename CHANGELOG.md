@@ -36,13 +36,15 @@ Milestone M6: three new tools.
 - All new texts are in English and Mexican Spanish.
 - Not tried on a real Windows computer yet, and not tried with a real VPN on either system.
 
-## v.0.5.0 - release candidate
+## v.0.5.0 - 12 December 2026 (download withdrawn)
 
 - Run a packaged copy on Windows x64 or Apple Silicon Mac without setting up Python.
 - Check for GitHub updates in Settings. You choose when to download and restart. The app keeps the previous copy
   for recovery and leaves settings, history and helper programs in place.
 - Run four offline checks from Settings → Advanced in packaged copies, in English or Mexican Spanish.
-- Publication and hands-on Mac permission checks are pending.
+- Milestone M5. This version was published as a download, then withdrawn (the release was deleted) because it
+  shipped without a licence. The tag stays. The first download with a licence is v.0.6.1, which includes everything
+  from this version.
 
 ## v.0.4.0 - 12 December 2026
 
