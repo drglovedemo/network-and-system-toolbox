@@ -55,9 +55,9 @@ Recovery folders can take several hundred MB per update. They stay until you rev
    **Packages** builds on Python 3.15. Inspect both jobs and the tag match. Never move an existing tag.
 2. On Windows, install in isolation, launch, run diagnostics, then check an update and cancellation. On a real
    MacBook, verify Finder extraction, first open, launch from Applications, both languages and packaged checks.
-   Check Local Network when using the router and observe any Location prompt during Wi-Fi readings. Record
-   which prompts actually appear and whether decisions persist after reopening and updating. No prompt is not
-   evidence of permission. Avoid changing machine-wide security or privacy settings.
+   Up to v.0.6.1 no permission prompts appear (no tool needs Location or Local Network yet). From the Wi-Fi and
+   home-devices milestone (M7), check Local Network and Location, record which prompts actually appear and whether
+   decisions persist after reopening and updating. No prompt is not evidence of permission. Avoid changing machine-wide security or privacy settings.
 3. After the version is merged and tagged, download the two **Packages** artifacts for the tag. Extract the
    outer Actions wrappers only. Keep the inner ZIPs intact to preserve Mac links and executable permissions.
    Verify both checksums, confirm each ZIP holds `LICENSE` and `THIRD-PARTY-NOTICES.md` (`unzip -l`), and review the four

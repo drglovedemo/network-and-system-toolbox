@@ -126,7 +126,10 @@ Now lives in ARCHITECTURE.md.
 9. Live charts stutter. Test: 1 hour of 1-second samples. *Result (M2, Windows, off-screen):* 3600 samples × 2 targets
    with many lost pings redraw in about 60 ms per second: no stutter, Qt's charts are enough.
 10. Mac permission prompts in an unsigned `.app`. Test in M5: Location and Local Network prompts appear and remember
-    the answer; the first-open warning (right-click → Open once) is the only hurdle.
+    the answer; the first-open warning (right-click → Open once) is the only hurdle. *Result (M5, Mac):* no permission
+    prompts appeared; the packaged app opens and runs the network tools without asking for any permission. The
+    Location and Local Network prompts are still untested because no tool needs them yet; check them in M7 (Wi-Fi
+    and home devices).
 
 ## 10. Milestones
 

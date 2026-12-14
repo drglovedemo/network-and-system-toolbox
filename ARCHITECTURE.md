@@ -4,7 +4,7 @@ This file is how the code is built today. For goals, scope and roadmap, see PROJ
 
 **Status (13 December 2026) — v.0.6.1 (M6).** Eight tools (M6 added Traceroute, Public IP and leak check and
 Connections) plus packaged installation, offline diagnostics and optional GitHub updates. [Build and release
-checks](docs/RELEASE.md) include manual Mac permission and first-open checks. M5 (v.0.5.0) was published and then withdrawn for a missing licence;
+checks](docs/RELEASE.md) include manual Mac first-open checks. M5 (v.0.5.0) was published and then withdrawn for a missing licence;
 v.0.6.1 is the first download that includes the licence.
 
 ## 1. What the app is
