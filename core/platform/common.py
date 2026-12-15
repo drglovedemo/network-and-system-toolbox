@@ -295,6 +295,16 @@ class BasePlatform:
         computer has none. Windows and Mac override this."""
         return None
 
+    def same_drive_devices(self, path: str) -> frozenset:
+        """Device numbers (``st_dev``) that count as the same drive as ``path`` besides ``path``'s own, for a scan that
+        stays on one drive. None by default; the Mac adds the Data volume when the startup volume is scanned."""
+        return frozenset()
+
+    def duplicate_paths(self, path: str) -> frozenset:
+        """Full paths a scan of ``path`` must not enter because their content is already reached another way (so
+        nothing is counted twice). None by default."""
+        return frozenset()
+
 
 def start_detached(args) -> None:
     """Start a program and leave it: no shell, no console window, the output thrown away, nobody waits for it (only

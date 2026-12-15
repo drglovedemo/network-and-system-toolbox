@@ -4,7 +4,8 @@ word the verdict. READ-ONLY: nothing here (or anywhere in this tool) deletes, mo
 How a scan works
 - One iterative walk with ``os.scandir`` (a stack, no recursion, so no depth limit). Each folder becomes a ``Node``
   with the size of its own files; when the walk is over the sizes are added up the tree (children before parents).
-- Symlinks, junctions (and Mac mount points: other ``st_dev``) are not followed: nothing is counted twice and a loop
+- Symlinks, junctions (and Mac mount points: other ``st_dev``, except the Mac's Data
+  volume, see core.platform.mac) are not followed: nothing is counted twice and a loop
   cannot trap the scan. Folders the system refuses ("access denied") are counted, not treated as an error.
 - Sizes: the space the file takes on disk (``st_blocks``) where the system gives it for free (Mac), else the file's size.
   Windows' ``scandir`` has no allocated size without one more call per file, so there it is the plain file size;
@@ -127,9 +128,12 @@ def _is_link(entry) -> bool:
     return bool(junction and junction())
 
 
-def scan(root: str, token, report=None, *, scandir=os.scandir, clock=time.monotonic, sleep=time.sleep) -> Scan:
+def scan(root: str, token, report=None, *, same_drive=frozenset(), skip=frozenset(), scandir=os.scandir,
+         clock=time.monotonic, sleep=time.sleep) -> Scan:
     """Add up the sizes below ``root``. ``token`` is a core.cancel.CancelToken (Cancel raises Cancelled). ``report`` is
-    called as ``report(folders_read, bytes_so_far)`` every so often. ``scandir`` / ``clock`` / ``sleep`` are for tests."""
+    called as ``report(folders_read, bytes_so_far)`` every so often. ``same_drive`` are device numbers that count as this
+    drive besides the root's own and ``skip`` full paths not to enter (both from the platform: the Mac's Data volume).
+    ``scandir`` / ``clock`` / ``sleep`` are for tests."""
     root = os.path.abspath(root)
     begun = clock()
     try:
@@ -138,6 +142,7 @@ def scan(root: str, token, report=None, *, scandir=os.scandir, clock=time.monoto
             raise NotADirectoryError(root)
     except OSError as error:
         raise HealthError(texts.CANNOT_OPEN.format(path=root)) from error
+    accepted = {root_device, 0, *same_drive}
     top = Node(root, None)
     order = [top]                               # parents come before their children
     stack = [(top, root)]
@@ -158,8 +163,8 @@ def scan(root: str, token, report=None, *, scandir=os.scandir, clock=time.monoto
                             continue
                         if entry.is_dir(follow_symlinks=False):
                             stat = entry.stat(follow_symlinks=False)
-                            if getattr(stat, 'st_dev', root_device) not in (root_device, 0) and root_device != 0:
-                                other_drives += 1       # another drive mounted here (Mac): not part of this one
+                            if entry.path in skip or getattr(stat, 'st_dev', root_device) not in accepted:
+                                other_drives += 1       # another drive mounted here (Mac), or reached another way
                                 continue
                             child = Node(entry.name, node)
                             node.folders.append(child)
@@ -282,7 +287,7 @@ def verdict_for(node: Node, disk=None, base: int = 1024, *, at_drive: bool = Fal
 
 def details_for(scan_result: Scan, node: Node, disk=None, base: int = 1024) -> str:
     """The numbers under the verdict: this place, the drive it is on, and what was counted."""
-    parts = [texts.PLACE_NUMBERS.format(size=format_bytes(node.size, base), items=format_count(node.items))]
+    parts = [texts.PLACE_NUMBERS.format(node.items, size=format_bytes(node.size, base))]
     if disk is not None and disk.total > 0:
         parts.append(texts.DRIVE_NUMBERS.format(used=format_bytes(disk.total - disk.free, base),
                                                 total=format_bytes(disk.total, base),
@@ -295,7 +300,7 @@ def limited_note(scan_result: Scan) -> str:
     """Why the numbers can be lower than the drive's own: empty when nothing was left out."""
     notes = []
     if scan_result.unreadable:
-        notes.append(texts.UNREADABLE.format(count=scan_result.unreadable))
+        notes.append(texts.UNREADABLE.format(scan_result.unreadable))
     if scan_result.links or scan_result.other_drives:
-        notes.append(texts.SKIPPED.format(count=scan_result.links + scan_result.other_drives))
+        notes.append(texts.SKIPPED.format(scan_result.links + scan_result.other_drives))
     return ' '.join(notes)

@@ -2,7 +2,7 @@
 writes anything; the only action besides browsing is showing an item in Explorer / Finder.
 """
 ID = 'storage'
-ORDER = 80
+ORDER = 120
 
 
 def title() -> str:

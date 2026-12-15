@@ -149,7 +149,7 @@ def test_a_symlink_loop_is_not_followed_and_nothing_is_counted_twice(tmp_path):
         pytest.skip('this system does not let this test make symbolic links')
     result = run(root)
     assert result.root.size == 100 and result.links == 2 and result.folders == 2
-    assert 'not entered' in logic.limited_note(result)
+    assert 'skipped' in logic.limited_note(result)
 
 
 @pytest.mark.skipif(os.name != 'nt', reason='junctions are a Windows thing')
@@ -338,3 +338,53 @@ def test_the_limited_note_names_what_was_left_out(in_language):
     assert logic.limited_note(logic.Scan(logic.Node('x', None), 3, 0, 0, 0, True, 0.1)) == ''
     both = logic.Scan(logic.Node('x', None), 3, 1, 2, 1, True, 0.1)
     assert '1' in logic.limited_note(both) and '3' in logic.limited_note(both)
+
+
+# ----- the Mac's two volumes (system + Data, joined by firmlinks) -----
+
+def test_the_macs_data_volume_counts_as_the_same_drive_and_is_not_counted_twice(tmp_path):
+    top = str(tmp_path)
+    here = os.stat(top).st_dev
+    data = os.path.join(top, 'Data')                  # stands for /System/Volumes/Data
+    users, usb = os.path.join(top, 'Users'), os.path.join(top, 'usb')
+    listing = Listing({top: [Entry('Users', top, directory=True, device=here + 1),     # a firmlink into the Data volume
+                             Entry('Data', top, directory=True, device=here + 1),
+                             Entry('usb', top, directory=True, device=here + 9)],
+                       users: [Entry('me.bin', users, size=900)], data: [Entry('again.bin', data, size=900)],
+                       usb: [Entry('x', usb, size=5)]})
+    without = run(top, scandir=listing)
+    assert without.root.size == 0 and without.other_drives == 3          # the old rule: everything skipped, a tiny total
+    listing.opened.clear()
+    result = run(top, scandir=listing, same_drive={here + 1}, skip={data})
+    assert result.root.size == 900 and result.other_drives == 2          # Data's twin and the USB stick are not entered
+    assert data not in listing.opened and usb not in listing.opened and users in listing.opened
+
+
+def test_the_mac_platform_gives_the_data_volume_only_for_the_startup_volume():
+    from core.platform.mac import MacPlatform
+    mac = MacPlatform(ps=object())
+    assert mac.same_drive_devices('/', stat=lambda p: types.SimpleNamespace(st_dev=77) if p == mac.DATA_VOLUME else 1 / 0) == {77}
+    assert mac.duplicate_paths('/') == {'/System/Volumes/Data'}
+    assert mac.same_drive_devices('/Volumes/Backup') == frozenset() and mac.duplicate_paths('/Volumes/Backup') == frozenset()
+    assert mac.same_drive_devices('/Users/me') == frozenset() and mac.duplicate_paths('/Users/me') == frozenset()
+
+    def old_mac(path):
+        raise FileNotFoundError(path)
+    assert mac.same_drive_devices('/', stat=old_mac) == frozenset()          # a Mac without a Data volume
+
+
+def test_other_systems_have_no_extra_volumes(tmp_path):
+    from core.platform.common import BasePlatform
+    assert BasePlatform(ps=object()).same_drive_devices('/') == frozenset()
+    assert BasePlatform(ps=object()).duplicate_paths('/') == frozenset()
+
+
+# ----- one of something -----
+
+def test_counts_of_one_are_worded_in_the_singular(in_language):
+    en = in_language == 'en'
+    assert ('1 folder' in texts.PROGRESS.format(1, size='x')) == en
+    assert ('1 file or folder' in texts.PLACE_NUMBERS.format(1, size='x')) == en
+    assert ('1 smaller file' in texts.SMALLER_FILES.format(1)) == en and '1,234' in texts.SMALLER_FILES.format(1234)
+    assert ('2 folders' in texts.PROGRESS.format(2, size='x')) == en
+    assert texts.SMALLER_FILES.format(1) != texts.SMALLER_FILES.format(2).replace('2', '1')

@@ -230,9 +230,10 @@ class StoragePage(QWidget):
         since the drive says how much is used; otherwise just 'busy')."""
         def report(folders: int, size: int):
             percent = min(99.0, 100.0 * size / expected) if expected else None
-            job.report(percent, texts.PROGRESS.format(folders=logic.format_count(folders),
-                                                      size=logic.format_bytes(size, self._base)))
-        return logic.scan(path, job.token, report)
+            job.report(percent, texts.PROGRESS.format(folders, size=logic.format_bytes(size, self._base)))
+        platform = self.ctx.platform
+        return logic.scan(path, job.token, report, same_drive=platform.same_drive_devices(path),
+                          skip=platform.duplicate_paths(path))
 
     def cancel(self):
         if self._busy():
@@ -312,7 +313,7 @@ class StoragePage(QWidget):
         table.setRowCount(len(self._rows))
         for number, row in enumerate(self._rows):
             if row.kind == logic.OTHERS:
-                name = texts.SMALLER_FILES.format(count=logic.format_count(row.items))
+                name = texts.SMALLER_FILES.format(row.items)
                 kind, items = '', ''
             else:
                 name = f'{row.name} {texts.NOT_READ}' if row.unreadable else row.name

@@ -19,7 +19,7 @@ OPEN = 'Open'
 SHOW_IN = 'Show in {manager}'
 MANAGERS = {'windows': 'Explorer', 'mac': 'Finder', 'other': 'the file manager'}
 SCANNING = 'Scanning…'
-PROGRESS = 'Scanned {folders} folders · {size} so far'
+PROGRESS = Plural('Scanned 1 folder · {size} so far', 'Scanned {count:,} folders · {size} so far')
 FAILED = 'The scan could not finish. ({detail})'
 CANNOT_OPEN = 'The app could not open {path}. Check that it exists and that you may open it.'
 NOT_YET = 'Nothing is scanned yet. A whole drive can take a few minutes and uses the disk while it runs; you can cancel.'
@@ -28,7 +28,7 @@ CANCELLED_NOTE = 'The scan was cancelled. Nothing was kept.'
 HEADERS = {'name': 'Name', 'type': 'Type', 'size': 'Size', 'percent': '% of this folder', 'items': 'Items'}
 FOLDER_TYPE = 'Folder'
 FILE_TYPE = 'File'
-SMALLER_FILES = '{count} smaller files'
+SMALLER_FILES = Plural('1 smaller file', '{count:,} smaller files')
 NOT_READ = '(could not be read)'
 REVEAL_FAILED = 'Could not show it: {reason}'
 REVEAL_REASONS = {
@@ -43,14 +43,14 @@ FOLDER_TAKES = '{name} takes {size}.'
 BIGGEST_FOLDER = 'The biggest folder here is {name} ({size}).'
 BIGGEST_FILE = 'The biggest file here is {name} ({size}).'
 NOTHING_HERE = 'There is nothing in it.'
-PLACE_NUMBERS = 'Here: {size} in {items} files and folders'
+PLACE_NUMBERS = Plural('Here: {size} in 1 file or folder', 'Here: {size} in {count:,} files and folders')
 DRIVE_NUMBERS = 'drive: {used} used of {total}, {free} free'
 SIZES_ALLOCATED = 'sizes are the space the files take on disk'
 SIZES_FILE = 'sizes are the files’ own sizes (the space they take on disk can be a little higher)'
 UNREADABLE = Plural('1 folder or file could not be read (no permission), so its size is missing.',
                     '{count} folders or files could not be read (no permission), so their sizes are missing.')
-SKIPPED = Plural('1 shortcut or other drive was not entered, so nothing is counted twice.',
-                 '{count} shortcuts or other drives were not entered, so nothing is counted twice.')
+SKIPPED = Plural('1 shortcut or other drive was skipped, so nothing is counted twice.',
+                 '{count} shortcuts or other drives were skipped, so nothing is counted twice.')
 LIMITED_REASON = 'Some folders could not be read, so the numbers can be lower than the drive’s own.'
 
 language.register(__name__)
