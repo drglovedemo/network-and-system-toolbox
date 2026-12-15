@@ -164,3 +164,26 @@ def use(platform):
     """Use this platform from now on (tests; None goes back to the real one)."""
     global _current
     _current = platform
+
+
+# ----- M7 Home devices: the home network and the devices the computer has met on it -----
+NO_HOME_NETWORK = 'no_home_network'         # the router is not on a network this computer is directly part of (a VPN…)
+LOCAL_NETWORK = 'local_network'             # macOS: the app may not talk to devices on the home network (Local Network
+                                            # permission refused or not given yet)
+
+
+@dataclass(frozen=True)
+class HomeNetwork:
+    """The network that leads to the router: this computer's own place on it."""
+    address: str                # this computer's IPv4 address on it
+    prefix: int                 # the network's size as a prefix length (24 = 256 addresses)
+    gateway: str                # the router's IPv4 address
+    hardware: str = ''          # this computer's hardware (MAC) address on it, 'aa:bb:cc:dd:ee:ff'; '' when unknown
+
+
+@dataclass(frozen=True)
+class Neighbour:
+    """One device in the computer's neighbour (ARP) table. The hardware address is only ever shown on the owner's own
+    screen: never saved, logged or put in tests."""
+    address: str                # IPv4 text
+    hardware: str               # 'aa:bb:cc:dd:ee:ff', lower case

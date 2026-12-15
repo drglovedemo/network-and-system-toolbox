@@ -19,6 +19,7 @@ from .. import paths
 from . import (CONN_CLOSING, CONN_CONNECTED, CONN_CONNECTING, CONN_LISTENING, CONN_OPEN, CONNECTION_UNKNOWN, NEEDS_ADMIN,
                NO_DNS, NO_PING, NOT_SUPPORTED, PING_UNREACHABLE, Connection, ConnectionList, DiskInfo, MemoryInfo,
                NetTotals, PingResult, Unavailable, icmp, process)
+from . import NO_HOME_NETWORK, HomeNetwork          # M7 Home devices
 
 _STATES = {'LISTEN': CONN_LISTENING, 'ESTABLISHED': CONN_CONNECTED, 'SYN_SENT': CONN_CONNECTING,
            'SYN_RECV': CONN_CONNECTING, 'NONE': CONN_OPEN}          # psutil's words; anything else is on its way out
@@ -268,3 +269,97 @@ class BasePlatform:
         """Run a helper program (never through a shell, no console window) and hand each output line to
         ``on_stdout`` while it runs. Cancel stops it and everything it started. Returns the exit code."""
         return self.streamer(args, on_stdout=on_stdout, on_stderr=on_stderr, cancel=cancel)
+
+    # ----- M7 Home devices: the home network, saying hello to each address, the neighbour table, names -----
+
+    reverse_lookup = staticmethod(socket.gethostbyaddr)     # tests put a fake on the instance
+
+    def home_network(self):
+        """The network that leads to the router (a HomeNetwork: this computer's address, the network's size, the
+        router), or Unavailable: NO_GATEWAY (no router: not connected), NO_HOME_NETWORK (the router is not on a network
+        this computer is directly part of, e.g. a VPN carries everything), NOT_SUPPORTED. Read from the computer's own
+        settings (psutil): nothing is sent."""
+        gateway = self.default_gateway()
+        if isinstance(gateway, Unavailable):
+            return gateway
+        try:
+            router = ipaddress.IPv4Address(gateway)
+            addresses = self.ps.net_if_addrs() or {}
+            stats = self.ps.net_if_stats() or {}
+        except (OSError, AttributeError, ValueError):
+            return Unavailable(NOT_SUPPORTED)
+        link = getattr(self.ps, 'AF_LINK', None)
+        for name, entries in addresses.items():
+            if self.is_loopback(name) or (name in stats and not stats[name].isup):
+                continue
+            hardware = next((hardware_text(entry.address) for entry in entries if link is not None
+                             and entry.family == link), '')
+            for entry in entries:
+                if entry.family != socket.AF_INET or not entry.netmask:
+                    continue
+                try:
+                    network = ipaddress.IPv4Network(f'{entry.address}/{entry.netmask}', strict=False)
+                except ValueError:
+                    continue
+                if router in network and str(router) != entry.address:
+                    return HomeNetwork(entry.address, network.prefixlen, str(router), hardware)
+        return Unavailable(NO_HOME_NETWORK)
+
+    def touch(self, address: str):
+        """Say hello to one IPv4 address on the home network: one empty UDP message to the discard port (9), which
+        nothing answers but which makes the computer ask the network who has that address, so a device that is there
+        lands in the neighbour table. No admin rights, nothing changed. True when sent, False when this one send was
+        refused, Unavailable (LOCAL_NETWORK on a Mac that blocks the app; NOT_SUPPORTED) when no send is possible."""
+        try:
+            sock = self.sockets(socket.AF_INET, socket.SOCK_DGRAM)
+        except OSError:
+            return Unavailable(NOT_SUPPORTED)
+        try:
+            sock.sendto(b'', (address, DISCARD_PORT))
+            return True
+        except OSError as error:
+            return self.touch_refused(error)
+        finally:
+            sock.close()
+
+    def touch_refused(self, error: OSError):
+        """What a refused hello means on this system (the Mac says LOCAL_NETWORK for some errors)."""
+        return False
+
+    def neighbours(self):
+        """The devices this computer has recently met on its networks (its neighbour / ARP table), as a list of
+        Neighbour with a real (unicast) hardware address; or Unavailable (NOT_SUPPORTED). Only read: nothing is sent."""
+        return Unavailable(NOT_SUPPORTED)
+
+    def host_name(self, address: str) -> str:
+        """The name the network gives an address (reverse DNS, and on Windows also its local name services), or ''.
+        Can take a few seconds when there is none: call it from a background thread."""
+        try:
+            name = self.reverse_lookup(address)[0]
+        except (OSError, UnicodeError, ValueError, IndexError):
+            return ''
+        return '' if not name or name == address else name.rstrip('.')
+
+
+# ----- M7 Home devices: hardware addresses -----
+DISCARD_PORT = 9                            # the "discard" service: nothing is expected to answer
+
+
+def hardware_text(raw) -> str:
+    """A hardware address as 'aa:bb:cc:dd:ee:ff' from bytes, 'AA-BB-…' (Windows) or '0:11:2:…' (macOS arp); '' when it
+    is not one."""
+    if isinstance(raw, (bytes, bytearray)):
+        parts = [f'{byte:02x}' for byte in raw]
+    else:
+        parts = str(raw).strip().lower().replace('-', ':').split(':')
+        if not all(1 <= len(part) <= 2 and all(c in '0123456789abcdef' for c in part) for part in parts):
+            return ''
+        parts = [part.zfill(2) for part in parts]
+    return ':'.join(parts) if len(parts) == 6 else ''
+
+
+def unicast_hardware(text: str) -> bool:
+    """A real device's hardware address: six bytes, not all zero, not broadcast or multicast (first byte's lowest bit)."""
+    if not text or text == '00:00:00:00:00:00':
+        return False
+    return not int(text[:2], 16) & 1

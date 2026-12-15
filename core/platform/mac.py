@@ -16,6 +16,9 @@ from . import (CONNECTION_OTHER, CONNECTION_UNKNOWN, CONNECTION_WIFI, CONNECTION
                WifiLink, icmp, signal_from_rssi)
 from .common import BasePlatform
 from ..errors import ProgramProblem
+import errno                                                            # M7 Home devices
+from . import LOCAL_NETWORK, Neighbour                                  # M7 Home devices
+from .common import hardware_text, unicast_hardware                     # M7 Home devices
 
 IOREG = ['-r', '-d', '1', '-w', '0', '-c', 'IOAccelerator']
 _MODEL = re.compile(r'"model"\s*=\s*(?:"([^"]+)"|<"?([^">]+)"?>)')
@@ -227,3 +230,38 @@ class MacPlatform(BasePlatform):
             return Unavailable(MAC_GPU)
         found = parse_ioreg(result.out) if result.code == 0 else []
         return found or Unavailable(MAC_GPU)
+
+    # ----- M7 Home devices: Local Network permission and the neighbour table -----
+
+    def touch_refused(self, error: OSError):
+        """macOS 15+ blocks an app without Local Network permission (refused, or the question not answered yet) from
+        sending to the home network: the send fails at once with "no route to host" (or "not permitted")."""
+        if error.errno in (errno.EHOSTUNREACH, errno.EPERM, errno.EACCES):
+            return Unavailable(LOCAL_NETWORK)
+        return False
+
+    def neighbours(self):
+        """``arp -an``: numbers only (-n: no names looked up), the same in every language."""
+        program = self.find_program('arp')
+        if program is None:
+            return Unavailable(NOT_SUPPORTED)
+        try:
+            result = self.runner([program, '-an'], timeout=10)
+        except ProgramProblem:
+            return Unavailable(NOT_SUPPORTED)
+        return parse_arp(result.out) if result.code == 0 else Unavailable(NOT_SUPPORTED)
+
+
+# ----- M7 Home devices: reading ``arp -an`` -----
+_ARP = re.compile(r'\((\d+\.\d+\.\d+\.\d+)\) at ([0-9A-Fa-f]{1,2}(?::[0-9A-Fa-f]{1,2}){5})\b')
+
+
+def parse_arp(text: str) -> list[Neighbour]:
+    """The complete entries of ``arp -an`` ("? (10.0.0.1) at 0:0:5e:0:53:1 on en0 ifscope [ethernet]"); lines with
+    "(incomplete)", broadcast and multicast entries are left out."""
+    found = []
+    for address, raw in _ARP.findall(text):
+        hardware = hardware_text(raw)
+        if unicast_hardware(hardware):
+            found.append(Neighbour(address, hardware))
+    return found
