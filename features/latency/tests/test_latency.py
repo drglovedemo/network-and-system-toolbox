@@ -323,8 +323,13 @@ def test_the_page_shows_a_snapshot_in_both_languages(qtbot, isolated_data, fake_
     mon = logic.Monitor(system, FakeSettings(), None, clock=(clock := Clock()))
     snapshot = run(mon, clock, 12)
     page.apply(snapshot)
-    assert not page.status.isHidden() and page.verdict.text() == snapshot.verdict.text
-    assert page.connection.text().endswith('Wi-Fi')
+    assert page.loading.isHidden() and not page.header.isHidden()
+    assert snapshot.verdict.text.startswith(page.header.sentence.text().replace('\u00a0', ' ').rstrip('.'))
+    assert page.header.meta.text().startswith(logic.texts.META.format(kind='Wi-Fi')[:12])
+    assert set(page.rows) == {'router_delay', 'router_loss', 'public_delay', 'public_loss'}
+    assert page.rows['router_delay'].badge.status == Status.GOOD and page.rows['router_delay'].strip is not None
+    assert page.rows['router_delay'].note.text() == '192.168.1.1'
+    assert page.intro.text() == logic.texts.INTRO
     for index in range(page.range.count()):
         page.range.setCurrentIndex(index)
     assert page.timeline.router.count() == 12
@@ -340,8 +345,80 @@ def test_the_page_says_measuring_before_there_is_a_verdict(qtbot, isolated_data,
     qtbot.addWidget(page)
     mon, system, clock = monitor(fake_ps)
     page.apply(run(mon, clock, 1))
-    assert page.status.isHidden() and page.verdict.text() == logic.texts.MEASURING
+    assert page.header.isHidden() and not page.loading.isHidden() and page.loading_bar.value() == 1
+    assert page.rows['public_delay'].badge.isHidden() and not page.rows['public_delay'].checking.isHidden()
+    page.show_problem('Boom.')
+    assert 'Boom.' in page.problem.message.text()
     mon.close()
+
+
+def _pinged(*answers):
+    """Samples one second apart; each answer is ms, or None for a lost ping (the router is never pinged)."""
+    from core.platform import PingResult
+    return [logic.Sample(float(n), None, PingResult(True, ms) if ms is not None else PingResult(False))
+            for n, ms in enumerate(answers)]
+
+
+def test_lost_pings_in_a_row_are_one_run_with_a_count():
+    samples = _pinged(20, None, None, None, 21, None, 22, None, None)
+    assert logic.lost_runs(samples, logic.PUBLIC) == [(1.0, 3.0, 3), (5.0, 5.0, 1), (7.0, 8.0, 2)]
+    assert logic.lost_runs(samples, logic.ROUTER) == []
+
+
+def test_the_timeline_draws_one_marker_per_run_and_counts_the_long_ones(qtbot):
+    from features.latency.timeline import Timeline
+    chart = Timeline()
+    qtbot.addWidget(chart)
+    chart.resize(800, 260)
+    chart.show_samples(_pinged(20, None, None, None, 21, None, 22, 23))
+    assert chart.public_lost.count() == 2 and chart.router_lost.count() == 0
+    assert [count for _x, _y, count in chart._runs] == [3]
+    assert not chart.band_shown                                     # all under 100 ms: the band would fill it all
+    chart.show_samples(_pinged(20, 180, 30))
+    assert chart.band_shown and chart.y_axis.max() > 200
+
+
+def test_readings_judge_delay_and_loss_against_the_shared_thresholds():
+    router = steady(logic.ROUTER, 40)
+    delay, loss = logic.readings_for(router)
+    assert delay.status == Status.WARNING and loss.status == Status.GOOD
+    assert (delay.scale.high, delay.scale.band_high) == (logic.ROUTER_DELAY_CRITICAL, logic.ROUTER_DELAY_WARNING)
+    assert (loss.scale.high, loss.scale.band_high) == (logic.LOSS_CRITICAL, logic.LOSS_WARNING)
+    assert delay.reading == 40 and delay.reason
+
+
+def test_the_page_follows_a_mode_switch_like_a_fresh_build(qtbot, isolated_data, fake_ps):
+    """The chart's baked colours are set again on theme_changed: switched to dark it looks like a fresh dark page."""
+    from PySide6.QtWidgets import QApplication
+    from core import appearance
+    from core.context import Context
+    from core.jobs import JobManager
+    from features.latency.ui import LatencyPage
+    appearance.manager().start(QApplication.instance(), None)
+    mon = logic.Monitor(FakeSystem(fake_ps), FakeSettings(), None, clock=(clock := Clock()))
+    snapshot = run(mon, clock, 12)
+    mon.close()
+
+    def build():
+        page = LatencyPage(Context(isolated_data, JobManager(), FakeSystem(fake_ps)))
+        qtbot.addWidget(page)
+        page.apply(snapshot)
+        page.resize(1000, 900)
+        return page
+
+    def grab(page):
+        QApplication.processEvents()
+        page.grab()
+        QApplication.processEvents()
+        return page.grab().toImage()
+    try:
+        appearance.manager().set_choice('light')
+        first = build()
+        light = grab(first)
+        appearance.manager().set_choice('dark')
+        assert grab(first) == grab(build()) and grab(first) != light
+    finally:
+        appearance.manager().set_choice('light')
 
 
 def test_the_timeline_axis_grows_with_the_highest_delay():

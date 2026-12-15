@@ -73,12 +73,40 @@ class Row:
 
 
 @dataclass(frozen=True)
+class Scale:
+    """Where a reading can sit, and its healthy part, for the page's range strip. The ends are the thresholds:
+    0 to the critical limit, healthy up to the warning limit (lower is better)."""
+    low: float
+    high: float
+    band_low: float
+    band_high: float
+    low_text: str
+    high_text: str
+
+
+@dataclass(frozen=True)
+class Reading:
+    """One line of the page's report table: the delay or the lost pings of one target, judged on its own."""
+    key: str                    # 'router_delay', 'router_loss', 'public_delay', 'public_loss'
+    name: str
+    note: str                   # the address, on the delay line ('' on the lost-pings line)
+    value: str
+    status: Status | None       # None: still measuring
+    reason: str                 # why it is not good ('' when good)
+    healthy: str                # the healthy range in words
+    scale: Scale
+    reading: float | None       # where the tick sits on the scale
+    reading_text: str
+
+
+@dataclass(frozen=True)
 class Snapshot:
     verdict: Verdict | None     # None until there are enough pings
     rows: tuple[Row, ...]
     samples: tuple[Sample, ...]
     connection: str             # core.platform CONNECTION_* value
     history_problem: str = ''   # why the minute summaries could not be saved, '' when fine
+    readings: tuple[Reading, ...] = ()
 
 
 # ---------- the rules ----------
@@ -155,6 +183,83 @@ def row_for(target: Target, silent: bool = False) -> Row:
     if target.status == Status.GOOD:
         return Row(target.key, name, address, value, Verdict(Status.GOOD, texts.OK))
     return Row(target.key, name, address, value, Verdict(target.status, detail(target).capitalize() + '.'))
+
+
+def _level(value: float, warning: float, critical: float) -> Status:
+    return Status.CRITICAL if value >= critical else Status.WARNING if value >= warning else Status.GOOD
+
+
+def delay_scale(key: str) -> Scale:
+    warning, critical = thresholds(key)
+    return Scale(0, critical, 0, warning, texts.MS.format(ms=0), texts.MS.format(ms=format_ms(critical)))
+
+
+def loss_scale() -> Scale:
+    return Scale(0, LOSS_CRITICAL, 0, LOSS_WARNING, texts.PERCENT.format(n=0),
+                 texts.PERCENT.format(n=format_percent(LOSS_CRITICAL)))
+
+
+def readings_for(target: Target, silent: bool = False) -> tuple[Reading, Reading]:
+    """The target's delay and lost pings as two report lines, each against its own healthy range (the same
+    thresholds as the verdict: ``core.checks.ping``)."""
+    router = target.key == ROUTER
+    names = (texts.ROUTER_DELAY, texts.ROUTER_LOSS) if router else (texts.PUBLIC_DELAY, texts.PUBLIC_LOSS)
+    address = target.address or texts.NO_ADDRESS
+    warning, _critical = thresholds(target.key)
+    healthy = (texts.HEALTHY_DELAY.format(ms=format_ms(warning)),
+               texts.HEALTHY_LOSS.format(percent=format_percent(LOSS_WARNING)))
+    scales = (delay_scale(target.key), loss_scale())
+
+    def pair(statuses, values, reasons, ticks=(None, None), tick_texts=('', '')):
+        return tuple(Reading(f'{target.key}_{kind}', names[i], address if i == 0 else '', values[i], statuses[i],
+                             reasons[i], healthy[i], scales[i], ticks[i], tick_texts[i])
+                     for i, kind in enumerate(('delay', 'loss')))
+
+    if target.reason:
+        return pair((Status.LIMITED, Status.LIMITED), (texts.NOT_READ, texts.NOT_READ),
+                    (limited(target.reason).text, ''))
+    stats = target.stats
+    if stats is None or not target.ready:
+        return pair((None, None), (texts.MEASURING, texts.MEASURING), ('', ''))
+    latest = texts.MS.format(ms=format_ms(stats.latest)) if stats.latest is not None else texts.NO_ANSWER
+    loss_value = texts.LOSS_VALUE.format(percent=format_percent(stats.loss), lost=stats.lost, sent=stats.sent)
+    loss_text = texts.PERCENT.format(n=format_percent(stats.loss))
+    if stats.average is None:
+        delay_value, delay_tick, delay_text = texts.NOW_ONLY.format(latest=latest), None, ''
+    else:
+        delay_value = texts.DELAY_VALUE.format(average=format_ms(stats.average), latest=latest)
+        delay_tick, delay_text = stats.average, texts.MS.format(ms=format_ms(stats.average))
+    ticks, tick_texts = (delay_tick, stats.loss), (delay_text, loss_text)
+    if silent:
+        return pair((Status.LIMITED, Status.LIMITED), (delay_value, loss_value), (texts.ROUTER_SILENT, ''))
+    if stats.down:
+        return pair((Status.CRITICAL, Status.CRITICAL), (delay_value, loss_value), (texts.ROW_DOWN, ''), ticks,
+                    tick_texts)
+    delay = Status.GOOD if stats.average is None else _level(stats.average, *thresholds(target.key))
+    loss = _level(stats.loss, LOSS_WARNING, LOSS_CRITICAL)
+    reasons = ('' if delay == Status.GOOD else texts.SLOW_REASON.format(ms=format_ms(stats.average)),
+               '' if loss == Status.GOOD else texts.LOSS_REASON.format(lost=stats.lost, sent=stats.sent))
+    return pair((delay, loss), (delay_value, loss_value), reasons, ticks, tick_texts)
+
+
+def lost_runs(samples, key: str) -> list[tuple[float, float, int]]:
+    """Runs of consecutive lost pings of one target (ROUTER or PUBLIC), oldest first: (time of the first lost ping,
+    time of the last, how many). A target that was not pinged in a second does not break a run."""
+    runs: list[list] = []
+    open_run = False
+    for sample in samples:
+        ping = getattr(sample, key)
+        if ping is None:
+            continue
+        if ping.ok:
+            open_run = False
+        elif open_run:
+            runs[-1][1] = sample.time
+            runs[-1][2] += 1
+        else:
+            runs.append([sample.time, sample.time, 1])
+            open_run = True
+    return [tuple(run) for run in runs]
 
 
 # ---------- the minute summaries ----------
@@ -257,7 +362,7 @@ class Monitor:
         silent = router_is_silent(router, public)
         rows = (row_for(router, silent), row_for(public))
         return Snapshot(verdict_for(router, public), rows, tuple(self.samples), self._connection,
-                        self.history_problem)
+                        self.history_problem, readings_for(router, silent) + readings_for(public))
 
     # ----- history -----
 

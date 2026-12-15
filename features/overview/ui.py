@@ -11,23 +11,17 @@ from __future__ import annotations
 import time
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QHBoxLayout, QProgressBar, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QProgressBar, QSizePolicy, QVBoxLayout, QWidget
 
 from core import theme
 from core.jobs import Ticker
 from core.verdict import Status, problems
-from core.widgets import Icon, LimitedNote, VerdictHeader, label, scrolling_page
+from core.widgets import LimitedNote, VerdictHeader, label, scrolling_page
 
 from . import logic, texts
-from .report_table import ReportRow, ReportTable, keep_units
+from .report_table import ProblemLine, ReportRow, ReportTable, keep_units, split_sentence
 
 INTERVAL = 1.0      # seconds between readings
-
-
-def split_sentence(text: str) -> tuple[str, str]:
-    """The first sentence for the verdict line and the rest for the summary under it."""
-    first, dot, rest = text.partition('. ')
-    return (first + '.', rest.strip()) if dot and rest.strip() else (text, '')
 
 
 def report_row(row: logic.Row) -> ReportRow:
@@ -35,24 +29,6 @@ def report_row(row: logic.Row) -> ReportRow:
     return ReportRow(row.key, verdict.status, row.name, row.value, row.healthy,
                      '' if verdict.status == Status.GOOD else verdict.text, scale=row.scale, value=row.reading,
                      value_text=row.reading_text)
-
-
-class ProblemLine(QWidget):
-    """One inline line in the critical colour with its shape: something could not be done just now."""
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        row = QHBoxLayout(self)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(theme.SPACE[2])
-        row.addWidget(Icon(theme.STATUS['critical']['icon'], 'status.critical'), 0, Qt.AlignmentFlag.AlignTop)
-        self.message = label('', 'error', wrap=True, selectable=True)
-        row.addWidget(self.message, 1)
-        self.hide()
-
-    def set_text(self, text: str):
-        self.message.setText(text)
-        self.setVisible(bool(text))
 
 
 class OverviewPage(QWidget):
@@ -81,12 +57,13 @@ class OverviewPage(QWidget):
         outer.addWidget(self.loading)
 
         self.header = VerdictHeader()
-        self.header.hide()
+        self.header.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)   # grows to fit a
+        self.header.hide()                                  # wrapped verdict (core's Maximum clips it when tight)
         outer.addWidget(self.header)
         self.problem = ProblemLine()
         outer.addWidget(self.problem)
         outer.addSpacing(theme.SPACE[2])
-        self.table = ReportTable(texts.TABLE_HEAD, texts.CHECKING, texts.HEALTHY_INLINE)
+        self.table = ReportTable(texts.TABLE_HEAD.values(), texts.CHECKING, texts.HEALTHY_INLINE)
         self.table.hide()
         outer.addWidget(self.table)
         self.limited = LimitedNote()

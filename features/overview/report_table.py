@@ -2,7 +2,8 @@
 between rows, the reason (small, muted) under the check for rows that are not good, and a range strip where the
 reading has an honest scale.
 
-It imports only ``core`` and is the same file in ``features/overview``, ``features/latency`` and ``features/speedtest``
+Also here: ``ProblemLine`` (an inline "could not be done just now" line) and ``split_sentence`` / ``keep_units`` for
+verdict texts. It imports only ``core`` and is the same file in ``features/overview``, ``features/latency`` and ``features/speedtest``
 (features never import each other); it is meant to move into ``core/widgets.py`` as one shared widget.
 
 The table fits the window it is in: wide (five columns), medium (the healthy range goes under the result, so the
@@ -21,7 +22,7 @@ from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QSizePolicy, QVBoxLayout
 
 from core import theme
 from core.verdict import Status
-from core.widgets import RangeStrip, StatusBadge, label, restyle, rule, tabular
+from core.widgets import Icon, RangeStrip, StatusBadge, label, restyle, rule, tabular
 
 WIDE, MEDIUM, NARROW = 'wide', 'medium', 'narrow'
 WIDE_FROM = 900                 # px of table width for five columns
@@ -126,7 +127,7 @@ class _Row(QWidget):
         self.name.setText(row.name)
         self.note.setText(row.note)
         self.note.setVisible(bool(row.note))
-        self.result.setText(self.checking_text if checking else keep_units(row.result))
+        self.result.setText('' if checking else keep_units(row.result))     # the status column says it
         restyle(self.result, 'role', 'small' if checking or row.status == Status.LIMITED else 'cell')
         self.reason.setText(keep_units(row.reason))
         self.reason.setVisible(bool(row.reason) and row.status not in (None, Status.GOOD))
@@ -297,3 +298,27 @@ class ReportTable(QWidget):
             self._place_header()
             for row in self.rows.values():
                 row.place(mode)
+
+
+class ProblemLine(QWidget):
+    """One inline line in the critical colour with its shape: something could not be done just now."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(theme.SPACE[2])
+        row.addWidget(Icon(theme.STATUS['critical']['icon'], 'status.critical'), 0, Qt.AlignmentFlag.AlignTop)
+        self.message = label('', 'error', wrap=True, selectable=True)
+        row.addWidget(self.message, 1)
+        self.hide()
+
+    def set_text(self, text: str):
+        self.message.setText(text)
+        self.setVisible(bool(text))
+
+
+def split_sentence(text: str) -> tuple[str, str]:
+    """The first sentence for the verdict line and the rest for the summary under it."""
+    first, dot, rest = text.partition('. ')
+    return (first + '.', rest.strip()) if dot and rest.strip() else (text, '')

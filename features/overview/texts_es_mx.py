@@ -37,7 +37,8 @@ NOT_CONNECTED = 'No hay conexión a ninguna red.'
 READ_FAILED = 'No se pudo leer en este momento. ({detail})'
 OK = 'Normal.'
 
-TABLE_HEAD = ('Estado', 'Revisión', 'Resultado', 'Rango ideal', 'Dónde está')
+TABLE_HEAD = {'status': 'Estado', 'check': 'Revisión', 
+              'result': 'Resultado', 'healthy': 'Rango ideal', 'where': 'Dónde está'}
 CHECKING = 'Revisando…'
 HEALTHY_INLINE = 'Ideal: {range}'
 HEALTHY_CPU = 'menos de {limit} % ocupado (promedio de {seconds} s)'
