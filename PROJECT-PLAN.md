@@ -122,8 +122,20 @@ Now lives in ARCHITECTURE.md.
    user's own programs and shows a "Limited" badge saying the rest is hidden. Windows is expected to give the whole list
    without admin (some names missing); **not tried on Windows yet**. Bandwidth per program was not looked at.
 5. SMART without admin. Test: what the NVMe drives and the Mac SSD show without admin vs the OS health flag.
+   *Result (M8, 14 December 2026, Windows 11, normal user, one NVMe drive):* a drive opened with no access rights still
+   answers the storage queries: model, bus type, temperature with the drive's own limits, and the **full NVMe health
+   log** (warning bits, spare, % used, power-on hours, unsafe shutdowns, media errors). Windows' own health flag
+   (`MSFT_PhysicalDisk.HealthStatus`) also works without admin; the reliability counters answer nothing. SATA drives'
+   SMART attributes need a drive opened for reading, which needs admin: they show the flag and temperature only, with a
+   "Limited" badge. **Mac not tried:** the code reads `diskutil` (SMART status) and `system_profiler`, written from
+   their documentation.
 6. smartmontools for Windows ships as an admin installer. Test: whether the setup window can unpack it into the app's
-   own programs folder.
+   own programs folder. *Result (M8, 14 December 2026):* smartmontools 7.5 has no plain zip or tarball with a program
+   (Windows: an installer that requires admin even when silent; Mac: a .dmg with a system installer) and publishes no
+   SHA-256 (only MD5 and a signature), so it cannot meet the app's pinned-checksum rule. Decision: **the app never
+   installs smartctl**; it only detects it (PATH or Homebrew) and uses it when found. The setup window lists it on the
+   Mac with the `brew install smartmontools` command; on Windows it is not listed, because without admin smartctl reads
+   nothing more than the app already reads itself (NVMe yes, SATA refused).
 7. Mac GPU use without admin. Test: read it from the system registry (ioreg); otherwise "not available on this Mac".
 8. Flush DNS needs the admin password on Mac (Windows probably not). Test both.
 9. Live charts stutter. Test: 1 hour of 1-second samples. *Result (M2, Windows, off-screen):* 3600 samples × 2 targets
@@ -149,7 +161,7 @@ M1 ships as v.0.1.0; each later milestone bumps MINOR (all are *New feature*).
 | M5 | Packaged app: Windows .exe in AppData\Local, Mac .app in Applications, launcher, self-update from GitHub releases | New feature | Sonnet · high | v.0.5.0 (download withdrawn for a missing licence; first download with a licence is v.0.6.1) |
 | M6 | Traceroute + public IP / leak check + connections | New feature | Sonnet · high | v.0.6.1 (tag v.0.6.0 was made first; the first download is v.0.6.1) |
 | M7 | Wi-Fi tool + home devices (tested in the packaged app) | New feature | Opus · high | v.0.7.0 |
-| M8 | Disk health + battery | New feature | Opus · high | |
+| M8 | Disk health + battery | New feature | Opus · high | v.0.8.0 |
 | M9 | Storage explorer + startup apps | New feature | Sonnet · high | |
 | UI redesign | Full UI redesign with the design skill (references, style tile, one tokens file, real fonts and icons, screenshot checks, critique, polish gate); added by the owner on 14 December 2026 as the final milestone of this run | New feature | Opus · high | |
 | M10 | Benchmark + health report export | New feature | Sonnet · high | |

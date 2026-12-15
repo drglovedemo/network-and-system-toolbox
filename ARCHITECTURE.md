@@ -2,8 +2,8 @@ This file is how the code is built today. For goals, scope and roadmap, see PROJ
 
 # Health Multitool: Architecture
 
-**Status (14 December 2026) — v.0.7.0 (M7).** Ten tools (M7 added Wi-Fi and Home devices; M6 Traceroute, Public IP
-and leak check and Connections) plus packaged installation, offline diagnostics and optional GitHub updates. [Build and release
+**Status (15 December 2026) — v.0.8.0 (M8).** Twelve tools (M8 added Disk health and Battery; M7 Wi-Fi and Home
+devices; M6 Traceroute, Public IP and leak check and Connections) plus packaged installation, offline diagnostics and optional GitHub updates. [Build and release
 checks](docs/RELEASE.md) include manual Mac first-open checks. M5 (v.0.5.0) was published and then withdrawn for a missing licence;
 v.0.6.1 is the first download that includes the licence.
 
@@ -21,7 +21,8 @@ and gives plain-language verdicts. One window, a sidebar of tools, slow work in 
 | System numbers | psutil | CPU, RAM, disks, network, processes on both OSes from one library | Separate per-OS code for every number |
 | DNS (M2) | dnspython | Lookups and resolver comparison without reading `nslookup` text, which changes with the Windows language; also reads the computer's own DNS servers | Parsing `nslookup` |
 | Speed test (M3) | librespeed-cli 1.0.15 (installed by the setup window, Settings or the Speed test page), `--json-stream` output | Open, uses public LibreSpeed servers, small binary for both OSes; one JSON object per line, nothing parsed from text | Ookla (owner's rule); iperf3 parked (needs a second machine) |
-| Disk health (M8) | smartmontools (`smartctl`), with the OS's own Healthy/Warning flag as the no-admin fallback | The standard SMART reader on both OSes | OS flag alone (too little detail) |
+| Disk health (M8) | Windows: storage queries through ctypes on a drive opened with no access rights (NVMe health log, temperature) + the Windows health flag (`MSFT_PhysicalDisk` via PowerShell `Get-CimInstance` JSON); Mac: `diskutil` + `system_profiler`; `smartctl` only when the owner installed it | Full NVMe numbers without admin (risk 5) | Installing smartmontools (admin-only installer, no SHA-256: risk 6) |
+| Battery (M8) | psutil (charge); Windows: the battery driver through ctypes (SetupAPI + `IOCTL_BATTERY_*`); Mac: `ioreg` + `system_profiler SPPowerDataType` | No admin, nothing written, no translated text | WMI (no library, PowerShell slow), `powercfg /batteryreport` (writes a file) |
 | GPU (Windows) | `nvidia-smi` | Ships with the NVIDIA driver; usage and temperature without admin | Vendor SDKs |
 | GPU (Mac) | `ioreg -c IOAccelerator` ("Device Utilization %") | No admin needed; else "not available on this Mac" | `powermetrics` (needs admin) |
 | Charts | Qt's built-in charts (`PySide6.QtCharts`), used by the Latency timeline. Risk 9 tested: a full hour of 1-second samples (3600 points ×2, worst case with many lost pings) redraws in about 60 ms per second, so no pyqtgraph | No new dependency | pyqtgraph (not needed) |
@@ -61,8 +62,8 @@ core/
   __init__.py                   APP_NAME, __version__, VERSION_TEXT (single version source)
   paths.py                      EVERY data path: data_dir, settings_file, history_db, programs_dir (+ code_dir, packaged)
   settings.py                   settings.json (damaged file kept aside as settings.broken-<date>.json, defaults used)
-  history.py                    History: SQLite at paths.history_db(); tables latency (M2) and speedtest (M3): add / read /
-                                prune (both tables); no Qt
+  history.py                    History: SQLite at paths.history_db(); tables latency (M2), speedtest (M3), disk_health and
+                                battery (M8): add / read; prune() covers every table (TABLES); no Qt
   jobs.py                       Job + JobManager (one-off background work), Ticker (repeating live readings)
   cancel.py                     CancelToken (Cancel stops a running program at once)
   errors.py                     HealthError, Cancelled, ProgramProblem; explain(error) → plain sentence
@@ -78,14 +79,16 @@ core/
     wifi.py                     SIGNAL_WEAK / SIGNAL_VERY_WEAK and signal_status() (the wizard and the Wi-Fi tool, M7)
     texts.py (+ _es_mx)         the speed test's progress, failure and verdict texts
   programs.py                   helper programs per OS, whether each is found, and for installable ones the pinned download
-                                (address, SHA-256, size) per system: nvidia-smi (detected only), librespeed-cli (installable)
+                                (address, SHA-256, size) per system: nvidia-smi and smartctl (Mac; detected only, never
+                                installed), librespeed-cli (installable)
   install.py                    install(program, system, job): https download → checksum → unpack only the program into
                                 paths.programs_dir(); Cancel; leaves nothing behind on failure; no Qt
   install_widget.py             InstallBox (Install button + progress + Cancel) and programs_grid(), used by the setup window,
                                 Settings and the Speed test page
   theme.py                      THE palette, the style sheet (tables included: QTableView / QHeaderView), the drawn app icon
                                 (.ico writer)
-  widgets.py                    label/button/line helpers, StatusBadge, Meter, the 100 ms hover fade
+  widgets.py                    label/button/line helpers, StatusBadge, Meter, the 100 ms hover fade, scrolling_page()
+                                (a page that scrolls as a whole in a short window: Wi-Fi, Home devices, Connections)
   context.py                    Context(settings, jobs, platform): what every tool page gets
   language.py                   English / Spanish (Mexico) switching (copied from Audio Multitool)
   texts.py (+ _es_mx)           status words, error texts, helper program descriptions
@@ -96,7 +99,9 @@ core/
     __init__.py                 data types (MemoryInfo, DiskInfo, NetTotals, GpuInfo, PingResult, WifiLink, Unavailable +
                                 reason codes), signal_from_rssi(), current(), use() (tests); M7: WifiDetails (link +
                                 channel + band), WifiNetwork (channel, band, strength; never a name), band_and_channel(),
-                                band_guess(), HomeNetwork, Neighbour, NO_HOME_NETWORK / LOCAL_NETWORK reasons
+                                band_guess(), HomeNetwork, Neighbour, NO_HOME_NETWORK / LOCAL_NETWORK reasons; M8:
+                                DriveHealth + DRIVE_* / OS_* + DRIVE_NO_DETAILS / NEEDS_SMARTCTL; BatteryInfo +
+                                BATTERY_* + NO_BATTERY
     common.py                   BasePlatform: psutil numbers, drive/loopback filtering, find_program / program_path (the app's
                                 programs folder first), stream_program (runs a helper program through process.stream), ping through an
                                 ICMP socket, dns_servers() (dnspython), default router / connection type / Wi-Fi link (none),
@@ -104,7 +109,8 @@ core/
                                 refuses it) each of the person's own programs one by one; what stays hidden is named in
                                 ConnectionList.hidden; wifi_details / wifi_scan (NOT_SUPPORTED by default); M7 Home
                                 devices: home_network() (the adapter that holds the router, psutil), touch() (an empty
-                                UDP message to port 9), neighbours() (NOT_SUPPORTED by default), host_name() (reverse DNS)
+                                UDP message to port 9), neighbours() (NOT_SUPPORTED by default), host_name() (reverse DNS);
+                                M8: drive_health() (NOT_SUPPORTED by default), battery() / battery_charge() (psutil)
     icmp.py                     unprivileged ICMP socket ping and traceroute probe (a hop limit, answers read by their
                                 number and destination), ping-program output reader (Mac); no Windows code
     windows.py                  APPDATA, drive letters, nvidia-smi; IpHelper = ping (IcmpSendEcho), router and kind of
@@ -116,7 +122,8 @@ core/
                                 set_app_identity (own AppUserModelID: the taskbar shows the app's icon, not Python's);
                                 M7: WlanApi channel (opcode 8) and scan (WlanScan + WlanGetNetworkBssList, only the
                                 frequency and strength fields read) → wifi_details / wifi_scan; NeighbourTable =
-                                GetIpNetTable2 (the neighbour table, numbers only) → neighbours()
+                                GetIpNetTable2 (the neighbour table, numbers only) → neighbours(); M8: drive_health() and
+                                battery() (fake slots `storage`, `battery_api`)
     mac.py                      ~/Library/Application Support, /Volumes, ioreg GPU use, sizes in 1000s like Finder;
                                 router + interface (`route -n get default`), Wi-Fi or cable (`networksetup`), ping,
                                 traceroute probe (ICMP socket with IP_TTL: routers' "time exceeded" answers arrive);
@@ -124,7 +131,13 @@ core/
                                 wg = a VPN, lo = this computer, else the normal connection); nothing is sent;
                                 Wi-Fi signal + link speed (`system_profiler -json SPAirPortDataType`, never the name);
                                 M7: channel, band and nearby radios from the same report (never `_name`); neighbours =
-                                `arp -an`; a refused touch() (EHOSTUNREACH / EPERM) = LOCAL_NETWORK (permission)
+                                `arp -an`; a refused touch() (EHOSTUNREACH / EPERM) = LOCAL_NETWORK (permission);
+                                M8: drive_health() (disks_mac) and battery() (battery_mac)
+    disks_windows.py            M8: StorageApi (ctypes: device, temperature, NVMe health log, drive letters), the
+                                PowerShell health-flag reader, parsers, drive_health()
+    disks_mac.py                M8: `diskutil info -plist` (SMART status) + `system_profiler` (serials only to join)
+    battery_windows.py          M8: BatteryApi (SetupAPI + IOCTL_BATTERY_QUERY_*), UPS skipped, combine(), battery()
+    battery_mac.py              M8: `ioreg -r -n AppleSmartBattery -a` + `system_profiler -json SPPowerDataType`
     process.py                  run()/stream(): no shell, no console window, whole tree stopped on timeout/cancel
 features/overview/              the Overview tool
   feature.py                    spec read by the registry: ID, ORDER, title(), build(ctx)
@@ -174,11 +187,12 @@ features/connections/           Connections (ORDER 70)
                                 as "×N"), filtered(), sort_key()
   ui.py                         ConnectionsPage: reads when first shown and on Refresh (a job), filter box, note, table
   texts.py (+ _es_mx), tests/test_connections.py (inside the feature folder)
-features/wifi/                  Wi-Fi (ORDER 25, M7)
+features/wifi/                  Wi-Fi (ORDER 75, M7)
   feature.py                    spec read by the registry
   logic.py                      no Qt: read() / scan() from the platform, judge() = verdict + "What to do" + rows (signal,
                                 channel, link speed, networks nearby) + channel rows; quietest(), the crowding constants
-  ui.py                         WifiPage: Scan + busy bar, verdict, rows, "Channels nearby" table; Ticker 5 s while visible
+  ui.py                         WifiPage: Scan + busy bar, verdict, rows, "Channels nearby" table; Ticker while visible (5 s,
+                                longer after a slow reading: logic.next_interval)
   texts.py (+ _es_mx), tests/test_wifi.py
 features/lan_devices/           Home devices (ORDER 80, M7)
   feature.py                    spec read by the registry
@@ -187,6 +201,19 @@ features/lan_devices/           Home devices (ORDER 80, M7)
   ui.py                         LanDevicesPage: Scan / Cancel + progress, verdict, note, table (Name | Address | Hardware
                                 address | Note); addresses sort by number
   texts.py (+ _es_mx), tests/test_lan_devices.py
+features/disk_health/           Disk health (ORDER 100, M8)
+  feature.py                    spec read by the registry
+  smartctl.py                   no Qt: smartctl `--scan` / `-a -n standby --json` through platform.stream_program, parsed
+  logic.py                      no Qt: drive_key() (model + 8 hex of the serial's SHA-256), merge by serial, judge() with
+                                the thresholds at the top, read() = check + compare with the previous check + save + prune
+  ui.py                         DiskHealthPage: Check again + busy bar, verdict, one block per drive (badge, sentence, numbers)
+  texts.py (+ _es_mx), tests/ (test_disk_health, test_disk_health_ui, disk_samples: made-up smartctl JSON)
+features/battery/               Battery (ORDER 110, M8)
+  feature.py                    spec read by the registry
+  logic.py                      no Qt: health() (system's own % else full ÷ design), status_of(), judge() → Report, read()
+                                = judge + save_day() (first reading of the day, then prune)
+  ui.py                         BatteryPage: Refresh + progress, verdict, note, rows health / cycles / charge / time
+  texts.py (+ _es_mx), tests/test_battery.py
 features/traceroute/            Traceroute (ORDER 50)
   feature.py                    spec read by the registry
   logic.py                      no Qt: resolve() the name, trace() hop by hop (3 probes per hop at the same time, Cancel
@@ -195,10 +222,12 @@ features/traceroute/            Traceroute (ORDER 50)
   ui.py                         TraceroutePage: site, Trace / Cancel, verdict, table that fills in hop by hop
   texts.py (+ _es_mx), tests/test_traceroute.py
 tests/                          test_package, test_releases, test_core, test_jobs, test_platform, test_network_platform, test_probes, test_routes, test_history, test_install,
-                                test_connections_platform, test_wifi_platform, test_lan_platform (M7), test_verdict,
+                                test_connections_platform, test_wifi_platform, test_lan_platform (M7), test_disk_platform,
+                                test_battery_platform (M8), test_verdict,
                                 test_language, test_app, test_checks_ping / _dns / _speed / _wifi (core.checks;
                                 the tools' tests import the fakes and samples from these)
-docs/FLOWS.md                   the longer tools step by step (speed test, installs, wizard, traceroute)
+docs/FLOWS.md                   the longer tools step by step (speed test, installs, wizard, traceroute, public IP,
+                                connections, disk health, battery)
 docs/RELEASE.md                 build and release checks
 docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...); local only, git-ignored, not in the repo
 ```
@@ -234,7 +263,8 @@ docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...); 
    clicked: the adapter listens for nearby radios; the link itself is read every 5 s while the page is open, nothing
    sent), Home devices (only when Scan is clicked: one empty UDP message to port 9 to each address of the home network
    the computer is on, only private ranges, at most a /24, two rounds; then the computer's own neighbour table is read
-   and names are asked of the computer's own DNS server, which may be a public one). No telemetry: librespeed-cli is not given `--share`, so
+   and names are asked of the computer's own DNS server, which may be a public one). Disk health and Battery (M8) send
+   nothing: they only ask this computer (and a smartctl the owner installed). No telemetry: librespeed-cli is not given `--share`, so
    nothing is uploaded to librespeed.org.
 9. **Errors are plain-language messages**; "no internet" is a verdict, not a crash. An unexpected error shows a plain
    message box (`app/main.py` crash handler) and the app keeps running.
@@ -261,22 +291,11 @@ docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...); 
   The first Windows install skips the download and refuses any existing destination. Mac install uses Finder.
 - **Language change:** saved at once; widgets keep their texts, so Settings offers **Restart now** (starts a new copy,
   quits this one). Run setup again from Settings switches back after the dialog and says a restart is needed.
-- **Latency:** `Ticker` every 1 s while the page is visible → `Monitor.sample()` asks `platform.default_gateway()` (every
-  10 s) and `connection_type()` (every 30 s), pings the router and the public server at the same time
-  (`platform.ping`, 1 s limit; no answer = lost ping, never an error) → the last 60 pings of each give loss % and
-  average delay → verdict: router down / lossy / slow → "your home network"; router fine but internet down / lossy /
-  slow → "beyond your router: your internet provider"; a router that ignores pings while the internet works is
-  Limited, not a problem. Rules: loss ≥ 2 % warning, ≥ 10 % critical; router delay ≥ 30 ms warning, ≥ 100 ms critical;
-  internet delay ≥ 100 ms warning, ≥ 250 ms critical; 5 pings in a row unanswered = "does not answer". The timeline keeps
-  the last hour (1 minute / 5 minutes / 1 hour views). Every finished minute is saved to `core.history` per target
-  (sent, lost, average, highest, address, connection type); history older than `history_days` (365) is deleted once a
-  day. The window closing saves the minute in progress. A failing history never stops the pings: the page shows why.
-- **DNS:** a job (`ctx.jobs`): `lookup` asks one server for A and AAAA; `compare` asks every server 3 times at the same
-  time (the computer's own servers from `platform.dns_servers()`, up to 3, then Cloudflare, Google, Quad9 unless they
-  are already among them). Verdict: own DNS silent while public ones answer → "your DNS server is the problem"; own
-  DNS ≥ 100 ms (≥ 300 critical) and a public one at least twice as fast → named; own answers share no address with all
-  public ones → warning (shared address = match, because big sites rotate addresses); a name that exists nowhere is a
-  spelling warning, not an outage. Flush DNS is a fix and waits for M11 (owner's decision, 12 December 2026).
+- **Latency:** `Ticker` 1 s while visible → router + public server pinged together (`core.checks.ping` limits) → the
+  side with the problem named (home network or beyond the router); one summary per minute saved in `latency`.
+  Details: [docs/FLOWS.md](docs/FLOWS.md).
+- **DNS:** a job: `lookup` (A + AAAA) or `compare` (own servers + Cloudflare, Google, Quad9, 3 times each, at the same
+  time, `core.checks.dns`). Flush DNS waits for M11. Details: [docs/FLOWS.md](docs/FLOWS.md).
 - **Speed test (M3):** Start → a job → `platform.stream_program(librespeed-cli --json-stream --concurrent 6)` → one
   JSON object per line (phase, progress, result) → a `SpeedRow` saved in `core.history` → verdict by what the speed is
   good for (`core.checks.speed.assess`). Missing program → Limited + Install. Details: [docs/FLOWS.md](docs/FLOWS.md).
@@ -288,47 +307,25 @@ docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...); 
 - **Traceroute (M6):** Trace → a job → three probes per hop at the same time (`platform.probe`, a hop limit; no program
   text read), up to 30 hops or 8 silent ones → verdict names where it slows down (home network or beyond the router).
   Details: [docs/FLOWS.md](docs/FLOWS.md).
-
-- **Public IP and leak check (M6):** Check → a job → `logic.run`: this computer's side first (`platform.route_to` for
-  1.1.1.1, the path the check itself takes: a tunnel adapter = "a VPN looks on"; and for each DNS server the computer uses,
-  up to 8), then the one outside question (`fetch`: a plain GET, 6 s, answer read up to 8 KB; `parse_trace` takes `ip=`,
-  `loc=` and `warp=` from its `key=value` lines). Verdict, in order: a DNS server reached through the normal connection
-  while a VPN looks on = **DNS leak** (warning, the servers named); the service could not be reached = warning (the other
-  two rows are still shown); a VPN that is only Cloudflare's WARP, a DNS handled by a program on this computer, no DNS
-  server, or a computer that cannot say = Limited; otherwise good. A VPN that carries only some traffic is not seen (the
-  VPN row says so). Never saved, never run before the button is clicked.
-
-- **Connections (M6):** the page reads when it is first shown and on Refresh (a job → `logic.read` →
-  `platform.connections()`); nothing is sent anywhere and nothing is saved. What the system gives a normal user was
-  tested for real (PROJECT-PLAN risk 4, 12 December 2026, Mac): the whole-computer list is refused, but each of the
-  person's own programs answers about itself (582 of 888 programs answered, 306 refused; 47 connections from 8
-  programs). So the platform layer tries the whole list first and, when refused, asks the programs one by one; what is
-  missing (other users' programs, system programs, a program that refused) is `ConnectionList.hidden` =
-  `Unavailable(NEEDS_ADMIN)`. The verdict is one summary line: Good when everything is visible, **Limited** when
-  something is hidden, with the reason in a separate note (never an admin prompt). Each row: program, TCP / UDP, port,
-  state (waiting / connected / connecting / closing / open) and details ("reachable by: only this computer / anyone on
-  your network", or "203.0.113.5:443 · the internet"); identical rows are merged ("name (×3)"). Windows is expected to
-  list every program (some without a name, shown as "Unknown program") but was not tried.
-
-- **Wi-Fi (M7):** while the page is visible a `Ticker` (5 s) calls `logic.read` → `platform.wifi_details()` (signal,
-  strength, link speed, channel, band; Windows takes the band from the adapter's last list of radios heard, else guesses
-  it from the channel). Scan → one job → `platform.wifi_scan()` (Windows: `WlanScan`, 4 s wait, the BSS list; Mac: the
-  nearby networks in `system_profiler`), ~4-5 s, no Cancel. `judge` → verdict: signal < 40 % warning, < 20 % critical
-  (`core.checks.wifi`, same as the wizard); crowded = 3 or more other radios heard at -82 dBm or stronger on your
-  channel (2.4 GHz: also within 4 channels) → warning, never critical; the worst leads, "What to do" gives every tip.
-  Suggestions: 2.4 GHz → 5 GHz first, else the quietest of 1 / 6 / 11; 5 GHz → the quietest of 36-48 / 149-161 (no
-  DFS); 6 GHz none; only when strictly quieter. Not on Wi-Fi, no adapter, or hidden without Location permission
-  (Windows 11, Mac) = Limited with where to allow it. Network names and hardware addresses are never read; nearby
-  networks are counted per channel. Nothing is saved.
-
-- **Home devices (M7):** Scan → a job → `logic.run`: `platform.home_network()` (the adapter that holds the router;
-  none → Limited) → `plan_for` (only 10/8, 172.16/12, 192.168/16; a bigger network is cut to the computer's own /24,
-  with a note) → `touch(router)` (refused on a Mac = Local Network permission → Limited) → an empty UDP message to
-  every address in batches of 32 (0.05 s apart) → wait 1 s → `platform.neighbours()` (Windows: GetIpNetTable2; Mac:
-  `arp -an`), only entries on the scanned network → a second round to the missing ones → wait 1.5 s → read again →
-  reverse names (16 at a time, 5 s cap) → "N devices found on your home network." + a note (asleep devices are missed;
-  the network was cut). Rows: name, address, hardware address, note (your router, this computer, a private
-  (randomised) hardware address). Cancel stops between batches. Nothing on disk; hardware addresses only on screen.
+- **Public IP and leak check (M6):** Check → a job → this computer's side first (`platform.route_to`: a VPN looks on?
+  which DNS servers go where), then one HTTPS question to Cloudflare's trace page; a DNS server reached outside the VPN
+  = **DNS leak** (warning). Never saved. Details: [docs/FLOWS.md](docs/FLOWS.md).
+- **Connections (M6):** reads when first shown and on Refresh (a job → `platform.connections()`); a Mac hides other
+  users' and system programs → Limited with the reason in a note (risk 4). Details: [docs/FLOWS.md](docs/FLOWS.md).
+- **Wi-Fi (M7):** `Ticker` while visible (5 s; longer after a slow reading, at most 30 s) → `platform.wifi_details()`;
+  Scan → a job → `platform.wifi_scan()` → signal (`core.checks.wifi`) and crowded-channel verdict with a quieter
+  channel to pick. Names and hardware addresses never read; nothing saved. Details: [docs/FLOWS.md](docs/FLOWS.md).
+- **Home devices (M7):** Scan → a job → the home network (private, at most a /24) → an empty UDP message to each
+  address, twice → the computer's neighbour table → reverse names. Nothing saved; hardware addresses only on screen.
+  Details: [docs/FLOWS.md](docs/FLOWS.md).
+- **Disk health (M8):** first show and Check again → a job → `logic.read`: `platform.drive_health()` (Windows: storage
+  queries + health flag; Mac: `diskutil`), then smartctl when found; joined by serial → `judge` per drive (OS failing,
+  NVMe warning bits, spare, % used ≥ 90 / 100, bad sectors, errors grown since the last check, temperature) → one row per
+  drive saved in `disk_health` (never the serial) → prune. Only the OS flag readable → Limited with the reason (SATA on
+  Windows: admin). Details and thresholds: [docs/FLOWS.md](docs/FLOWS.md).
+- **Battery (M8):** every show and Refresh → a job → `platform.battery()` → health % (≥ 80 good, 60-79 warning, < 60
+  critical; the system's own "Service Recommended" never reads good) + cycles, charge, time left. The first reading of
+  each day is saved (`battery`), never without a battery. No battery → Limited "This computer has no battery."
 
 ## 6. Data on disk
 
@@ -347,8 +344,11 @@ of its own; `speedtest_server` (`''` = automatic, else LibreSpeed's server numbe
 per minute per target (`time`, `target`, `address`, `connection`, `sent`, `lost`, `avg_ms`, `max_ms`). History table
 `speedtest`: one row per test (`time`, `connection` = wifi / wired / other / unknown, `server` = its name, `download` and
 `upload` in Mbps, `ping` and `jitter` in ms); never the Wi-Fi network's name or the computer's address (owner's decision,
-M3). `PRAGMA user_version` = 2; an older file gets the new table when it is opened. `history_days` pruning covers both
-tables. The environment variable
+M3). History table `disk_health` (M8): one row per drive per check (`time`, `drive` = model + 8 hex of the serial's
+SHA-256, `kind`, `status`, `os_status`, `source`, temperature, power-on hours, % used, spare, media errors, reallocated,
+pending, uncorrectable). History table `battery` (M8): one row per local day (`day`, `time`, `health` %, `cycles`).
+`PRAGMA user_version` = 3; an older file gets the new tables when it is opened. `history_days` pruning covers every
+table (`History.prune`, `TABLES`). The environment variable
 `HEALTH_MULTITOOL_DATA` replaces the whole data folder (the tests use a temporary one).
 
 ## 7. Design
@@ -409,7 +409,10 @@ payload), and the Windows status codes with a fake IP Helper (one test calls the
 The Public IP check with fake routes and a fake opener (tests never connect). Wi-Fi (M7) with fake platforms, a fake
 WLAN library and fixed-width BSS entries built like Windows' (`tests/test_wifi_platform.py`), saved-style Mac
 `system_profiler` JSON; Home devices with a fake home network on documentation / private addresses, a fake neighbour
-table and `arp -an` text, fake names and clocks (one test reads the real Windows neighbour table: shape only). Not tried with a real VPN on either OS:
+table and `arp -an` text, fake names and clocks (one test reads the real Windows neighbour table: shape only). Disk
+health (M8) with a fake StorageApi (descriptor, temperature and NVMe log bytes built like Windows'), saved-style
+`diskutil` / `system_profiler` / smartctl JSON with made-up models and serials; Battery with a fake psutil, a fake
+BatteryApi and saved-style `ioreg` / `system_profiler`; their histories with fake clocks. Not tried with a real VPN on either OS:
 only "no VPN" was read for real (Mac). Connections with a fake psutil (`conftest.FakePsutil`: a refused whole list, programs
 that refuse, programs that vanish) and made-up connections on documentation addresses; the Mac's real answer was read by
 hand (not stored: it holds the owner's programs).
@@ -420,7 +423,9 @@ by hand on Windows), the Mac download (`darwin_arm64.tar.gz`) and running libres
 on Windows, Run tests' button in the real window, a real Wi-Fi signal reading or scan (the Windows test PC is wired: only "no
 Wi-Fi" was read for real; the Mac's `system_profiler` keys, also for nearby networks, are from its documentation, not a
 real run), Home devices on a Mac (the Local Network prompt; the Windows scan was run by hand: 14 devices in about 9 s),
-and the Location / Local Network prompts of the packaged Mac app.
+and the Location / Local Network prompts of the packaged Mac app; M8: Disk health and Battery on a Mac (only
+saved-style outputs), a SATA drive or a real smartctl on Windows, a real laptop battery (the Windows test PC has none:
+only "no battery" was read for real), and the pages' look in a short window (offscreen sizes only).
 
 **Add a tool:** make `features/<name>/` with `feature.py` (`ID`, `ORDER`, `title()`, `build(ctx)`), `logic.py` (no Qt),
 `ui.py`, `texts.py` + `texts_es_mx.py` (add the module to `TEXT_MODULES` in `tests/test_language.py`) and `tests/`.

@@ -1,7 +1,7 @@
 # Health Multitool
 
 A desktop toolbox for Windows and Mac that answers "Why is my internet slow?" and "Is my computer healthy?" in plain
-language. Version **v.0.7.0** has ten tools (see [PROJECT-PLAN.md](PROJECT-PLAN.md) for what comes next):
+language. Version **v.0.8.0** has twelve tools (see [PROJECT-PLAN.md](PROJECT-PLAN.md) for what comes next):
 
 - **Overview:** live processor, memory, graphics card, drives and network, with one plain verdict at the top.
 - **Slow internet:** one button, "Why is my internet slow?". It checks, in order, the connection (and on Wi-Fi the
@@ -12,9 +12,6 @@ language. Version **v.0.7.0** has ten tools (see [PROJECT-PLAN.md](PROJECT-PLAN.
   pings. The verdict says which side is the problem: your home network (Wi-Fi, cable, router) or beyond it (your
   internet provider). The targets can be changed in Settings. One summary per minute is saved to a history file while
   the page is open.
-- **Wi-Fi:** your signal, channel, band and link speed, live while the page is open. **Scan** hears the networks nearby
-  and says whether your channel is crowded and which quieter channel to pick on your router. Network names are never
-  read. On a Mac the details need Location permission (the page says where to allow it).
 - **DNS:** look up a name (addresses and how long it took) and compare your computer's DNS with Cloudflare, Google and
   Quad9 (speed, and whether the answers match). Flushing the DNS cache is not here: it changes the system, so it comes
   with the safe fixes later.
@@ -32,9 +29,20 @@ language. Version **v.0.7.0** has ten tools (see [PROJECT-PLAN.md](PROJECT-PLAN.
   your public address, the time and the program name "Health-Multitool". Nothing is saved.
 - **Connections:** which programs have network connections or open ports, and who can reach each port. Read-only; no
   administrator rights. A Mac shows only your own programs, so the page carries a grey "Limited" badge with the reason.
+- **Wi-Fi:** your signal, channel, band and link speed, live while the page is open. **Scan** hears the networks nearby
+  and says whether your channel is crowded and which quieter channel to pick on your router. Network names are never
+  read. On a Mac the details need Location permission (the page says where to allow it).
 - **Home devices:** **Scan** lists the devices on your home network right now (name, address, hardware address), with
   your router and this computer marked. It sends a tiny empty message to each address of your home network only when
   you click Scan, and saves nothing. On a Mac it needs Local Network permission.
+- **Disk health:** asks each drive how healthy it is (the system's own health flag, temperature, wear, bad sectors) and
+  says per drive whether it is fine or worth a worry. On Windows, NVMe drives give their full health numbers without
+  administrator rights; SATA drives show only the system's flag and temperature ("Limited"). On a Mac, the optional
+  smartmontools (`brew install smartmontools`) adds the numbers; the app never installs it. Each check is kept in the
+  history, so a drive that gets worse is noticed.
+- **Battery** (laptops): how much the battery still holds compared with new, charge cycles, the charge and the time
+  left, with a plain verdict (worn below 80 %, replace soon below 60 %). The first reading of each day is kept in the
+  history. A computer without a battery just says so.
 
 The app only reads; it never changes system or network settings and never runs as administrator. Things it can't
 see without administrator rights show a grey "Limited" badge with the reason.
@@ -129,5 +137,5 @@ in Settings.
 
 Health Multitool is free software under the **GNU General Public License, version 3 or later** (`LICENSE`).
 Copyright (C) 2026 drglovedemo. You may use, copy, change and share it under those terms. The libraries it is built on
-(PySide6, psutil, dnspython, PyInstaller) and the optional speed test helper (librespeed-cli) keep their own licences,
-listed in `THIRD-PARTY-NOTICES.md`. Both files are also inside every packaged download.
+(PySide6, psutil, dnspython, PyInstaller), the optional speed test helper (librespeed-cli) and smartctl (never shipped
+or installed by the app) keep their own licences, listed in `THIRD-PARTY-NOTICES.md`. Both files are also inside every packaged download.

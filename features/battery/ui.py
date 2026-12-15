@@ -1,6 +1,7 @@
 """The Battery page: a Refresh button, the verdict large at the top left (with a note when something is missing), then
 one row per number (name, value, bar, badge; a dim line under it), like the Overview. Reading runs as a background job
-(``ctx.jobs``) each time the page is shown and on Refresh, so the charge is fresh. Nothing is changed or saved.
+(``ctx.jobs``) each time the page is shown and on Refresh, so the charge is fresh. Nothing is changed; the first
+reading of each day is saved in the history.
 """
 from __future__ import annotations
 

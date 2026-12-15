@@ -8,6 +8,28 @@ Versions follow Semantic Versioning (`MAJOR.MINOR.PATCH`), written `v.X.Y.Z`:
 
 Newest first, one entry per version.
 
+## v.0.8.0 - 15 December 2026
+
+Milestone M8: two new tools, plus small fixes to the M7 tools.
+
+- **Disk health:** asks each drive how healthy it is and says, per drive, whether it is fine or worth a worry: the
+  system's own health flag, temperature, wear (how much of its rated life an SSD has used), spare blocks and bad
+  sectors. On Windows, NVMe drives give all of this without administrator rights; SATA drives show only the system's
+  flag and temperature, with a grey "Limited" badge saying why. Every check is kept in the history, so a drive whose bad
+  sectors grow since the last check is flagged. Serial numbers are never shown or saved. On a Mac, the optional
+  smartmontools (`brew install smartmontools`) adds more detail; the app never installs it.
+- **Battery** (laptops): how much the battery still holds compared with when it was new, charge cycles, the charge
+  and the time left, with a plain verdict (worn below 80 %, replace soon below 60 %; the Mac's own "Service
+  Recommended" always counts). The first reading of each day is kept in the history. A computer without a battery just
+  says so.
+- **Sidebar order:** the network tools stay together (Wi-Fi now sits just before Home devices), then Disk health and
+  Battery.
+- **History:** one setting (how many days to keep, 365) now trims every kind of history in one place.
+- **Wi-Fi, Home devices and Connections:** in a short window the whole page now scrolls, so a long verdict is never
+  cut off.
+- **Wi-Fi on a Mac:** when reading the Wi-Fi details is slow (a Mac takes 1-3 seconds), the page waits longer between
+  readings (up to 30 seconds), so it no longer keeps the Mac busy.
+
 ## v.0.7.0 - 14 December 2026
 
 Milestone M7: two new tools.
