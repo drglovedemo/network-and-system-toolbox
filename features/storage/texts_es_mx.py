@@ -3,14 +3,15 @@ from core.language import Plural
 
 TITLE = 'Almacenamiento'
 
-INTRO = ('Muestra qué ocupa espacio: elige una unidad o una carpeta, escanéala y verás primero las carpetas y los '
-         'archivos más grandes. Solo lee; nunca borra, mueve ni cambia nada, y no se guarda nada.')
 PICK_LABEL = 'Lugar por escanear'
 CHOOSE_FOLDER = 'Elegir una carpeta…'
 CHOOSE_TITLE = 'Elige una carpeta para escanear'
 CHOSEN_FOLDER = 'Carpeta: {path}'
-DRIVE_ENTRY = '{name} ({total}, {percent} % lleno)'
+DRIVE_ENTRY = '{name} ({total}, {percent} % llena)'
 SCAN = 'Escanear'
+SCAN_PLACE = 'Escanear unidad {place}'
+SCAN_FOLDER = 'Escanear esta carpeta'
+TRY_AGAIN = 'Inténtalo de nuevo'
 CANCEL = 'Cancelar'
 UP = 'Subir un nivel'
 OPEN = 'Abrir'
@@ -18,10 +19,12 @@ SHOW_IN = 'Mostrar en {manager}'
 MANAGERS = {'windows': 'el Explorador', 'mac': 'el Finder', 'other': 'el administrador de archivos'}
 SCANNING = 'Escaneando…'
 PROGRESS = Plural('Se escaneó 1 carpeta · {size} hasta ahora', 'Se escanearon {count:,} carpetas · {size} hasta ahora')
-FAILED = 'El escaneo no pudo terminar. ({detail})'
-CANNOT_OPEN = 'La app no pudo abrir {path}. Revisa que exista y que tengas permiso para abrirla.'
-NOT_YET = ('Todavía no se escanea nada. Una unidad completa puede tardar unos minutos y usa el disco mientras '
-           'corre; puedes cancelar.')
+FAILED_TITLE = 'El escaneo no pudo terminar.'
+FAILED_HELP = '{detail} Revisa que el lugar todavía exista y que tengas permiso para abrirlo, y vuelve a intentarlo.'
+CANNOT_OPEN = 'La app no pudo abrir {path}.'
+EMPTY_TITLE = 'Nada escaneado todavía'
+EMPTY_TEXT = ('Escanea una unidad o una carpeta para ver qué ocupa más espacio. Solo lee; una unidad completa puede '
+              'tardar unos minutos y puedes cancelar.')
 EMPTY_FOLDER = 'No hay nada en esta carpeta.'
 CANCELLED_NOTE = 'Se canceló el escaneo. No se guardó nada.'
 HEADERS = {'name': 'Nombre', 'type': 'Tipo', 'size': 'Tamaño', 'percent': '% de esta carpeta', 'items': 'Elementos'}
@@ -34,7 +37,7 @@ REVEAL_REASONS = {
     'not_found': 'ya no está ahí.',
     'not_supported': 'esta computadora no pudo abrir su administrador de archivos.',
 }
-PLACE = 'Ahora en: {path}'
+PLACE = 'Ahora en:'
 
 DRIVE_FULL = 'La unidad {drive} está {percent} % llena.'
 FOLDER_TAKES = '{name} ocupa {size}.'
@@ -49,4 +52,12 @@ UNREADABLE = Plural('No se pudo leer 1 carpeta o archivo (sin permiso), así que
                     'No se pudieron leer {count} carpetas o archivos (sin permiso), así que faltan sus tamaños.')
 SKIPPED = Plural('Se omitió 1 acceso directo u otra unidad para no contar nada dos veces.',
                  'Se omitieron {count} accesos directos u otras unidades para no contar nada dos veces.')
-LIMITED_REASON = 'No se pudieron leer algunas carpetas, así que las cifras pueden ser menores que las de la unidad.'
+
+REPORT_HEADERS = {'status': 'Estado', 'check': 'Revisión', 'result': 'Resultado', 'range': 'Rango ideal',
+                  'where': 'Dónde está'}
+DRIVE_CHECK = 'Unidad {drive}'
+DRIVE_USED = '{used} usados de {total}'
+DRIVE_HEALTHY = 'menos de {limit} % llena'
+DRIVE_SCALE_HIGH = '100 % llena'
+DRIVE_VALUE = '{percent} % llena'
+DRIVE_REASON = 'El sistema necesita espacio libre para actualizaciones y archivos temporales.'

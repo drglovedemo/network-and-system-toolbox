@@ -5,14 +5,15 @@ from core.language import Plural
 TITLE = 'Storage'
 
 # ----- the page -----
-INTRO = ('Shows what takes up space: pick a drive or a folder, scan it, and the biggest folders and files come first. '
-         'It only reads; it never deletes, moves or changes anything, and nothing is saved.')
 PICK_LABEL = 'Place to scan'
 CHOOSE_FOLDER = 'Choose a folder…'
 CHOOSE_TITLE = 'Choose a folder to scan'
 CHOSEN_FOLDER = 'Folder: {path}'
 DRIVE_ENTRY = '{name} ({total}, {percent} % full)'
 SCAN = 'Scan'
+SCAN_PLACE = 'Scan drive {place}'          # the empty page's button, e.g. 'Scan drive C:'
+SCAN_FOLDER = 'Scan this folder'
+TRY_AGAIN = 'Try again'
 CANCEL = 'Cancel'
 UP = 'Up one level'
 OPEN = 'Open'
@@ -20,9 +21,12 @@ SHOW_IN = 'Show in {manager}'
 MANAGERS = {'windows': 'Explorer', 'mac': 'Finder', 'other': 'the file manager'}
 SCANNING = 'Scanning…'
 PROGRESS = Plural('Scanned 1 folder · {size} so far', 'Scanned {count:,} folders · {size} so far')
-FAILED = 'The scan could not finish. ({detail})'
-CANNOT_OPEN = 'The app could not open {path}. Check that it exists and that you may open it.'
-NOT_YET = 'Nothing is scanned yet. A whole drive can take a few minutes and uses the disk while it runs; you can cancel.'
+FAILED_TITLE = 'The scan could not finish.'
+FAILED_HELP = '{detail} Check that the place still exists and that you may open it, then try again.'
+CANNOT_OPEN = 'The app could not open {path}.'
+EMPTY_TITLE = 'Nothing scanned yet'
+EMPTY_TEXT = ('Scan a drive or a folder to see what takes up the most space. It only reads; a whole drive can take '
+              'a few minutes, and you can cancel.')
 EMPTY_FOLDER = 'Nothing is in this folder.'
 CANCELLED_NOTE = 'The scan was cancelled. Nothing was kept.'
 HEADERS = {'name': 'Name', 'type': 'Type', 'size': 'Size', 'percent': '% of this folder', 'items': 'Items'}
@@ -35,7 +39,7 @@ REVEAL_REASONS = {
     'not_found': 'it is not there any more.',
     'not_supported': 'this computer could not start its file manager.',
 }
-PLACE = 'Now in: {path}'
+PLACE = 'Now in:'                       # before the path of the folder being shown
 
 # ----- the verdict and the numbers under it -----
 DRIVE_FULL = 'Drive {drive} is {percent} % full.'
@@ -51,6 +55,15 @@ UNREADABLE = Plural('1 folder or file could not be read (no permission), so its 
                     '{count} folders or files could not be read (no permission), so their sizes are missing.')
 SKIPPED = Plural('1 shortcut or other drive was skipped, so nothing is counted twice.',
                  '{count} shortcuts or other drives were skipped, so nothing is counted twice.')
-LIMITED_REASON = 'Some folders could not be read, so the numbers can be lower than the drive’s own.'
+
+# ----- the drive row under the verdict (only when a whole drive was scanned and its top is shown) -----
+REPORT_HEADERS = {'status': 'Status', 'check': 'Check', 'result': 'Result', 'range': 'Healthy range',
+                  'where': 'Where it sits'}
+DRIVE_CHECK = 'Drive {drive}'
+DRIVE_USED = '{used} used of {total}'
+DRIVE_HEALTHY = 'under {limit} % full'
+DRIVE_SCALE_HIGH = '100 % full'
+DRIVE_VALUE = '{percent} % full'
+DRIVE_REASON = 'The system needs free room for updates and temporary files.'
 
 language.register(__name__)

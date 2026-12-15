@@ -1,4 +1,6 @@
-"""The report table of this page (DESIGN.md "Report table"): Status | Check | Result | Healthy range | Where it sits,
+"""TEMPORARY (TODO, redesign push 2): replace with the shared ``core.widgets.ReportTable`` and delete this file.
+
+The report table of this page (DESIGN.md "Report table"): Status | Check | Result | Healthy range | Where it sits,
 a strong rule under the header, a rule between rows, the reason (small, muted) under the check for rows that are not
 good, and a range strip where the reading has an honest scale. Built only from the shared widgets; every colour comes
 from the style sheet or is read while painting, so a light/dark switch needs nothing here.
