@@ -262,3 +262,18 @@ def test_a_reading_that_breaks_shows_a_plain_message(qtbot, make_page):
     page.show()
     qtbot.waitUntil(lambda: page.problem.isVisibleTo(page), timeout=5000)
     assert page.problem.text().startswith(texts.READ_FAILED.split('(')[0])
+
+
+@pytest.mark.parametrize('seconds, interval', [(0.01, 5.0), (1.0, 5.0), (2.0, 10.0), (3.0, 15.0), (20.0, 30.0)])
+def test_slow_readings_space_the_next_ones_out(seconds, interval):
+    assert logic.next_interval(seconds) == interval          # a Mac's 1-3 s system_profiler is not run most of the time
+
+
+def test_the_page_waits_longer_after_a_slow_reading(qtbot, make_page):
+    clock = iter([100.0, 103.0, 200.0, 200.01])               # the first reading takes 3 s, the second is quick
+    page = make_page(FakeSystem(link()))
+    page.clock = lambda: next(clock)
+    page._read()
+    assert page.ticker.interval == 15.0
+    page._read()
+    assert page.ticker.interval == logic.INTERVAL

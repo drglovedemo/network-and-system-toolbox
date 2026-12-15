@@ -5,6 +5,8 @@ saved.
 """
 from __future__ import annotations
 
+import time
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QAbstractItemView, QGridLayout, QHBoxLayout, QHeaderView, QProgressBar, QScrollArea,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
@@ -109,8 +111,14 @@ class WifiPage(QWidget):
 
     # ----- runs on the ticker's thread -----
 
+    clock = staticmethod(time.monotonic)    # tests put a fake clock on the page
+
     def _read(self):
-        return logic.read(self.ctx.platform)
+        began = self.clock()
+        try:
+            return logic.read(self.ctx.platform)
+        finally:                            # a slow reading (a Mac) spaces the next ones out
+            self.ticker.interval = logic.next_interval(self.clock() - began)
 
     # ----- the ticker runs only while the page is visible -----
 

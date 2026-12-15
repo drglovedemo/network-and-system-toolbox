@@ -31,7 +31,17 @@ from . import texts
 COUNTS_FROM = -82           # dBm: radios at least this strong make Wi-Fi devices wait for each other
 CROWDED = 3                 # other radios on (or, on 2.4 GHz, overlapping) your channel → crowded
 OVERLAP_2_4 = 4             # 2.4 GHz channels this close or closer overlap (20 MHz wide, 5 MHz apart)
-INTERVAL = 5.0              # seconds between link readings while the page is visible
+INTERVAL = 5.0              # seconds between link readings while the page is visible (at least)
+SLOW_READ_FACTOR = 5        # a slow reading (a Mac's system_profiler: 1-3 s) waits this many times its own length
+LONGEST_INTERVAL = 30.0     # but never longer than this between readings
+
+
+
+def next_interval(seconds_taken: float) -> float:
+    """Seconds until the next link reading: the usual 5 s, longer when a reading itself is slow (a Mac takes 1-3 s per
+    reading, so the program is not kept running most of the time), at most 30 s."""
+    return min(LONGEST_INTERVAL, max(INTERVAL, SLOW_READ_FACTOR * max(0.0, seconds_taken)))
+
 
 # The channels worth suggesting: on 2.4 GHz the three that do not overlap; on 5 GHz the common ones every device
 # supports without radar checks (DFS). 6 GHz: no suggestion (few neighbours use it yet).
