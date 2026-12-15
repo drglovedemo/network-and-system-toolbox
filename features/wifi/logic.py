@@ -13,7 +13,8 @@ Thresholds (named constants below):
 - Crowding: only radios heard at -82 dBm or stronger count. That is the level at which Wi-Fi devices must wait for
   each other before sending (the 802.11 rule for a 20 MHz channel); weaker ones barely slow you down. 3 or more such
   other radios sharing your channel (on 2.4 GHz also overlapping it: channels less than 5 apart overlap) = crowded
-  (warning). Crowding slows Wi-Fi down but does not break it, so it is never critical.
+  (warning). Crowding slows Wi-Fi down but does not break it, so it is never critical. Your router's own extra networks
+  (guest, smart-home, mesh: same channel, within OWN_RADIO_DB of your strength) are not counted.
 """
 from __future__ import annotations
 
@@ -67,6 +68,7 @@ class ChannelRow:
     strongest: int | None           # dBm of the strongest of them
     yours: bool = False
     overlaps: bool = False          # 2.4 GHz: overlaps your channel
+    own: int = 0                    # your router's own extra networks on this channel (not in ``others``)
 
 
 @dataclass(frozen=True)
@@ -94,6 +96,10 @@ def scan(system):
 
 def reason_text(reason: str, system_name: str = '') -> str:
     """The plain sentence for an Unavailable reason (Location: where to allow it on this system)."""
+    if reason == platforms.WIFI_LOCATION and system_name == 'mac':
+        # The app never asks macOS for Location itself (it reads system_profiler), so it may not be listed under
+        # Location Services: this sentence stays true either way.
+        return texts.LOCATION_MAC
     if reason == platforms.WIFI_LOCATION:
         return texts.REASONS[reason].format(where=texts.LOCATION_WHERE.get(system_name, texts.LOCATION_WHERE['other']))
     return texts.REASONS.get(reason, texts.REASONS[platforms.NOT_SUPPORTED])
@@ -113,11 +119,41 @@ def overlap(band: str, channel: int, other_band: str, other: int) -> bool:
     return channel == other
 
 
+# Your router's own extra networks. One router radio usually sends 2 to 4 networks on the same channel (main, guest,
+# smart-home, a mesh link), all at the same strength because they come from the same antenna. They move with the router
+# when you change its channel, so counting them as "other networks" would call a quiet channel crowded and give advice
+# that cannot help. Names and hardware addresses are never read (owner's decision), so they cannot be grouped by
+# name: instead, a radio on exactly your channel and band whose strength is within OWN_RADIO_DB of yours is taken as
+# your router's own and not counted. The Mac already lists one entry per network name, so it gets the same rule and
+# both systems count the same thing against CROWDED. Rare cost: a neighbour heard at exactly your strength on your
+# channel is not counted either (one network less, never more).
+OWN_RADIO_DB = 2
+
+
+def _yours(networks) -> WifiNetwork | None:
+    return next((n for n in networks if n.current), None)
+
+
+def own_radio(network: WifiNetwork, ours: WifiNetwork | None) -> bool:
+    """Probably one of your router's own extra networks (see OWN_RADIO_DB)."""
+    return (ours is not None and not network.current and ours.rssi is not None and network.rssi is not None
+            and network.band == ours.band and network.channel == ours.channel
+            and abs(network.rssi - ours.rssi) <= OWN_RADIO_DB)
+
+
+def own_radios(networks) -> list[WifiNetwork]:
+    ours = _yours(networks)
+    return [n for n in networks if own_radio(n, ours)]
+
+
 def others(networks, band: str | None, channel: int | None) -> list[WifiNetwork]:
-    """The other radios loud enough to matter on (or overlapping) this channel. Yours is not counted."""
+    """The other radios loud enough to matter on (or overlapping) this channel. Yours and your router's own extra
+    networks are not counted."""
     if band is None or channel is None:
         return []
-    return [n for n in networks if not n.current and counts(n) and overlap(band, channel, n.band, n.channel)]
+    ours = _yours(networks)
+    return [n for n in networks if not n.current and not own_radio(n, ours) and counts(n)
+            and overlap(band, channel, n.band, n.channel)]
 
 
 def quietest(networks, band: str | None, channel: int | None) -> int | None:
@@ -132,11 +168,15 @@ def quietest(networks, band: str | None, channel: int | None) -> int | None:
 
 
 def channel_rows(networks, band: str | None, channel: int | None) -> tuple[ChannelRow, ...]:
-    """One row per channel where radios were heard (yours included even if alone), sorted by band and channel."""
-    heard = Counter((n.band, n.channel) for n in networks if not n.current)
+    """One row per channel where radios were heard (yours included even if alone), sorted by band and channel. Your
+    router's own extra networks are not counted as others: your row says how many there are."""
+    ours = _yours(networks)
+    own = len(own_radios(networks))
+    theirs = [n for n in networks if not n.current and not own_radio(n, ours)]
+    heard = Counter((n.band, n.channel) for n in theirs)
     loudest: dict = {}
-    for n in networks:
-        if not n.current and n.rssi is not None:
+    for n in theirs:
+        if n.rssi is not None:
             key = (n.band, n.channel)
             loudest[key] = max(loudest.get(key, n.rssi), n.rssi)
     keys = set(heard)
@@ -147,8 +187,16 @@ def channel_rows(networks, band: str | None, channel: int | None) -> tuple[Chann
         mine = (key == (band, channel))
         rows.append(ChannelRow(key[0], key[1], heard.get(key, 0), loudest.get(key), mine,
                                not mine and band is not None and channel is not None and band == BAND_2_4
-                               and overlap(band, channel, *key)))
+                               and overlap(band, channel, *key),
+                               own if ours is not None and key == (ours.band, ours.channel) else 0))
     return tuple(rows)
+
+
+def channel_note(row: ChannelRow) -> str:
+    """The channel table's last column: 'Your channel' (with your router's own extra networks), 'Overlaps yours'."""
+    if row.yours:
+        return texts.YOUR_CHANNEL_OWN.format(count=row.own) if row.own else texts.YOUR_CHANNEL
+    return texts.OVERLAPS_YOURS if row.overlaps else ''
 
 
 def _band_words(band: str | None) -> str:
@@ -244,10 +292,32 @@ def judge(details, scanned=None, system_name: str = '') -> Snapshot:
         verdict = Verdict(Status.LIMITED, texts.SIGNAL_NOT_REPORTED)
     elif isinstance(scanned, tuple) and channel is not None and band is not None:
         verdict = Verdict(Status.GOOD, texts.ALL_GOOD.format(signal=details.link.signal))
+    elif scanned is not None:                       # scanned, but the crowding could not be judged: no "Click Scan"
+        verdict = Verdict(Status.GOOD, texts.GOOD_SIGNAL_UNCHECKED.format(signal=details.link.signal))
     else:
         verdict = Verdict(Status.GOOD, texts.GOOD_SIGNAL.format(signal=details.link.signal))
     return Snapshot(verdict, advice, tuple(rows), channel_rows(networks, band, channel) if networks else (),
                     scanned is not None)
+
+
+def link_key(scanned, details) -> tuple | None:
+    """(channel, band) the scan was judged against: its own ``current`` radio when it marked one, else the link
+    reading's. None when neither is known."""
+    ours = _yours(scanned) if isinstance(scanned, tuple) else None
+    if ours is not None:
+        return ours.channel, ours.band
+    if isinstance(details, WifiDetails) and details.channel is not None:
+        return details.channel, details.band
+    return None
+
+
+def scan_outdated(key: tuple | None, details) -> bool:
+    """True when the link has moved to another channel or band since the scan (``key`` from ``link_key``): the scan's
+    mark of your radio no longer fits, so it would count your own radio as another network."""
+    if key is None or not isinstance(details, WifiDetails) or details.channel is None:
+        return False
+    channel, band = key
+    return details.channel != channel or (band is not None and details.band is not None and details.band != band)
 
 
 def strength_words(rssi: int | None) -> str:

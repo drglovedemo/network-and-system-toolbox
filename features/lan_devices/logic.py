@@ -9,6 +9,12 @@ the computer ask the network "who has this address?". Every device that is there
 firewall ignores pings), so the computer's neighbour table (``platform.neighbours``) then lists it. Addresses not found
 after the first round get a second hello. Names come from the network (``platform.host_name``), when it has one.
 
+A device that left a few minutes ago can still have an entry in the table. Where the table says whether an entry was
+confirmed (Windows: ``platform.confirms_neighbours``), the table is read once more CONFIRM_AFTER seconds after the first
+hellos (the name lookups run meanwhile) and only devices that answered stay. By then the computer has re-checked every
+old entry it sent a hello to (5 s wait + 3 one-second checks) and marked a device that is gone as unreachable. Where it
+cannot say (a Mac's ``arp``, entries kept up to about 20 minutes), the result says so in a note.
+
 Hardware (MAC) addresses are only shown on screen: nothing is saved, logged or sent anywhere.
 """
 from __future__ import annotations
@@ -18,7 +24,7 @@ from concurrent.futures import ThreadPoolExecutor, wait as wait_for
 from dataclasses import dataclass
 from ipaddress import IPv4Address, IPv4Network, ip_network
 
-from core.platform import NOT_SUPPORTED, HomeNetwork, Unavailable
+from core.platform import LOCAL_NETWORK, NOT_SUPPORTED, HomeNetwork, Unavailable
 from core.verdict import Status, Verdict
 
 from . import texts
@@ -33,6 +39,8 @@ LAST_WAIT = 1.5                 # seconds for the answers to the second round
 NAME_WORKERS = 16
 NAME_SECONDS = 5.0              # names that take longer are left out ("No name")
 STEP = 0.1                      # how often a wait looks at Cancel
+CONFIRM_AFTER = 9.0             # seconds after the first hellos: Windows has re-checked old entries (5 s + 3 × 1 s)
+RETRY_WAIT = 2.0                # a Mac refusing the first send (its permission question just appeared): try once more
 
 # Roles of a row.
 THIS_COMPUTER, ROUTER, OTHER = 'this_computer', 'router', 'other'
@@ -112,8 +120,9 @@ def say_hello(system, addresses, *, check, sleep, progress=None, start=0.0, end=
         system.touch(address)
 
 
-def met(system, plan: Plan) -> dict[str, str] | Unavailable:
-    """address → hardware address of the neighbours on the scanned network (its first and last address left out)."""
+def met(system, plan: Plan, keep=()) -> dict[str, str] | Unavailable:
+    """address → hardware address of the neighbours on the scanned network (its first and last address left out), plus
+    the addresses in ``keep`` wherever they are (the router of a network bigger than the scanned part)."""
     found = system.neighbours()
     if isinstance(found, Unavailable):
         return found
@@ -124,7 +133,7 @@ def met(system, plan: Plan) -> dict[str, str] | Unavailable:
             address = IPv4Address(neighbour.address)
         except ValueError:
             continue
-        if address in plan.network and address not in edges:
+        if (address in plan.network and address not in edges) or str(address) in keep:
             table[str(address)] = neighbour.hardware
     return table
 
@@ -171,9 +180,13 @@ def limited(reason: str) -> Result:
                   texts.HELP.get(reason, ''), ())
 
 
-def judge(devices, plan: Plan) -> Result:
+def judge(devices, plan: Plan, confirmed: bool = False) -> Result:
+    """``confirmed``: devices that left were already taken out (see the module's notes); otherwise the note says they
+    may still be listed."""
     rows = tuple(sorted((row_of(device) for device in devices), key=lambda row: row.sort))
     notes = [texts.NOTE_ASLEEP]
+    if not confirmed:
+        notes.append(texts.NOTE_RECENT)
     if plan.capped:
         notes.append(texts.NOTE_CAPPED.format(network=str(plan.network)))
     return Result(Verdict(Status.GOOD, texts.FOUND.format(count=len(rows))), ' '.join(notes), rows)
@@ -193,21 +206,27 @@ def run(system, *, check=None, progress=None, sleep=time.sleep, clock=time.monot
     if isinstance(plan, Unavailable):
         return limited(plan.reason)
     first = system.touch(home.gateway)                  # the router is surely there: a refusal here is the system's
+    if isinstance(first, Unavailable) and first.reason == LOCAL_NETWORK:
+        # macOS refuses the very first send while its Local Network question is still on screen: one more try
+        pause(RETRY_WAIT)
+        first = system.touch(home.gateway)
     if isinstance(first, Unavailable):
         return limited(first.reason)
 
     addresses = [a for a in targets(plan, home) if a != home.gateway]
     say_hello(system, addresses, check=check, sleep=sleep, progress=progress, start=2, end=30)
+    greeted = clock()
     progress(30, texts.STAGE_LISTEN)
     pause(FIRST_WAIT)
-    table = met(system, plan)
+    keep = (home.gateway,)
+    table = met(system, plan, keep)
     if isinstance(table, Unavailable):
         return limited(table.reason)
     missing = [a for a in addresses if a not in table]
     say_hello(system, missing, check=check, sleep=sleep, progress=progress, start=40, end=55)
     progress(55, texts.STAGE_LISTEN)
     pause(LAST_WAIT)
-    again = met(system, plan)
+    again = met(system, plan, keep)
     if not isinstance(again, Unavailable):
         table.update(again)
 
@@ -218,8 +237,17 @@ def run(system, *, check=None, progress=None, sleep=time.sleep, clock=time.monot
         found.append(home.gateway)                      # the router is there even when the table forgot it
     names = find_names(system, found, check=check, clock=clock)
     check()
+    confirmed = False
+    if getattr(system, 'confirms_neighbours', False):
+        progress(90, texts.STAGE_CONFIRM)
+        pause(max(0.0, CONFIRM_AFTER - (clock() - greeted)))
+        still = system.neighbours(answered=True)
+        if not isinstance(still, Unavailable):
+            confirmed = True
+            answered = {neighbour.address for neighbour in still}
+            found = [found[0], *(a for a in found[1:] if a in answered or a == home.gateway)]
     devices = [Device(home.address, home.hardware, names.get(home.address, ''), THIS_COMPUTER)]
     devices += [Device(address, table.get(address, ''), names.get(address, ''),
                        ROUTER if address == home.gateway else OTHER) for address in found[1:]]
     progress(100, texts.STAGE_NAMES)
-    return judge(devices, plan)
+    return judge(devices, plan, confirmed)

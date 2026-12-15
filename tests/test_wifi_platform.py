@@ -14,7 +14,7 @@ from core.platform import (BAND_2_4, BAND_5, BAND_6, NO_WIFI, NOT_SUPPORTED, WIF
 from core.platform.common import BasePlatform
 from core.platform.mac import parse_airport_details, parse_airport_scan, parse_channel
 from core.platform.windows import (WindowsPlatform, WlanNetworks, WlanReading, _bss_structures, networks_from_answer,
-                                   wifi_scan_marked)
+                                   wifi_from_reading, wifi_scan_marked)
 from tests.test_network_platform import AIRPORT, FakeIpHelper, make_mac
 
 
@@ -48,6 +48,14 @@ class FakeWlan:
 
     def read(self):
         return self.reading
+
+    def read_details(self):                 # the real one asks all three on one handle
+        self.details_reads = getattr(self, 'details_reads', 0) + 1
+        if self.error:
+            raise self.error
+        if self.reading is None:
+            return None, None, None
+        return self.reading, self.channel, self.cached if self.channel else None
 
     def read_channel(self):
         if self.error:
@@ -212,3 +220,66 @@ def test_every_wifi_platform_answers_the_new_questions(fake_ps):
         assert callable(system.wifi_details) and callable(system.wifi_scan)
     other = BasePlatform(ps=fake_ps)                                # other systems: the tool says "not supported"
     assert other.wifi_details() == other.wifi_scan() == Unavailable(NOT_SUPPORTED)
+
+
+# ----- Wi-Fi switched off, and one handle per reading -----
+
+@pytest.mark.parametrize('status', [0x80342002, 5023])
+def test_windows_wifi_switched_off_reads_as_no_wifi_not_unsupported(fake_ps, status):
+    # ERROR_NDIS_DOT11_POWER_STATE_INVALID / ERROR_INVALID_STATE: the radio is off
+    assert networks_from_answer(WlanNetworks(status)) == Unavailable(NO_WIFI)
+    assert wifi_from_reading(WlanReading(status)) == Unavailable(NO_WIFI)
+    assert windows(fake_ps, FakeWlan(reading=None, scanned=WlanNetworks(status))).wifi_scan() == Unavailable(NO_WIFI)
+
+
+def test_windows_reading_asks_the_wifi_library_once(fake_ps):
+    wlan = FakeWlan()
+    assert windows(fake_ps, wlan).wifi_details() == WifiDetails(WifiLink(70, -65, 866.7), 36, BAND_5)
+    assert wlan.details_reads == 1
+
+
+class _FakeWlanDll:
+    """Just enough of wlanapi.dll for ``WlanApi.read_details``: counts the handles opened and closed."""
+
+    def __init__(self):
+        self.opened = self.closed = 0
+        from core.platform.windows import _wlan_structures
+        _, list_type, _ = _wlan_structures()
+        self.listing = list_type()
+        self.listing.dwNumberOfItems = 1
+        self.listing.InterfaceInfo[0].isState = 1
+        self.channel = ctypes.c_ulong(6)
+
+    def WlanOpenHandle(self, version, reserved, negotiated, handle):
+        self.opened += 1
+        return 0
+
+    def WlanCloseHandle(self, handle, reserved):
+        self.closed += 1
+        return 0
+
+    def WlanEnumInterfaces(self, handle, reserved, found):
+        found._obj.value = ctypes.addressof(self.listing)
+        return 0
+
+    def WlanQueryInterface(self, handle, guid, opcode, reserved, size, data, kind):
+        if opcode == 8:
+            data._obj.value = ctypes.addressof(self.channel)
+            return 0
+        return 87                           # the link itself: refused here (rssi too)
+
+    def WlanGetNetworkBssList(self, *args):
+        return 87
+
+    def WlanFreeMemory(self, pointer):
+        pass
+
+
+def test_the_real_reading_code_opens_one_handle_per_reading():
+    from core.platform.windows import WlanApi
+    api = WlanApi()
+    api._dll = _FakeWlanDll()
+    api._scan_ready = True
+    reading, channel, cached = api.read_details()
+    assert channel == 6 and cached == WlanNetworks(87) and reading.status == 87
+    assert (api._dll.opened, api._dll.closed) == (1, 1)

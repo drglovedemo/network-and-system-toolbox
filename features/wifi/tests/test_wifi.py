@@ -91,7 +91,7 @@ def test_crowded_2_4ghz_counts_overlapping_channels_and_suggests_5ghz_or_a_free_
 
 
 def test_when_every_channel_is_busy_the_advice_says_so():
-    nets = tuple(net(ch, BAND_2_4) for ch in (1, 1, 1, 6, 6, 6, 11, 11, 11)) + (net(6, BAND_2_4, current=True),)
+    nets = tuple(net(ch, BAND_2_4) for ch in (1, 1, 1, 6, 6, 6, 11, 11, 11)) + (net(6, BAND_2_4, -50, current=True),)
     assert logic.judge(link(channel=6, band=BAND_2_4), nets).advice == texts.ADVICE_CROWDED_2_4_ANY
     nets = tuple(net(ch) for ch in (36, 40, 44, 48, 149, 153, 157, 161) for _ in range(3))
     assert logic.judge(link(), nets).advice == texts.ADVICE_CROWDED_ANY
@@ -128,7 +128,7 @@ def test_a_scan_that_hears_nothing():
 
 def test_an_unknown_channel_skips_the_crowding_check():
     found = logic.judge(WifiDetails(WifiLink(80, -60, 400.0)), CROWDED_5)
-    assert found.verdict.text == texts.GOOD_SIGNAL.format(signal=80)
+    assert found.verdict.text == texts.GOOD_SIGNAL_UNCHECKED.format(signal=80)      # scanned: no "Click Scan"
     assert row(found, 'channel').value == texts.NOT_READ
 
 
@@ -140,7 +140,14 @@ def test_no_wifi(in_language):
     assert [r.key for r in found.rows] == ['signal']
 
 
-@pytest.mark.parametrize('system, where', [('windows', 'windows'), ('mac', 'mac'), ('other', 'other'), ('', 'other')])
+def test_mac_location_advice_is_true_whether_or_not_the_app_is_listed(in_language):
+    # the app never asks macOS for Location itself, so it may not be listed under Location Services
+    found = logic.judge(Unavailable(WIFI_LOCATION), None, 'mac')
+    assert found.verdict.status == Status.LIMITED and found.verdict.text == texts.LOCATION_MAC
+    assert 'mac' not in texts.LOCATION_WHERE
+
+
+@pytest.mark.parametrize('system, where', [('windows', 'windows'), ('other', 'other'), ('', 'other')])
 def test_location_refused_is_limited_and_says_where_to_allow_it(in_language, system, where):
     found = logic.judge(Unavailable(WIFI_LOCATION), None, system)
     assert found.verdict.status == Status.LIMITED
@@ -154,6 +161,9 @@ def test_a_scan_refused_keeps_the_link_verdict_and_marks_the_channel_limited():
     channel = row(found, 'channel')
     assert channel.verdict.status == Status.LIMITED and texts.LOCATION_WHERE['windows'] in channel.verdict.text
     assert found.scanned and found.channels == ()
+    # the headline does not invite another Scan: it says the crowding could not be checked
+    assert found.verdict.text == texts.GOOD_SIGNAL_UNCHECKED.format(signal=80)
+    assert found.verdict.text != texts.GOOD_SIGNAL.format(signal=80)
 
 
 def test_a_platform_without_the_questions_is_not_supported():
@@ -289,3 +299,70 @@ def test_a_long_verdict_keeps_its_full_height_in_a_short_window(qtbot, make_page
     for words in (page.verdict, page.advice):
         if words.isVisible():
             assert words.height() >= words.heightForWidth(words.width())
+
+
+# ----- your router's own extra networks (guest, smart-home, mesh) -----
+
+def test_your_routers_own_extra_networks_do_not_make_the_channel_crowded(in_language):
+    # Windows lists every radio identity: main (ours) + guest + smart-home at the same strength, a mesh point, a neighbour
+    nets = (net(36, rssi=-50, current=True), net(36, rssi=-50), net(36, rssi=-52), net(36, rssi=-66),
+            net(36, rssi=-75))
+    found = logic.judge(link(rssi=-50), nets)
+    assert found.verdict.status == Status.GOOD and not found.advice
+    assert row(found, 'channel').detail.endswith(texts.SHARED.format(count=2))
+    mine = next(c for c in found.channels if c.yours)
+    assert (mine.others, mine.own) == (2, 2)
+    assert logic.channel_note(mine) == texts.YOUR_CHANNEL_OWN.format(count=2)
+
+
+def test_a_neighbour_a_bit_weaker_than_yours_still_counts():
+    nets = (net(36, rssi=-50, current=True), net(36, rssi=-53), net(36, rssi=-60), net(36, rssi=-70))
+    found = logic.judge(link(rssi=-50), nets)
+    assert found.verdict.status == Status.WARNING                     # 3 dB away is not your router's own
+    assert logic.own_radios(nets) == []
+
+
+def test_own_networks_need_your_exact_channel_and_band():
+    nets = (net(6, BAND_2_4, -50, current=True), net(6, BAND_2_4, -51), net(5, BAND_2_4, -50), net(6, BAND_6, -50))
+    assert logic.own_radios(nets) == [net(6, BAND_2_4, -51)]
+    assert logic.own_radios((net(6, BAND_2_4, -50),)) == []          # nothing marked as yours: nothing taken out
+
+
+# ----- the scan gets old when the link moves -----
+
+def test_a_scan_is_outdated_when_the_link_moves_channel_or_band():
+    key = logic.link_key(CROWDED_5, link(channel=149))       # the scan's own mark wins over the reading
+    assert key == (36, BAND_5)
+    assert not logic.scan_outdated(key, link())
+    assert logic.scan_outdated(key, link(channel=149))
+    assert logic.scan_outdated((1, BAND_2_4), link(channel=1, band=BAND_6))
+    assert not logic.scan_outdated(key, Unavailable(NO_WIFI))       # Wi-Fi off: nothing to compare
+    assert not logic.scan_outdated(None, link())
+    assert logic.link_key(Unavailable(WIFI_LOCATION), link()) == (36, BAND_5)
+
+
+def test_the_page_drops_a_scan_when_the_link_moves(qtbot, make_page, in_language):
+    system = FakeSystem(link(), CROWDED_5)
+    page = make_page(system)
+    shown(qtbot, page)
+    page.scan_button.click()
+    qtbot.waitUntil(lambda: page.scan_button.isEnabled() and page.scanned is not None, timeout=5000)
+    page.apply_reading(link())                                       # same channel: the scan stays
+    assert page.scanned is not None
+    page.apply_reading(link(channel=149))                            # roamed to another channel
+    assert page.scanned is None and page.message.text() == texts.SCAN_OUTDATED
+    assert page.verdict.text() == texts.GOOD_SIGNAL.format(signal=80)
+    assert not page.table.isVisibleTo(page)
+
+
+def test_a_scan_failure_stays_on_screen_after_the_next_reading(qtbot, make_page):
+    class ScanBreaks(FakeSystem):
+        def wifi_scan(self):
+            raise OSError('driver')
+    page = make_page(ScanBreaks(link()))
+    shown(qtbot, page)
+    page.scan_button.click()
+    qtbot.waitUntil(lambda: page.scan_problem.isVisibleTo(page), timeout=5000)
+    assert page.scan_problem.text().startswith(texts.SCAN_FAILED.split('(')[0]) and page.scan_button.isEnabled()
+    page.apply_reading(link())                                       # the next 5-s reading
+    assert page.scan_problem.isVisibleTo(page)

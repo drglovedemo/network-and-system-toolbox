@@ -221,6 +221,8 @@ WLAN_CONNECTED = 1                      # wlan_interface_state_connected
 OPCODE_CURRENT_CONNECTION = 7           # wlan_intf_opcode_current_connection: signal quality and link speed
 OPCODE_RSSI = 0x10000102                # wlan_intf_opcode_rssi: signal strength in dBm
 ERROR_ACCESS_DENIED = 5                 # Windows 11 answers this when apps may not use Location (Wi-Fi details)
+# The adapter's radio is switched off (Wi-Fi turned off): a scan or a radio list answers one of these.
+ERROR_RADIO_OFF = (0x80342002, 5023)    # ERROR_NDIS_DOT11_POWER_STATE_INVALID, ERROR_INVALID_STATE
 
 
 class WlanReading(NamedTuple):
@@ -397,19 +399,46 @@ class WlanApi:
         finally:
             dll.WlanCloseHandle(handle, None)
 
+    def _channel(self, dll, handle, guid) -> int | None:
+        import ctypes
+        status, data = self._query(dll, handle, guid, OPCODE_CHANNEL_NUMBER)
+        if status != 0 or not data.value:
+            return None
+        try:
+            return int(ctypes.c_ulong.from_address(data.value).value) or None
+        finally:
+            dll.WlanFreeMemory(data)
+
     def read_channel(self) -> int | None:
         """The channel number of the connected Wi-Fi link, or None (not connected, or not told)."""
-        import ctypes
+        return self._on_interface(self._channel)
 
+    def read_details(self):
+        """(link reading, channel, the adapter's last list of radios) of the connected Wi-Fi adapter, all on one handle
+        (the page asks this every 5 s): (None, None, None) when no Wi-Fi adapter is connected. Nothing is sent."""
         def ask(dll, handle, guid):
-            status, data = self._query(dll, handle, guid, OPCODE_CHANNEL_NUMBER)
-            if status != 0 or not data.value:
-                return None
-            try:
-                return int(ctypes.c_ulong.from_address(data.value).value) or None
-            finally:
-                dll.WlanFreeMemory(data)
-        return self._on_interface(ask)
+            channel = self._channel(dll, handle, guid)
+            return self._link(dll, handle, guid), channel, (self._bss_list(dll, handle, guid) if channel else None)
+        return self._on_interface(ask) or (None, None, None)
+
+    def _bss_list(self, dll, handle, guid) -> WlanNetworks:
+        """The radios the adapter has heard (its last list): only each one's frequency and strength."""
+        import ctypes
+        entry_type, bss_list_type = _bss_structures()
+        found = ctypes.c_void_p()
+        status = dll.WlanGetNetworkBssList(handle, ctypes.byref(guid), None, DOT11_BSS_TYPE_ANY, False, None,
+                                           ctypes.byref(found))
+        if status != 0 or not found.value:
+            return WlanNetworks(status or 1)
+        try:
+            listing = ctypes.cast(found, ctypes.POINTER(bss_list_type)).contents
+            count = int(listing.dwNumberOfItems)
+            entries = ctypes.cast(ctypes.addressof(listing.wlanBssEntries),
+                                  ctypes.POINTER(entry_type * count)).contents if count else []
+            heard = tuple((int(entry.ulChCenterFrequency), int(entry.lRssi)) for entry in entries)
+        finally:
+            dll.WlanFreeMemory(found)
+        return WlanNetworks(0, heard)
 
     def networks(self, scan: bool = False, wait=None) -> WlanNetworks | None:
         """The radios the adapter has heard: its last list (``scan=False``, nothing is sent), or a fresh one (``scan``:
@@ -417,7 +446,6 @@ class WlanApi:
         Only each radio's frequency and strength are read, never its name or hardware address."""
         import ctypes
         import time
-        entry_type, bss_list_type = _bss_structures()
 
         def ask(dll, handle, guid):
             if scan:
@@ -425,20 +453,7 @@ class WlanApi:
                 if status != 0:
                     return WlanNetworks(status)
                 (wait or time.sleep)(SCAN_WAIT)
-            found = ctypes.c_void_p()
-            status = dll.WlanGetNetworkBssList(handle, ctypes.byref(guid), None, DOT11_BSS_TYPE_ANY, False, None,
-                                               ctypes.byref(found))
-            if status != 0 or not found.value:
-                return WlanNetworks(status or 1)
-            try:
-                listing = ctypes.cast(found, ctypes.POINTER(bss_list_type)).contents
-                count = int(listing.dwNumberOfItems)
-                entries = ctypes.cast(ctypes.addressof(listing.wlanBssEntries),
-                                      ctypes.POINTER(entry_type * count)).contents if count else []
-                heard = tuple((int(entry.ulChCenterFrequency), int(entry.lRssi)) for entry in entries)
-            finally:
-                dll.WlanFreeMemory(found)
-            return WlanNetworks(0, heard)
+            return self._bss_list(dll, handle, guid)
         return self._on_interface(ask, any_state=scan)
 
 
@@ -474,7 +489,7 @@ def _bss_structures():
 
 def networks_from_answer(answer: WlanNetworks | None):
     """A ``WlanApi.networks`` answer → a tuple of WifiNetwork, or Unavailable with the reason."""
-    if answer is None:
+    if answer is None or answer.status in ERROR_RADIO_OFF:          # no adapter, or its radio is switched off
         return Unavailable(NO_WIFI)
     if answer.status == ERROR_ACCESS_DENIED:
         return Unavailable(WIFI_LOCATION)
@@ -508,7 +523,7 @@ def wifi_scan_marked(networks, details) -> tuple:
 
 def wifi_from_reading(reading: WlanReading | None):
     """A WlanApi reading → WifiLink, or Unavailable with the reason."""
-    if reading is None:
+    if reading is None or reading.status in ERROR_RADIO_OFF:
         return Unavailable(NO_WIFI)
     if reading.status == ERROR_ACCESS_DENIED:
         return Unavailable(WIFI_LOCATION)
@@ -663,14 +678,16 @@ class WindowsPlatform(BasePlatform):
 
     neighbour_table = None          # a NeighbourTable, made on first use; tests put a fake with ``read()`` here
 
-    def neighbours(self):
+    confirms_neighbours = True              # the table's state says which entries were just confirmed
+
+    def neighbours(self, answered: bool = False):
         if self.neighbour_table is None:
             self.neighbour_table = NeighbourTable()
         try:
             rows = self.neighbour_table.read()
         except (OSError, AttributeError):
             return Unavailable(NOT_SUPPORTED)
-        return neighbours_from_rows(rows)
+        return neighbours_from_rows(rows, answered)
 
     # ----- M7 Wi-Fi: channel, band and nearby radios -----
 
@@ -678,16 +695,17 @@ class WindowsPlatform(BasePlatform):
         """The Wi-Fi link with its channel and band (a WifiDetails), or Unavailable like ``wifi_link``. The band comes
         from the adapter's last list of radios heard (no new scan): the radio on our channel closest in strength;
         without one it is guessed from the channel number."""
-        link = self.wifi_link()
+        try:
+            reading, channel, cached = self.wlan.read_details()       # one handle for the whole reading
+        except (OSError, AttributeError):       # a library without the channel / list functions: the link alone
+            link = self.wifi_link()
+            return link if isinstance(link, Unavailable) else WifiDetails(link)
+        link = wifi_from_reading(reading)
         if isinstance(link, Unavailable):
             return link
-        try:
-            channel = self.wlan.read_channel()
-            heard = networks_from_answer(self.wlan.networks(scan=False)) if channel else ()
-        except (OSError, AttributeError):
-            return WifiDetails(link)
+        heard = networks_from_answer(cached) if channel and cached is not None else ()
         ours = _closest(heard, channel, link.rssi) if channel and not isinstance(heard, Unavailable) else None
-        return WifiDetails(link, channel, ours.band if ours else band_guess(channel))
+        return WifiDetails(link, channel or None, ours.band if ours else band_guess(channel))
 
     def wifi_scan(self):
         """One scan for nearby Wi-Fi radios (only when the owner asks: it takes about 4 s), as a tuple of WifiNetwork
@@ -825,6 +843,7 @@ class WindowsPlatform(BasePlatform):
 # ----- M7 Home devices: the neighbour table (IP Helper's GetIpNetTable2, numbers only: no text, no language) -----
 AF_INET = 2
 NL_UNREACHABLE, NL_INCOMPLETE = 0, 1        # NL_NEIGHBOR_STATE values that mean "nobody answered (yet)"
+NL_REACHABLE, NL_PERMANENT = 5, 6           # confirmed just now (or fixed). Probe 2 / Delay 3 / Stale 4: an older entry
 
 
 def _neighbour_row_type():
@@ -870,13 +889,16 @@ class NeighbourTable:
             dll.FreeMibTable(table)
 
 
-def neighbours_from_rows(rows) -> list[Neighbour]:
+def neighbours_from_rows(rows, answered: bool = False) -> list[Neighbour]:
     """The entries of a device that answered: a state other than unreachable / incomplete and a real hardware
-    address (broadcast and multicast entries left out)."""
+    address (broadcast and multicast entries left out). ``answered``: only entries confirmed just now (reachable or
+    permanent), so a device that left and is still being re-checked (stale / delay / probe) is left out."""
     found = []
     for address, raw, state in rows:
         hardware = hardware_text(raw)
         if state in (NL_UNREACHABLE, NL_INCOMPLETE) or not unicast_hardware(hardware):
+            continue
+        if answered and state not in (NL_REACHABLE, NL_PERMANENT):
             continue
         found.append(Neighbour(address, hardware))
     return found

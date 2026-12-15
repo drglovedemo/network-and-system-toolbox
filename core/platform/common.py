@@ -373,9 +373,12 @@ class BasePlatform:
         """What a refused hello means on this system (the Mac says LOCAL_NETWORK for some errors)."""
         return False
 
-    def neighbours(self):
+    confirms_neighbours = False             # True where neighbours(answered=True) can leave out devices that left
+
+    def neighbours(self, answered: bool = False):
         """The devices this computer has recently met on its networks (its neighbour / ARP table), as a list of
-        Neighbour with a real (unicast) hardware address; or Unavailable (NOT_SUPPORTED). Only read: nothing is sent."""
+        Neighbour with a real (unicast) hardware address; or Unavailable (NOT_SUPPORTED). Only read: nothing is sent.
+        ``answered`` (only where ``confirms_neighbours``): only entries the computer has just confirmed."""
         return Unavailable(NOT_SUPPORTED)
 
     def host_name(self, address: str) -> str:

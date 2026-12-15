@@ -131,6 +131,13 @@ def test_the_router_is_listed_even_when_the_table_forgets_it():
     assert result.verdict.text == '3 devices found on your home network.'
 
 
+def test_a_big_network_keeps_the_routers_hardware_address_outside_the_scanned_part():
+    system = Home(home=HomeNetwork('10.0.5.20', 16, '10.0.0.1'), present={1: hw(1)})
+    result = scan(system)
+    router = next(row for row in result.rows if row.address == '10.0.0.1')
+    assert router.note == 'Your router' and router.hardware == hw(1)         # was "–" before
+
+
 def test_a_big_network_is_scanned_capped_and_says_so():
     system = Home(home=HomeNetwork('10.0.7.20', 16, '10.0.0.1'), present={})
     result = scan(system)
@@ -191,11 +198,31 @@ def test_a_public_network_is_refused_before_anything_is_sent():
     assert system.greeted == []
 
 
-def test_local_network_refused_on_a_mac_is_limited_and_stops_at_once():
+def test_local_network_refused_on_a_mac_is_limited_after_one_more_try():
     system = Home(touch_answer=Unavailable(LOCAL_NETWORK))
     result = scan(system)
     assert result.verdict.status == Status.LIMITED and 'Local Network' in result.note
-    assert system.greeted == [HOME.gateway]
+    assert system.greeted == [HOME.gateway, HOME.gateway]           # one retry ~2 s later, then nothing more
+    assert result.note == texts.HELP[LOCAL_NETWORK]
+
+
+def test_a_mac_that_refuses_only_the_first_send_scans_after_the_retry(in_language):
+    class FirstRefused(Home):
+        def touch(self, address):
+            if not self.greeted:                # macOS shows its Local Network question and fails this one send
+                self.greeted.append(address)
+                return Unavailable(LOCAL_NETWORK)
+            return super().touch(address)
+    slept = []
+    system = FirstRefused()
+    result = logic.run(system, sleep=slept.append)
+    assert result.verdict.status == Status.GOOD and len(result.rows) == 6
+    assert system.greeted[:2] == [HOME.gateway, HOME.gateway]
+    assert sum(slept[:20]) >= logic.RETRY_WAIT - 0.01
+
+
+def test_the_limited_mac_advice_says_to_allow_the_question_and_scan_again(in_language):
+    assert 'macOS' in texts.HELP[LOCAL_NETWORK] and texts.SCAN in texts.HELP[LOCAL_NETWORK]
 
 
 def test_an_unreadable_neighbour_table_is_limited():
@@ -310,3 +337,57 @@ def test_a_long_limited_verdict_keeps_its_full_height_in_a_short_window(qtbot, m
     qtbot.waitUntil(lambda: page.verdict.isVisible())
     for words in (page.verdict, page.note):                # the page scrolls instead of cutting the words off
         assert words.height() >= words.heightForWidth(words.width())
+
+
+# ----- devices that left a while ago (stale neighbour entries) -----
+
+class Confirming(Home):
+    """A Windows-like table: ``gone`` devices still have an old entry after the hellos, but the computer's re-check
+    (``answered=True``, read after CONFIRM_AFTER) no longer lists them."""
+    confirms_neighbours = True
+
+    def __init__(self, gone=(), **kwargs):
+        super().__init__(**kwargs)
+        self.gone = set(gone)
+        self.confirm_reads = 0
+
+    def neighbours(self, answered=False):
+        found = super().neighbours()
+        if not answered:
+            return found + [Neighbour(f'192.168.0.{last}', hw(last)) for last in sorted(self.gone)]
+        self.confirm_reads += 1
+        return found
+
+
+def test_windows_drops_devices_that_did_not_answer_the_re_check(in_language):
+    slept = []
+    system = Confirming(gone={33, 34})
+    result = logic.run(system, sleep=slept.append, clock=lambda: 0.0)
+    addresses = [row.address for row in result.rows]
+    assert '192.168.0.33' not in addresses and '192.168.0.34' not in addresses and len(addresses) == 6
+    assert system.confirm_reads == 1
+    assert texts.NOTE_RECENT not in result.note
+    assert sum(slept) >= logic.CONFIRM_AFTER - 0.01                 # waited for the computer's re-check
+
+
+def test_the_router_stays_even_when_the_re_check_misses_it():
+    class RouterQuiet(Confirming):
+        def neighbours(self, answered=False):
+            found = super().neighbours(answered)
+            return [n for n in found if n.address != HOME.gateway] if answered else found
+    result = scan(RouterQuiet())
+    router = next(row for row in result.rows if row.address == HOME.gateway)
+    assert router.hardware == hw(1)
+
+
+def test_a_failed_re_check_keeps_the_list_and_says_it_may_be_old():
+    class Broken(Confirming):
+        def neighbours(self, answered=False):
+            return Unavailable(NOT_SUPPORTED) if answered else super().neighbours()
+    result = scan(Broken(gone={33}))
+    assert '192.168.0.33' in [row.address for row in result.rows] and texts.NOTE_RECENT in result.note
+
+
+def test_a_table_without_states_says_recent_leavers_may_show(in_language):
+    result = scan(Home())                                # a Mac: arp keeps entries about 20 minutes
+    assert texts.NOTE_ASLEEP in result.note and texts.NOTE_RECENT in result.note
