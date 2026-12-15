@@ -409,6 +409,16 @@ class WindowsPlatform(BasePlatform):
         except (AttributeError, OSError):
             pass                            # only the icon grouping is lost
 
+    # ----- M8 Battery: see battery_windows.py -----
+
+    battery_api = None                      # tests put a fake BatteryApi here
+
+    def battery(self):
+        from . import battery_windows
+        if self.battery_api is None:
+            self.battery_api = battery_windows.BatteryApi()
+        return battery_windows.battery(self, self.battery_api)
+
     # ----- the network path -----
 
     def default_gateway(self):

@@ -164,3 +164,32 @@ def use(platform):
     """Use this platform from now on (tests; None goes back to the real one)."""
     global _current
     _current = platform
+
+
+# ----- M8 Battery -----
+
+NO_BATTERY = 'no_battery'                   # this computer has no battery (a desktop): a plain fact, not a problem
+
+# What the operating system itself says about the battery's condition (``BatteryInfo.condition``).
+BATTERY_NORMAL = 'normal'                   # the system says nothing is wrong
+BATTERY_WORN = 'worn'                       # the system says it holds noticeably less than new (Mac: "Fair")
+BATTERY_SERVICE = 'service'                 # the system recommends service or replacement, or reports a failure
+BATTERY_UNKNOWN = ''                        # the system does not say
+
+
+@dataclass(frozen=True)
+class BatteryInfo:
+    """The computer's battery (several batteries are added together). The charge comes from psutil on every system;
+    the capacities and cycles from the system's own battery driver. A part the system does not give is None, and
+    ``details`` then says why (an Unavailable) when the capacities are missing."""
+    percent: float | None = None            # how full it is now, 0-100
+    plugged: bool | None = None             # the charger is connected
+    charging: bool | None = None            # it is charging right now (a Mac may hold at 80 % while plugged in)
+    seconds_left: int | None = None         # the system's estimate of time on battery; None when it has none
+    design_capacity: int | None = None      # what it held when new (``unit``)
+    full_capacity: int | None = None        # what it holds now when full (same unit)
+    unit: str = ''                          # 'mWh' (Windows), 'mAh' (Mac), '' (only relative numbers given)
+    cycles: int | None = None               # charge cycles (one cycle = 100 % used, in one go or in parts)
+    condition: str = BATTERY_UNKNOWN        # BATTERY_* as the system itself words it
+    os_health: float | None = None          # the system's own "maximum capacity" %, when it shows one (Mac)
+    details: Unavailable | None = None      # why the capacities are missing (None when they are there)

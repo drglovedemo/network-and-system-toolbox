@@ -194,6 +194,34 @@ class BasePlatform:
         NO_WIFI (not on Wi-Fi), WIFI_LOCATION (hidden without Location permission) or NOT_SUPPORTED."""
         return Unavailable(NOT_SUPPORTED)
 
+    # ----- M8 Battery (the drivers' details: battery_windows.py, battery_mac.py) -----
+
+    def battery(self):
+        """The battery (a BatteryInfo): charge, charger and time left from psutil; capacities and cycles only where the
+        system's own battery driver gives them (Windows, Mac). Unavailable: NO_BATTERY on a computer without one,
+        NOT_SUPPORTED when the system cannot tell."""
+        return self.battery_charge()
+
+    def battery_charge(self):
+        """psutil's battery reading as a BatteryInfo (charge, charger, time left; ``details`` = NOT_SUPPORTED), or
+        Unavailable: NO_BATTERY when the computer has none, NOT_SUPPORTED when psutil cannot tell on this system."""
+        from . import NO_BATTERY, BatteryInfo
+        reader = getattr(self.ps, 'sensors_battery', None)
+        if reader is None:
+            return Unavailable(NOT_SUPPORTED)
+        try:
+            raw = reader()
+        except (OSError, NotImplementedError, RuntimeError):
+            return Unavailable(NOT_SUPPORTED)
+        if raw is None:
+            return Unavailable(NO_BATTERY)
+        seconds = raw.secsleft
+        # psutil gives POWER_TIME_UNLIMITED (-2) while plugged in and POWER_TIME_UNKNOWN (-1) while still estimating.
+        seconds = int(seconds) if isinstance(seconds, (int, float)) and 0 < seconds < 7 * 24 * 3600 else None
+        percent = float(raw.percent) if raw.percent is not None else None
+        return BatteryInfo(percent=percent, plugged=raw.power_plugged, seconds_left=seconds,
+                           details=Unavailable(NOT_SUPPORTED))
+
     @staticmethod
     def is_ipv4(host: str) -> bool:
         try:
@@ -268,3 +296,4 @@ class BasePlatform:
         """Run a helper program (never through a shell, no console window) and hand each output line to
         ``on_stdout`` while it runs. Cancel stops it and everything it started. Returns the exit code."""
         return self.streamer(args, on_stdout=on_stdout, on_stderr=on_stderr, cancel=cancel)
+

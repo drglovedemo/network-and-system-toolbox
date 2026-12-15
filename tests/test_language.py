@@ -11,7 +11,8 @@ from core import language
 TEXT_MODULES = ['core.texts', 'app.texts', 'app.setup.texts', 'features.overview.texts', 'features.latency.texts',
                 'features.dns.texts', 'features.speedtest.texts', 'core.checks.texts',
                 'features.wizard.texts', 'core.updates.texts', 'features.traceroute.texts',
-                'features.public_ip.texts', 'features.connections.texts']
+                'features.public_ip.texts', 'features.connections.texts',
+                'features.battery.texts']
 
 
 def _fields(text) -> set[str]:

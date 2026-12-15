@@ -217,6 +217,12 @@ class MacPlatform(BasePlatform):
             return Unavailable(NOT_SUPPORTED)
         return parse_airport(result.out) if result.code == 0 else Unavailable(NOT_SUPPORTED)
 
+    # ----- M8 Battery: see battery_mac.py -----
+
+    def battery(self):
+        from . import battery_mac
+        return battery_mac.battery(self)
+
     def gpus(self):
         program = self.find_program('ioreg')
         if program is None:
