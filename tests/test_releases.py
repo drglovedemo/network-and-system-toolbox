@@ -18,7 +18,10 @@ def job():
     return SimpleNamespace(token=CancelToken(), report=lambda *args: None)
 
 
-def info(tag='v.0.10.0', data=b'zip'):
+NEWER = 'v.99.0.0'                      # a made-up release always newer than this app's own version
+
+
+def info(tag=NEWER, data=b'zip'):
     def asset(layout):
         name = layout.archive(tag)
         return dict(name=name, browser_download_url=f'https://github.com/{r.REPO}/releases/download/{tag}/{name}',
@@ -32,10 +35,10 @@ def test_latest_is_numeric_and_platform_specific(layout, monkeypatch, job):
         assert url == r.LATEST
         return io.BytesIO(json.dumps(info()).encode())
     monkeypatch.setattr(r, '_open', respond)
-    assert r.check(job, layout).url.endswith(layout.archive('v.0.10.0'))
-    assert r.select(info(), layout, 'v.0.9.99').tag == 'v.0.10.0'
-    assert r.select(info(), layout, 'v.0.10.0') is None
-    assert r.select(info(), layout, 'v.1.0.0') is None
+    assert r.check(job, layout).url.endswith(layout.archive(NEWER))
+    assert r.select(info('v.0.10.0'), layout, 'v.0.9.99').tag == 'v.0.10.0'      # compared as numbers, not text
+    assert r.select(info('v.0.10.0'), layout, 'v.0.10.0') is None
+    assert r.select(info('v.0.10.0'), layout, 'v.1.0.0') is None
 
 
 @pytest.mark.parametrize('tag', ['V8.4.2', 'v0.9.0', 'v.0.6', 'v.00.6.1', 'v.0.6.0-beta', 'v.1.0.1\n', None, 4])

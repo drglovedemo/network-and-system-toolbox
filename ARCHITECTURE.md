@@ -2,9 +2,9 @@ This file is how the code is built today. For goals, scope and roadmap, see PROJ
 
 # Health Multitool: Architecture
 
-**Status (15 December 2026) — v.0.9.0 (M9).** Fourteen tools (M9 added Storage and Startup apps; M8 Disk health and
-Battery; M7 Wi-Fi and Home devices; M6 Traceroute, Public IP and leak check and Connections) plus packaged installation,
-offline diagnostics and optional GitHub updates. [Build and release checks](docs/RELEASE.md) include manual Mac
+**Status (15 December 2026) — v.0.10.0 (UI redesign).** Fourteen tools in the new look (light and dark, DESIGN.md);
+M9 added Storage and Startup apps; M8 Disk health and Battery; M7 Wi-Fi and Home devices; M6 Traceroute, Public IP and
+Connections. Packaged installation, offline diagnostics and optional GitHub updates. [Build and release checks](docs/RELEASE.md) include manual Mac
 first-open checks; [docs/MAC-CHECKLIST.md](docs/MAC-CHECKLIST.md) lists what to try on a real Mac. M5 (v.0.5.0) was
 published and then withdrawn for a missing licence; v.0.6.1 is the first download that includes the licence. v.0.7.0
 and v.0.8.0 were tagged but never published: v.0.9.0 is the next published release.
@@ -64,8 +64,8 @@ app/
   texts.py (+ _es_mx), setup/texts.py (+ _es_mx)    owner-facing texts
 core/
   __init__.py                   APP_NAME, __version__, VERSION_TEXT (single version source)
-  paths.py                      EVERY data path: data_dir, settings_file, history_db, programs_dir (+ code_dir, assets_dir,
-                                packaged)
+  paths.py                      EVERY data path: data_dir, settings_file, history_db, programs_dir, cache_dir (+ code_dir,
+                                assets_dir, packaged)
   settings.py                   settings.json (damaged file kept aside as settings.broken-<date>.json, defaults used)
   history.py                    History: SQLite at paths.history_db(); tables latency (M2), speedtest (M3), disk_health and
                                 battery (M8): add / read; prune() covers every table (TABLES); no Qt
@@ -92,13 +92,15 @@ core/
                                 Settings and the Speed test page
   theme.py                      THE tokens file: light + dark palettes (same keys), active COLOURS / STATUS (set_mode),
                                 type, spacing, sizes, radius, contrast rules, fonts + icons (load_fonts, paint_icon), the
-                                style sheet (build_qss), the drawn app icon (.ico writer); old PALETTE / STATUS_COLOURS names
+                                style sheet (build_qss; the drop-down chevron per colour in cache_dir), the drawn app icon
+                                (.ico writer); old PALETTE / STATUS_COLOURS names
   appearance.py                 ThemeManager: System / Light / Dark (setting `appearance`), follows the OS, applies live
                                 (theme_changed signal), AppStyle (Fusion + the focus ring outside buttons)
   assets/fonts/, assets/icons/  IBM Plex Sans/Mono TTFs + OFL.txt; Lucide SVGs + LICENSE (packaged)
   widgets.py                    label/button/rule helpers, Icon + themed_icon (tinted at paint time), StatusBadge (shape +
-                                word), VerdictHeader, RangeStrip, LimitedNote, PageState, split_verdict, Meter, FocusRing, the 100 ms hover fade,
-                                scrolling_page(), tidy_table(), style_chart()
+                                word), VerdictHeader, RangeStrip, ReportTable (columns by width, with hysteresis),
+                                LimitedNote, PageState, split_verdict, Meter, FocusRing, the 100 ms hover fade,
+                                scrolling_page(), tidy_table(), style_chart(), chart_font()
   context.py                    Context(settings, jobs, platform, theme): what every tool page gets
   language.py                   English / Spanish (Mexico) switching (copied from Audio Multitool)
   texts.py (+ _es_mx)           status words, error texts, helper program descriptions
@@ -120,38 +122,12 @@ core/
 features/<name>/                one folder per tool, always: feature.py (spec read by the registry: ID, ORDER, title(),
                                 build(ctx), optional settings_section(ctx)), logic.py (no Qt), ui.py (the page),
                                 texts.py + texts_es_mx.py, tests/ (the tool's own tests); extra files named below
-features/overview/              Overview (ORDER 10): Sampler (readings → rows with verdicts, thresholds); page Ticker 1 s
-features/wizard/                Slow-internet wizard (15): run() = the checks in order, stopping at the first clear cause
-                                (link, wifi, ping series, dns, speed, conclude); its own constants at the top, every
-                                other threshold from core.checks; checklist page (waiting → checking → badge)
-features/latency/               Latency monitor (20): Monitor (router + public server together, rolling hour, minute
-                                summaries into core.history); timeline.py (QtCharts delay lines + lost-ping marks);
-                                settings_ui.py (the two targets inside Settings)
-features/dns/                   DNS (30): lookup() and compare() in the tool's words; asking and rules in core.checks.dns
-features/speedtest/             Speed test (40): list_servers(), summarise(), chart periods, fast-connection note;
-                                run_test() / assess() from core.checks.speed; chart.py (history over time); settings_ui.py
-                                (server picker, list loads only on a click); Limited + Install while librespeed-cli missing
-features/traceroute/            Traceroute (50): resolve(), trace() (3 probes per hop at once, Cancel within ~1 s),
-                                judge(), find_jump(), router_hop(); 30 hops, 8 silent = "goes quiet", 30 ms step
-features/public_ip/             Public IP and leak check (60): fetch() (the one outside question), parse_trace(),
-                                route_of() / dns_routes(), judge() = verdict + IP, VPN and DNS rows
-features/connections/           Connections (70): where() / reach(), read() = Snapshot (verdict, hidden note, "×N" rows),
-                                filtered(), sort_key(); reads on first show and Refresh
-features/wifi/                  Wi-Fi (75, M7): read() / scan(), judge() (signal, channel, link speed, networks nearby,
-                                channel rows), quietest(), crowding constants, next_interval() (5 s, slower after a slow read)
-features/lan_devices/           Home devices (80, M7): plan_for() (private ranges, at most a /24), targets(), say_hello(),
-                                met(), find_names() (16 threads, 5 s cap), judge(), run(); table sorts addresses by number
-features/disk_health/           Disk health (100, M8): smartctl.py (`--scan`, `-a -n standby --json`); drive_key() (model +
-                                8 hex of the serial's SHA-256), merge by serial, judge(), read() = check + compare + save
-features/battery/               Battery (110, M8): health() (system's own % else full ÷ design), status_of(), judge(),
-                                read() = judge + save_day() (first reading of the day, then prune)
-features/storage/               Storage (120, M9): scan() (iterative os.scandir walk, Cancel, progress, rests, links never
-                                followed), Node tree (100 biggest files per folder), rows_of(), verdict_for() (90 / 95 %
-                                full), details_for(), limited_note(); page: picker, Scan / Cancel, Up / Open / Show in
-                                Explorer|Finder, table Name | Type | Size | % of this folder | Items
-features/startup_apps/          Startup apps (130, M9): read() = Snapshot (verdict, limited, info, starts, running,
-                                running_text), read_starts(), read_running() (top 25 by memory, grouped), filtered();
-                                page: Refresh, filter, startup table and background table
+features/overview, wizard,      one folder per tool, sidebar ORDER: overview 10, wizard (Slow internet) 15, latency 20,
+  latency, dns, speedtest,      dns 30, speedtest 40, traceroute 50, public_ip 60, connections 70, wifi 75, lan_devices
+  traceroute, public_ip, ...    (Home devices) 80, disk_health 100, battery 110, storage 120, startup_apps 130. Extra files:
+                                latency/timeline.py + speedtest/chart.py (QtCharts, restyled on a mode switch),
+                                latency + speedtest settings_ui.py, disk_health/smartctl.py. What each logic.py holds:
+                                docs/FEATURES.md (section "Short list")
 tests/                          app, app_parts, language, versions, version_tag, requirements, package, releases, core,
                                 jobs, history, install, verdict, theme (tokens, fonts, icons, live light / dark switch,
                                 every page in both modes), widgets (verdict header, page states, verdict split);
@@ -283,12 +259,13 @@ Every tool after the Overview is told step by step, with every threshold, in [do
 | Settings (JSON) | `%APPDATA%\Health Multitool\settings.json` | `~/Library/Application Support/Health Multitool/settings.json` |
 | History (SQLite, from M2; speed tests from M3) | same folder, `history.db` | same folder, `history.db` |
 | Helper programs (from M3) | same folder, `programs\` | same folder, `programs/` |
+| Cache (v.0.10.0: drop-down arrow SVGs, remade when missing) | same folder, `cache\` | same folder, `cache/` |
 | Packaged app (M5) | `%LOCALAPPDATA%\Programs\Health Multitool\` | `/Applications/Health Multitool.app` |
 
 Settings keys: `language` (`en`, `es-MX`, null until chosen), `setup_done`, `history_days` (365; no screen yet),
 `latency_router` (`''` = the computer's router) and `latency_public` (`1.1.1.1`), edited in Settings → Latency monitor
 and also read by the wizard (`core.checks.ping`); `speedtest_server` (`''` = automatic, else LibreSpeed's number) and
-`speedtest_server_name` (only to show it), edited in Settings → Speed test; `storage_folder` (M9: the last folder chosen
+`speedtest_server_name` (only to show it), edited in Settings → Speed test; `appearance` (`system` / `light` / `dark`, v.0.10.0); `storage_folder` (M9: the last folder chosen
 in Storage, no default). History tables (`PRAGMA user_version` = 3; an older file gets new tables when opened; pruning
 by `history_days` covers every table: `History.prune`, `TABLES`):
 - `latency`: one row per minute per target (`time`, `target`, `address`, `connection`, `sent`, `lost`, `avg_ms`, `max_ms`).
@@ -320,8 +297,11 @@ sizes in px. Status = tinted badge + shape (circle, triangle, octagon, dashed ci
   `hin` / `hout`); keyboard focus = a 2 px ring 2 px outside the button (`FocusRing`, drawn in the window, shown only
   after a key press: `InputTracker`); sidebar rows take focus by Tab only.
 - No gradients, glow, glass, shadows, dials, emoji or glyph icons, made-up scores, cards around sections.
-- The app icon is a pulse line drawn in code (light-mode colours for the desktop icon). The tool pages move to the new
-  components page by page in v.0.10.0 (old pages still use the legacy names and look partly old until then).
+- **Pages (v.0.10.0):** every tool uses the shared parts: `VerdictHeader` (one primary action top right), `ReportTable`
+  (Status | Check | Result | Healthy range | Where it sits; drops the range words under 860 px and the strips under
+  640 px, columns come back 32 px above a limit so a scroll bar cannot flip them), `RangeStrip` where the logic has a
+  scale, `LimitedNote` under the table, `PageState` for loading / empty / error. Real lists (Connections, Traceroute,
+  Home devices, Startup apps) are `tidy_table()` tables. The app icon is a pulse line drawn in code.
 - `tools/style_tile.py` renders the approved style tiles (`docs/design/`) offscreen.
 
 ## 8. Language

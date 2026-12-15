@@ -3,6 +3,45 @@
 ARCHITECTURE.md section 3 has one short entry per tool; this page keeps each tool's files with what they do. If the two
 disagree, the code and ARCHITECTURE.md win. Every tool's tests live in its own `tests/` folder.
 
+## Short list (as in ARCHITECTURE.md before v.0.10.0)
+
+```
+features/overview/              Overview (ORDER 10): Sampler (readings → rows with verdicts, thresholds); page Ticker 1 s
+features/wizard/                Slow-internet wizard (15): run() = the checks in order, stopping at the first clear cause
+                                (link, wifi, ping series, dns, speed, conclude); its own constants at the top, every
+                                other threshold from core.checks; checklist page (waiting → checking → badge)
+features/latency/               Latency monitor (20): Monitor (router + public server together, rolling hour, minute
+                                summaries into core.history); timeline.py (QtCharts delay lines + lost-ping marks);
+                                settings_ui.py (the two targets inside Settings)
+features/dns/                   DNS (30): lookup() and compare() in the tool's words; asking and rules in core.checks.dns
+features/speedtest/             Speed test (40): list_servers(), summarise(), chart periods, fast-connection note;
+                                run_test() / assess() from core.checks.speed; chart.py (history over time); settings_ui.py
+                                (server picker, list loads only on a click); Limited + Install while librespeed-cli missing
+features/traceroute/            Traceroute (50): resolve(), trace() (3 probes per hop at once, Cancel within ~1 s),
+                                judge(), find_jump(), router_hop(); 30 hops, 8 silent = "goes quiet", 30 ms step
+features/public_ip/             Public IP and leak check (60): fetch() (the one outside question), parse_trace(),
+                                route_of() / dns_routes(), judge() = verdict + IP, VPN and DNS rows
+features/connections/           Connections (70): where() / reach(), read() = Snapshot (verdict, hidden note, "×N" rows),
+                                filtered(), sort_key(); reads on first show and Refresh
+features/wifi/                  Wi-Fi (75, M7): read() / scan(), judge() (signal, channel, link speed, networks nearby,
+                                channel rows), quietest(), crowding constants, next_interval() (5 s, slower after a slow read)
+features/lan_devices/           Home devices (80, M7): plan_for() (private ranges, at most a /24), targets(), say_hello(),
+                                met(), find_names() (16 threads, 5 s cap), judge(), run(); table sorts addresses by number
+features/disk_health/           Disk health (100, M8): smartctl.py (`--scan`, `-a -n standby --json`); drive_key() (model +
+                                8 hex of the serial's SHA-256), merge by serial, judge(), read() = check + compare + save
+features/battery/               Battery (110, M8): health() (system's own % else full ÷ design), status_of(), judge(),
+                                read() = judge + save_day() (first reading of the day, then prune)
+features/storage/               Storage (120, M9): scan() (iterative os.scandir walk, Cancel, progress, rests, links never
+                                followed), Node tree (100 biggest files per folder), rows_of(), verdict_for() (90 / 95 %
+                                full), details_for(), limited_note(); page: picker, Scan / Cancel, Up / Open / Show in
+                                Explorer|Finder, table Name | Type | Size | % of this folder | Items
+features/startup_apps/          Startup apps (130, M9): read() = Snapshot (verdict, limited, info, starts, running,
+                                running_text), read_starts(), read_running() (top 25 by memory, grouped), filtered();
+                                page: Refresh, filter, startup table and background table
+```
+
+## Files per tool (pages before the v.0.10.0 redesign: every `ui.py` now uses the shared parts of ARCHITECTURE.md section 7)
+
 ```
 features/overview/              the Overview tool
   feature.py                    spec read by the registry: ID, ORDER, title(), build(ctx)

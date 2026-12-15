@@ -1,7 +1,7 @@
 # DESIGN.md: Health Multitool (redesign, approved; ships in v.0.10.0)
 
-**Status: approved by the owner ("Yes, build it").** The shared groundwork is built (tokens, light/dark switching,
-fonts and icons, shared widgets, sidebar, Appearance in Settings and setup); the tool pages move to it page by page.
+**Status: approved by the owner ("Yes, build it"); built in v.0.10.0.** The shared groundwork (tokens, light/dark
+switching, fonts and icons, shared widgets, sidebar, Appearance in Settings and setup) and all 14 tool pages use it.
 Values live in the one tokens file `core/theme.py`; this file explains the choices. The tiles: `docs/design/style-tile.png` (light) and `style-tile-dark.png` (dark), each with
 a Spanish twin (`-es`), plus `style-tile-setup.png` (the new appearance step of the setup window), all made by
 `tools/style_tile.py`. The owner asked for both modes, chosen at first start and in Settings → Appearance.
@@ -193,7 +193,9 @@ Every screen also: both modes, longest Spanish text, keyboard path, window at it
 - **StatusBadge:** QFrame `status=<key>` with icon (14 px) + word; tint background. Reason = tooltip + accessible name.
 - **Report table:** columns Status | Check | Result | Healthy range | Where it sits. Header 12/500 muted over a strong
   rule; rows separated by rules, no zebra, no boxes; the reason (small, muted) under the check name for non-good rows.
-  Limited rows show no strip. Real tables (Connections, Traceroute) use QTableView with the same header and rules.
+  Limited rows show no strip. Real tables (Connections, Traceroute, Home devices, Startup apps) use `tidy_table()`
+  with the same header and rules. Narrow: under 860 px the range words go, under 640 px the strips go; columns come
+  back only 32 px above a limit, and the page decides the table's width (no resize loop).
 - **RangeStrip (184 x 44):** top line: the word "healthy" / "ideal" (12/500, ink) placed over the healthy END of the
   scale: left-aligned when lower is better (latency, lost pings, memory), right-aligned when higher is better (free
   space, Wi-Fi signal), centred for a band in the middle; so direction never depends on colour. Middle: track
@@ -202,7 +204,10 @@ Every screen also: both modes, longest Spanish text, keyboard path, window at it
   with the exact numbers. Needs per-check scale ends + units from each feature's logic (thresholds already exist).
   The row's reason line sits under Check..Healthy range, beside the strip, not below it.
 - **Limited note:** an inline row under the table, no box or fill: dashed-circle icon + bold "Limited:" in the limited
-  colour + what is missing and how to get it (body text) + a secondary action ("Install helpers") at the right.
+  colour + what is missing and how to get it (body text) + a secondary action ("Install helpers") at the right. Shape
+  and word sit on the first line when the reason wraps.
+- **Drop-down:** flat, no button box; a Lucide-shape chevron in `ink_muted` (`ink_faint` when disabled), made as a
+  small SVG per colour in the cache folder because Qt style sheets cannot tint an image.
 - **Buttons:** primary (petrol, white text, 600) one per page; secondary (white, outline, 500); both 32 px high with
   an optional 16 px icon; states rest / hover (3-step fade) / focus (outer ring) / pressed / disabled. Secondary steps
   change fill AND edge each time: rest `sheet` + `outline`, hover `hover` + `outline_hover`, pressed `pressed` +
@@ -237,12 +242,12 @@ Every screen also: both modes, longest Spanish text, keyboard path, window at it
    tokens file (old `PALETTE` / `STATUS_COLOURS` names kept for the old pages); `core/appearance.py` (live switch,
    focus ring); `core/widgets.py` (StatusBadge, VerdictHeader, RangeStrip, LimitedNote, Icon, themed_icon,
    style_chart); grouped sidebar; Appearance in Settings and setup step 2; `tests/test_theme.py`.
-2. Next: the pages one by one, Overview first (verdict header, report table with range strips, Limited note, charts
-   restyled on `theme_changed`); drop the old glyph labels (`verdict.label`) and the `PALETTE` names when no page uses
-   them.
-3. Screenshot every page in both modes and languages offscreen, critique, owner look.
+2. Done (v.0.10.0): every page (verdict header, report table with range strips, Limited note, page states, charts
+   restyled on `theme_changed`). The `PALETTE` / `STATUS_COLOURS` aliases stay only for tests and can go later.
+3. Done by the integrator: every page, Settings and setup rendered offscreen in light, dark and Spanish; no
+   breakage found. Still the owner's call: mood, "looks AI-made?", Mac font rendering, the real title bar.
 
 ## Approvals
 - Style tile approved by owner: **yes** (via the mastermind: "Yes, build it"); "looks AI-made?" answer: pending; closest reference: pending.
-- Self-critique (after the owner's fix round): light 24/30, dark 25/30 (see the hand-over note); polish gate not
-  run (nothing built).
+- Self-critique (after the owner's fix round): light 24/30, dark 25/30 (see the hand-over note). v.0.10.0: all pages
+  built; offscreen renders checked by the integrator; the owner's look and the Mac rendering are still to come.

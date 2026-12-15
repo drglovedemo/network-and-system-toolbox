@@ -1,7 +1,7 @@
 # Health Multitool
 
 A desktop toolbox for Windows and Mac that answers "Why is my internet slow?" and "Is my computer healthy?" in plain
-language. Version **v.0.9.0** has fourteen tools (see [PROJECT-PLAN.md](PROJECT-PLAN.md) for what comes next):
+language. Version **v.0.10.0** has fourteen tools (see [PROJECT-PLAN.md](PROJECT-PLAN.md) for what comes next):
 
 - **Overview:** live processor, memory, graphics card, drives and network, with one plain verdict at the top.
 - **Slow internet:** one button, "Why is my internet slow?". It checks, in order, the connection (and on Wi-Fi the
@@ -53,6 +53,13 @@ language. Version **v.0.9.0** has fourteen tools (see [PROJECT-PLAN.md](PROJECT-
 
 The app only reads; it never changes system or network settings and never runs as administrator. Things it can't
 see without administrator rights show a grey "Limited" badge with the reason.
+
+## Look: light or dark
+
+Every page reads like a short lab report: the verdict at the top, then each reading next to its healthy range (a small
+strip shows where it sits), and a plain "Limited:" line when something can't be seen. Settings → **Appearance** picks
+**System** (follows Windows or macOS, the default), **Light** or **Dark**; the first start asks too. It switches at
+once, no restart. Text is IBM Plex Sans (addresses in Plex Mono) and the icons are Lucide, both inside the app.
 
 ## Install the packaged app
 
@@ -141,7 +148,8 @@ The Mac-only parts have not been run on a real Mac yet: [docs/MAC-CHECKLIST.md](
 
 ## Where things are stored
 
-Settings, the history (`history.db`: latency summaries and speed tests) and the helper programs (`programs`) live in your user data folder, never in your own documents:
+Settings, the history (`history.db`: latency summaries and speed tests), the helper programs (`programs`) and a few
+small drawn files (`cache`) live in your user data folder, never in your own documents:
 Windows `%APPDATA%\Health Multitool`, Mac `~/Library/Application Support/Health Multitool`. The exact folder is shown
 in Settings.
 

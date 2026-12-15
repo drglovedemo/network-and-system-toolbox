@@ -8,6 +8,22 @@ Versions follow Semantic Versioning (`MAJOR.MINOR.PATCH`), written `v.X.Y.Z`:
 
 Newest first, one entry per version.
 
+## v.0.10.0 - 15 December 2026
+
+The new look (UI redesign). Nothing about what the tools check has changed.
+
+- **Every page** now reads like a short lab report: the verdict at the top with its one main button, then each reading
+  next to its healthy range, with a small strip that shows where it sits, and a reason under anything that is off.
+  When something can't be seen, a plain "Limited:" line under the table says why. Loading, empty and error states look
+  the same on every page.
+- **Light or dark:** Settings → Appearance (System, Light or Dark) switches at once; the first start asks too. On
+  System the app follows Windows or macOS.
+- **Sidebar:** Overview and Slow internet on top, then "Network" and "This computer" groups, each tool with an icon.
+- **Text and icons:** IBM Plex Sans (addresses and paths in Plex Mono) and Lucide icons, both inside the app.
+- **Charts** (Latency, Speed test) follow the mode; lost pings show as one marker per run with a count.
+- **Small fixes:** a table no longer crashes the app when the window is resized to certain widths; drop-down lists
+  have a clean arrow; section headings line up with the controls under them.
+
 ## v.0.9.0 - 15 December 2026
 
 v.0.7.0 and v.0.8.0 were never published as downloads: if you update from v.0.6.1, their entries below are new to you
