@@ -156,6 +156,7 @@ class MainWindow(QMainWindow):
         widget = button(' ' + title)
         widget.setProperty('nav', True)
         widget.setCheckable(True)
+        widget.setFocusPolicy(Qt.FocusPolicy.TabFocus)     # a click doesn't leave a focus box on the rail
         widget.setIcon(themed_icon(icon, 'rail_text', on='rail_strong'))
         widget.setIconSize(QSize(theme.SIZE['icon'], theme.SIZE['icon']))
         widget.setAccessibleName(title)

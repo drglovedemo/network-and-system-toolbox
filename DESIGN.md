@@ -57,7 +57,7 @@ a Spanish twin (`-es`), plus `style-tile-setup.png` (the new appearance step of 
 | Status = colour + unicode glyph + word, outlined | Status = tinted badge + Lucide shape (circle, triangle, octagon, dashed circle) + word | Shapes differ per state (colour-blind safe); no emoji/glyph icons. |
 | Neutral grey usage bars | Range strips against the healthy range | The signature move: shows how far off a reading is. |
 | Text-only sidebar, accent bar on the selected row | Icons + grouped sidebar (small-caps group labels, 28 px rows: all 15 tools + Settings fit in 557 px, so no scrolling at a 720 px window); selected row = accent tint + marker bar + white text | 15 tools after M9 need grouping and icons to scan; one selection rule for both modes. |
-| Focus = accent border | Focus = 2 px petrol ring 2 px outside every button | Visible on the petrol button too (an inset white ring was not). |
+| Focus = accent border | Focus = 2 px petrol ring 2 px outside every button, only after a key press (never after a click) | Visible on the petrol button too (an inset white ring was not). |
 Kept: verdict large top-left, colour + shape + word, the 100 ms three-step hover fade, no shadows/gradients/glow,
 dense tables, QtCharts, drawn app icon (recoloured).
 
@@ -70,13 +70,13 @@ both, via `contrast_failures(mode)`). Light values first, dark values in the nex
   `#1F5E73` (white on it 7.2:1), accent-hover `#184C5E`, accent-pressed `#123B49`, focus = accent.
 - **Status (text on tint, 5.1-5.5:1; on paper 5.8-6.4:1):** good `#2D6A3E`/`#E2EEE4` circle-check; warning
   `#8A5300`/`#F6EAD2` triangle-alert; critical `#A3302A`/`#F7E0DC` octagon-x; limited `#56616A`/`#E6E8E9`
-  circle-dashed. Status colours mean status only. The range strip's healthy band `#CADDCF` is the one borrowed use:
+  circle-dashed. Status colours mean status only. The range strip's healthy band `#5A8A67` (3.1:1 on its track; charts use the soft `chart_band` `#CADDCF`) is the one borrowed use:
   it literally marks the "good" range.
 - **Palette roles (dark):** paper `#161A1D` (graphite, from today's palette), sheet `#1F2428`, rule `#2C3237`,
   rule-strong `#3A4148`, outline `#6E777F` (3.8:1), ink `#E6E8EA` (14.3:1), ink-muted `#A3ABB2` (7.5:1), ink-faint
   `#5E666D`, hover `#2A3136`, pressed `#323A40`, rail `#16303A` (deep petrol, so the shell keeps its colour), rail-text
   `#B9C5CB` (7.9:1), rail-muted `#8A9CA5` (4.9:1), accent `#5FA8BF` (light petrol; dark text `#0D1A1F` on it, 6.6:1),
-  accent-hover `#7DBBCE` (lighter on hover in dark), accent-pressed `#4B92A8`, range band `#2A4632`.
+  accent-hover `#7DBBCE` (lighter on hover in dark), accent-pressed `#4B92A8`, range band `#4F8A5F` (3.3:1 on its track), chart band `#2A4632`.
 - **Status (dark, text on tint 5.3-6.7:1; on paper 6.3-8.9:1):** good `#6CC487`/`#1C3324`; warning
   `#E5B04A`/`#3A2E14`; critical `#F0786B`/`#3F1F1C`; limited `#A7B0B8`/`#2A3036`. Same shapes and words as light.
 - **Differences on purpose:** in dark the primary button has dark text on a light petrol fill (white on mid-petrol
@@ -155,7 +155,7 @@ clicking Dark, the setup window itself has switched: the live preview).
   | system | System | Sistema |
   | system text (Windows) | Follows your Windows setting (now {mode}). | Sigue la configuración de Windows (ahora: {mode}). |
   | system text (Mac) | Follows your macOS setting (now {mode}). | Sigue la configuración de macOS (ahora: {mode}). |
-  | system text (unknown) | Your system's setting can't be read, so Light is used. | No se puede leer la configuración del sistema; se usa Claro. |
+  | system text (unknown) | The system setting cannot be read, so Light is used. | No se puede leer la configuración del sistema, así que se usa Claro. |
   | light | Light | Claro |
   | light text | Light pages, dark sidebar. | Páginas claras, barra lateral oscura. |
   | dark | Dark | Oscuro |
@@ -170,7 +170,7 @@ clicking Dark, the setup window itself has switched: the live preview).
 |---|---|---|---|---|
 | IBM Plex Sans Regular, Medium, SemiBold (TTF, unmodified) | release `@ibm/plex-sans@1.3.6` | SIL OFL 1.1 (Reserved Font Name "Plex": never subset or rename) | github.com/IBM/plex/releases | yes, `core/assets/fonts/` (packaged) |
 | IBM Plex Mono Regular (TTF, unmodified) | release `@ibm/plex-mono@2.5.0` | SIL OFL 1.1 | github.com/IBM/plex/releases | yes, same folder |
-| Lucide icons (22 SVGs) | `lucide-static` 1.91.0 | ISC (parts MIT, from Feather) | lucide.dev, npm `lucide-static` | yes, `core/assets/icons/` (packaged) |
+| Lucide icons (21 SVGs) | `lucide-static` 1.91.0 | ISC (parts MIT, from Feather) | lucide.dev, npm `lucide-static` | yes, `core/assets/icons/` (packaged) |
 The licence texts sit beside the files (`OFL.txt`, `LICENSE`). The implementation must add both to
 THIRD-PARTY-NOTICES.md and ship them in the packaged app (`license` skill). Note: the fonts are full, unmodified
 files on purpose; a subset (e.g. Fontsource's) would be a modified version under the Plex reserved name.
@@ -194,7 +194,7 @@ Every screen also: both modes, longest Spanish text, keyboard path, window at it
 - **Report table:** columns Status | Check | Result | Healthy range | Where it sits. Header 12/500 muted over a strong
   rule; rows separated by rules, no zebra, no boxes; the reason (small, muted) under the check name for non-good rows.
   Limited rows show no strip. Real tables (Connections, Traceroute) use QTableView with the same header and rules.
-- **RangeStrip (184 x 44):** top line: the word "healthy" / "sano" (12/500, ink) placed over the healthy END of the
+- **RangeStrip (184 x 44):** top line: the word "healthy" / "ideal" (12/500, ink) placed over the healthy END of the
   scale: left-aligned when lower is better (latency, lost pings, memory), right-aligned when higher is better (free
   space, Wi-Fi signal), centred for a band in the middle; so direction never depends on colour. Middle: track
   `range_track`, healthy band `range_band`, value tick 3 x 16 px in the status colour, clamped at both ends. Bottom:

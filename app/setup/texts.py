@@ -13,7 +13,7 @@ APPEARANCE_HEADING = 'Choose how it looks'
 APPEARANCE_NAMES = {'system': 'System', 'light': 'Light', 'dark': 'Dark'}
 APPEARANCE_SYSTEM = {'windows': 'Follows your Windows setting (now {mode}).',
                      'mac': 'Follows your macOS setting (now {mode}).',
-                     'unknown': 'Your system’s setting can’t be read, so Light is used.'}
+                     'unknown': 'The system setting cannot be read, so Light is used.'}
 APPEARANCE_LIGHT = 'Light pages, dark sidebar.'
 APPEARANCE_DARK = 'Dark pages and sidebar.'
 APPEARANCE_MODE = {'light': 'Light', 'dark': 'Dark'}      # {mode} above

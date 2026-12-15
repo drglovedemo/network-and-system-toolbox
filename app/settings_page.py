@@ -59,6 +59,7 @@ class SettingsPage(QWidget):
         appearance_row.addStretch(1)
         layout.addLayout(appearance_row)
         layout.addWidget(self.appearance_hint)
+        ctx.theme.choice_changed.connect(self._sync_appearance)     # e.g. Run setup again chose another mode
 
         # ----- language -----
         layout.addWidget(label(texts.LANGUAGE, 'section'))
@@ -149,6 +150,12 @@ class SettingsPage(QWidget):
         layout.addWidget(section)
 
     # ----- appearance -----
+
+    def _sync_appearance(self, choice: str):
+        self.appearance.blockSignals(True)
+        self.appearance.setCurrentIndex(max(0, self.appearance.findData(choice)))
+        self.appearance.blockSignals(False)
+        self.appearance_hint.setVisible(choice == 'system')
 
     def _appearance_changed(self):
         choice = self.appearance.currentData()

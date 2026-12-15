@@ -11,15 +11,15 @@ work here (DESIGN.md hard rule "never cache colours").
 - ``Meter``: a thin neutral usage bar (old pages; the range strip replaces it page by page)
 - ``scrolling_page(page)``, ``tidy_table(view)``, ``style_chart(chart)``
 Every button fades its hover colour in and out over 100 ms (owner's button rule) via ``HoverFade``; keyboard focus
-shows a ring outside the button (``FocusRing`` + ``core.appearance.AppStyle``).
+shows a ring outside the button (``FocusRing``; only after a key press, ``InputTracker``).
 """
 from __future__ import annotations
 
 import shiboken6
-from PySide6.QtCore import QEvent, QMargins, QObject, QRectF, QSize, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QIcon, QIconEngine, QPainter, QPixmap
-from PySide6.QtWidgets import (QAbstractItemView, QFocusFrame, QFrame, QHBoxLayout, QHeaderView, QLabel, QProgressBar,
-                               QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
+from PySide6.QtCore import QEvent, QMargins, QObject, QPoint, QRect, QRectF, QSize, Qt, QTimer
+from PySide6.QtGui import QColor, QFont, QIcon, QIconEngine, QPainter, QPen, QPixmap
+from PySide6.QtWidgets import (QAbstractItemView, QAbstractScrollArea, QApplication, QFrame, QHBoxLayout, QHeaderView,
+                               QLabel, QProgressBar, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
 
 from . import texts, theme
 from .verdict import Status, label as status_label, word as status_word
@@ -37,12 +37,82 @@ def restyle(widget, name: str, value):
 
 # ---------------------------------------------------------------- focus ring
 
-class FocusRing(QFocusFrame):
-    """The one keyboard-focus ring of the app: follows the focused button, drawn outside it by the app style."""
+class FocusRing(QWidget):
+    """The one keyboard-focus ring of the app: 2 px wide, 2 px outside the focused button. It is a see-through child of
+    the button's WINDOW (so the button's own parent can't cut it off), follows the button when it or a parent moves,
+    and is cut only to the visible part of a scroll area. Colour read while painting."""
 
-    def __init__(self):
-        super().__init__()
+    def __init__(self, window):
+        super().__init__(window)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.target = None
+        self._watched: list = []
+        self._full = QRect()
+        self.hide()
+
+    def follow(self, widget) -> None:
+        self.release()
+        self.target = widget
+        node = widget
+        while node is not None and node is not self.parentWidget():
+            node.installEventFilter(self)
+            self._watched.append(node)
+            node = node.parentWidget()
+        widget.destroyed.connect(self.release)
+        self.place()
+
+    def release(self, *_args) -> None:
+        if self.target is not None and shiboken6.isValid(self.target):
+            try:
+                self.target.destroyed.disconnect(self.release)
+            except (RuntimeError, TypeError):
+                pass
+        for node in self._watched:
+            if shiboken6.isValid(node):
+                node.removeEventFilter(self)
+        self._watched = []
+        self.target = None
+        self.hide()
+
+    def eventFilter(self, _obj, event):
+        if event.type() in (QEvent.Type.Move, QEvent.Type.Resize, QEvent.Type.Show, QEvent.Type.Hide):
+            self.place()
+        return False
+
+    def place(self) -> None:
+        target, window = self.target, self.parentWidget()
+        if target is None or not shiboken6.isValid(target) or not target.isVisible():
+            self.hide()
+            return
+        out = theme.FOCUS_RING['width'] + theme.FOCUS_RING['gap']
+        full = QRect(target.mapTo(window, QPoint(0, 0)), target.size()).adjusted(-out, -out, out, out)
+        shown = QRect(full)
+        node = target.parentWidget()
+        while node is not None and node is not window:        # only a scroll area's viewport cuts the ring
+            holder = node.parentWidget()
+            if isinstance(holder, QAbstractScrollArea) and holder.viewport() is node:
+                shown = shown.intersected(QRect(node.mapTo(window, QPoint(0, 0)), node.size()))
+            node = holder
+        if shown.isEmpty():
+            self.hide()
+            return
+        self._full = full.translated(-shown.topLeft())
+        self.setGeometry(shown)
+        self.raise_()
+        self.show()
+        self.update()
+
+    def paintEvent(self, _event):
+        ring = theme.FOCUS_RING
+        half = ring['width'] / 2
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(QPen(QColor(theme.COLOURS[ring['colour']]), ring['width']))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawRoundedRect(QRectF(self._full).adjusted(half, half, -half, -half), ring['radius'], ring['radius'])
+        painter.end()
 
 
 _ring: FocusRing | None = None
@@ -58,25 +128,60 @@ def _live_ring() -> FocusRing | None:
 
 def show_focus_ring(widget) -> None:
     global _ring
-    if _live_ring() is None:
-        _ring = FocusRing()
-    _ring.setWidget(widget)
+    window = widget.window()
+    if widget.isWindow():
+        return                                              # a lone button is its own window: nothing around it
+    if _live_ring() is None or _ring.parentWidget() is not window:
+        if _ring is not None:
+            _ring.release()
+            _ring.deleteLater()
+        _ring = FocusRing(window)
+    _ring.follow(widget)
 
 
 def hide_focus_ring(widget=None) -> None:
     """Hide the ring (only if it is on ``widget``, when given)."""
     ring = _live_ring()
-    if ring is not None and (widget is None or ring.widget() is widget):
-        ring.setWidget(None)
+    if ring is not None and (widget is None or ring.target is widget):
+        ring.release()
+
+
+class InputTracker(QObject):
+    """App-wide: was the last input a key press (keyboard user) or a click / touch? The ring shows only for keys."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.keyboard = False
+
+    def eventFilter(self, _obj, event):
+        kind = event.type()
+        if kind == QEvent.Type.KeyPress:
+            self.keyboard = True
+        elif kind in (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick, QEvent.Type.TouchBegin):
+            if self.keyboard:
+                self.keyboard = False
+                hide_focus_ring()
+        return False
+
+
+_tracker: InputTracker | None = None
+
+
+def input_tracker() -> InputTracker:
+    """Installed on the application the first time a button is made (one filter for the whole app)."""
+    global _tracker
+    app = QApplication.instance()
+    if _tracker is None or not shiboken6.isValid(_tracker):
+        _tracker = InputTracker()
+        if app is not None:
+            app.installEventFilter(_tracker)
+    return _tracker
 
 
 class HoverFade(QObject):
     """Steps ``hin`` 1, 2 when the mouse comes (then the style sheet's :hover look) and ``hout`` 2, 1 when it goes
     (then the resting look). A pressed, checked or disabled button shows its own look at once. Also shows the focus
-    ring when the button gets keyboard focus (not after a click)."""
-
-    KEYBOARD = (Qt.FocusReason.TabFocusReason, Qt.FocusReason.BacktabFocusReason, Qt.FocusReason.ShortcutFocusReason,
-                Qt.FocusReason.OtherFocusReason)
+    ring when the button gets focus while the keyboard is in use (never after a click or a step change by mouse)."""
 
     def eventFilter(self, button, event):
         kind = event.type()
@@ -86,10 +191,8 @@ class HoverFade(QObject):
             self._fade(button, 'hout', ('2', '1'))
         elif kind in (QEvent.Type.MouseButtonPress, QEvent.Type.EnabledChange):
             self._finish(button)
-            if kind == QEvent.Type.MouseButtonPress:
-                hide_focus_ring()
         elif kind == QEvent.Type.FocusIn and not button.property('nav'):
-            if event.reason() in self.KEYBOARD:
+            if input_tracker().keyboard and event.reason() != Qt.FocusReason.MouseFocusReason:
                 show_focus_ring(button)
         elif kind == QEvent.Type.FocusOut:
             hide_focus_ring(button)
@@ -124,6 +227,7 @@ def hover_fade() -> HoverFade:
     global _fade
     if _fade is None:
         _fade = HoverFade()
+    input_tracker()
     return _fade
 
 
@@ -205,6 +309,7 @@ def button(text: str, role: str | None = None, *, on_click=None, tip: str = '', 
            ) -> QPushButton:
     """A button: secondary (no role) or 'primary' (one per page), with an optional 16 px Lucide icon."""
     widget = QPushButton(text)
+    widget.setAccessibleName(text)
     if role:
         widget.setProperty('role', role)
     if tip:
@@ -378,28 +483,31 @@ class RangeStrip(QWidget):
     centred for a band in the middle), so direction never depends on colour. Middle: the scale track, the healthy band,
     a 3 x 16 px tick in the row's status colour, clamped to the ends. Bottom: the scale ends with units.
 
-    ``RangeStrip(low, high, band_low, band_high, low_text='0 %', high_text='100 %')``, then
-    ``set_value(value, status, value_text)``; ``value=None`` hides the tick (no reading yet). Only use it where the
-    feature's logic has an honest scale: no strip is better than a made-up one."""
+    ``RangeStrip(low, high, band_low, band_high, low_text='0 %', high_text='100 %', unit='%')``, then
+    ``set_value(value, status, value_text)``; ``value=None`` hides the tick (no reading yet). ``unit`` is added to
+    the numbers the tooltip makes itself. Only use it where the feature's logic has an honest scale: no strip is better
+    than a made-up one."""
 
     def __init__(self, low: float, high: float, band_low: float, band_high: float, low_text: str = '',
-                 high_text: str = '', healthy_text: str = '', parent=None):
+                 high_text: str = '', healthy_text: str = '', unit: str = '', parent=None):
         super().__init__(parent)
         if high <= low:
             raise ValueError('A range strip needs high > low.')
         self.low, self.high = low, high
         self.band_low, self.band_high = max(low, band_low), min(high, band_high)
         self.low_text, self.high_text, self.healthy_text = low_text, high_text, healthy_text
+        self.unit = unit
         self.value: float | None = None
         self.status = Status.GOOD
         self.setFixedSize(theme.SIZE['range'], theme.SIZE['range_height'])
 
     def set_value(self, value: float | None, status: Status = Status.GOOD, value_text: str = '') -> None:
         self.value, self.status = value, status
-        healthy = self.healthy_text or f'{self.band_low:g} – {self.band_high:g}'
-        self.setToolTip(texts.RANGE_TIP.format(value=value_text or ('–' if value is None else f'{value:g}'),
-                                               healthy=healthy, low=self.low_text or f'{self.low:g}',
-                                               high=self.high_text or f'{self.high:g}'))
+        unit = f' {self.unit}' if self.unit else ''
+        healthy = self.healthy_text or f'{self.band_low:g} – {self.band_high:g}{unit}'
+        self.setToolTip(texts.RANGE_TIP.format(value=value_text or ('–' if value is None else f'{value:g}{unit}'),
+                                               healthy=healthy, low=self.low_text or f'{self.low:g}{unit}',
+                                               high=self.high_text or f'{self.high:g}{unit}'))
         self.setAccessibleName(self.toolTip())
         self.update()
 
@@ -482,11 +590,17 @@ class Meter(QProgressBar):
 
 # ---------------------------------------------------------------- charts (QtCharts bakes colours: restyle on switch)
 
+def chart_font():
+    """The font for chart axis labels and titles: 12 px with tabular figures (TYPE['axis']), the same on Windows
+    and Mac. Make a new one in each restyle (a QFont is a value, not a colour cache)."""
+    return theme.ui_font('axis', tabular=True)
+
+
 def chart_colours() -> dict:
     """The chart roles in the ACTIVE mode. Read it inside ``restyle()``, never keep it."""
     c = theme.COLOURS
     return {'line': c['accent'], 'second': c['ink_muted'], 'grid': c['rule'], 'axis': c['rule_strong'],
-            'labels': c['ink_muted'], 'band': c['range_band'], 'lost': theme.STATUS['warning']['fg'],
+            'labels': c['ink_muted'], 'band': c['chart_band'], 'lost': theme.STATUS['warning']['fg'],
             'ground': c['paper']}
 
 
@@ -501,9 +615,10 @@ def style_chart(chart) -> None:
     chart.setBackgroundBrush(QBrush(QColor(colours['ground'])))
     chart.legend().hide()
     chart.setMargins(QMargins(0, 0, 0, 0))
-    font = theme.ui_font('small', tabular=True)
+    font = chart_font()
     for axis in chart.axes():
         axis.setLabelsFont(font)
+        axis.setTitleFont(font)
         axis.setLabelsColor(QColor(colours['labels']))
         axis.setTitleBrush(QBrush(QColor(colours['labels'])))
         axis.setGridLineColor(QColor(colours['grid']))

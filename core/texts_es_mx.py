@@ -2,9 +2,9 @@
 
 STATUS_WORDS = {'good': 'Bien', 'warning': 'Atención', 'critical': 'Crítico', 'limited': 'Limitado'}
 
-HEALTHY = 'sano'
+HEALTHY = 'ideal'
 LIMITED_NOTE = 'Limitado:'
-RANGE_TIP = '{value}. Sano: {healthy}. Escala: de {low} a {high}.'
+RANGE_TIP = '{value}. Ideal: {healthy}. Escala: de {low} a {high}.'
 
 CANCELLED = 'Cancelado'
 DISK_FULL = 'La unidad está llena, así que la app no pudo guardar. Libera espacio e inténtalo de nuevo.'

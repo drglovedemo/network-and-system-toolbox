@@ -315,7 +315,8 @@ sizes in px. Status = tinted badge + shape (circle, triangle, octagon, dashed ci
 - **Shell:** sidebar 228 px, Overview and Slow internet on top, groups Network and This computer, 28 px rows, Settings
   at the bottom; selected = accent tint + 3 px marker + white semibold text in both modes. Fits a 720 px window.
 - **Buttons:** one primary per page; secondary steps fill AND edge on hover and press (100 ms fade in three steps via
-  `hin` / `hout`); keyboard focus = a 2 px ring 2 px outside the button (`FocusRing` + `AppStyle`).
+  `hin` / `hout`); keyboard focus = a 2 px ring 2 px outside the button (`FocusRing`, drawn in the window, shown only
+  after a key press: `InputTracker`); sidebar rows take focus by Tab only.
 - No gradients, glow, glass, shadows, dials, emoji or glyph icons, made-up scores, cards around sections.
 - The app icon is a pulse line drawn in code (light-mode colours for the desktop icon). The tool pages move to the new
   components page by page in v.0.10.0 (old pages still use the legacy names and look partly old until then).

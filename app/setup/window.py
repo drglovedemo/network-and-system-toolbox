@@ -10,9 +10,11 @@ background job.
 """
 from __future__ import annotations
 
+import shiboken6
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QPainter, QPen
-from PySide6.QtWidgets import QButtonGroup, QDialog, QHBoxLayout, QPushButton, QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (QButtonGroup, QDialog, QFrame, QHBoxLayout, QPushButton, QScrollArea, QStackedWidget,
+                               QVBoxLayout, QWidget)
 
 from core import appearance, language, programs, theme
 from core.install_widget import programs_grid
@@ -21,6 +23,7 @@ from core.widgets import Icon, button, hover_fade, label
 from . import texts
 
 STEPS = 3
+RING = theme.FOCUS_RING['width'] + theme.FOCUS_RING['gap']     # space kept around controls for the focus ring
 
 
 class MiniPreview(QWidget):
@@ -81,10 +84,9 @@ class AppearanceCard(QPushButton):
 
     def __init__(self, key: str, name: str, text: str, parent=None):
         super().__init__(parent)
-        self.key = key
+        self.key, self.name = key, name
         self.setProperty('choice', True)
         self.setCheckable(True)
-        self.setAccessibleName(f'{name}. {text}')
         self.installEventFilter(hover_fade())
         col = QVBoxLayout(self)
         col.setContentsMargins(theme.SPACE[3], theme.SPACE[3], theme.SPACE[3], theme.SPACE[3])
@@ -96,14 +98,19 @@ class AppearanceCard(QPushButton):
         self.check = Icon('circle-check', 'accent')
         top.addWidget(self.check)
         col.addLayout(top)
-        self.words = label(text, 'small', wrap=True)
+        self.words = label('', 'small', wrap=True)
         col.addWidget(self.words)
+        self.set_text(text)
         col.addStretch(1)
         for child in self.findChildren(QWidget):            # clicks go to the card
             child.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         self.setFixedSize(164, 186)
         self.toggled.connect(self.check.setVisible)
         self.check.setVisible(False)
+
+    def set_text(self, text: str) -> None:
+        self.words.setText(text)
+        self.setAccessibleName(f'{self.name}. {text}')
 
 
 class SetupWindow(QDialog):
@@ -114,28 +121,43 @@ class SetupWindow(QDialog):
         self.setMinimumSize(600, 420)
         self.stack = QStackedWidget()
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(28, 24, 28, 20)
+        layout.setContentsMargins(28 - RING, 24 - RING, 28 - RING, 20)
         layout.addWidget(self.stack)
+        ctx.theme.os_changed.connect(self._refresh_system_text)       # "(now Light)" follows the OS
         self.language_step = self._language_step()
         self.stack.addWidget(self.language_step)
         self.appearance_step: QWidget | None = None
         self.programs_step: QWidget | None = None
 
     @staticmethod
-    def _footer(layout, step_text: str, buttons) -> None:
+    def _footer(page, step_text: str, buttons) -> None:
+        """Step n of 3 and the buttons: outside the scrolling part, so they never move or get cut."""
         row = QHBoxLayout()
+        row.setContentsMargins(RING, 0, RING, 0)
         row.addWidget(label(step_text, 'small'))
         row.addStretch(1)
         for widget in buttons:
             row.addWidget(widget)
-        layout.addLayout(row)
+        page.layout().addLayout(row)
 
     @staticmethod
     def _page() -> tuple[QWidget, QVBoxLayout]:
+        """A step: its body scrolls when the window is too small for it (long Spanish texts, many helper
+        programs); returns the page and the body's layout."""
         page = QWidget()
-        layout = QVBoxLayout(page)
-        layout.setContentsMargins(0, 0, 0, 0)
+        outer = QVBoxLayout(page)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(theme.SPACE[3])
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        body = QWidget()
+        layout = QVBoxLayout(body)
+        layout.setContentsMargins(RING, RING, RING, RING)      # room for the focus ring inside the scroll area
         layout.setSpacing(theme.SPACE[3])
+        scroll.setWidget(body)
+        outer.addWidget(scroll, 1)
         return page, layout
 
     # ----- step 1: language -----
@@ -157,7 +179,7 @@ class SetupWindow(QDialog):
         layout.addStretch(1)
         self.continue_button = button(texts.CONTINUE, 'primary', on_click=self.choose_language)
         self.continue_button.setDefault(True)
-        self._footer(layout, texts.STEP_BOTH.format(n=1, total=STEPS), [self.continue_button])
+        self._footer(page, texts.STEP_BOTH.format(n=1, total=STEPS), [self.continue_button])
         return page
 
     def chosen_language(self) -> str:
@@ -202,6 +224,8 @@ class SetupWindow(QDialog):
         for key in appearance.CHOICES:
             card = AppearanceCard(key, texts.APPEARANCE_NAMES[key], lines[key])
             card.setChecked(key == chosen)
+            if key == 'system':
+                self.system_card = card
             self.cards.addButton(card)
             row.addWidget(card)
         row.addStretch(1)
@@ -212,8 +236,13 @@ class SetupWindow(QDialog):
         back = button(texts.BACK, on_click=lambda: self.stack.setCurrentWidget(self.language_step))
         self.next_button = button(texts.NEXT, 'primary', on_click=self.show_programs)
         self.next_button.setDefault(True)
-        self._footer(layout, texts.STEP.format(n=2, total=STEPS), [back, self.next_button])
+        self._footer(page, texts.STEP.format(n=2, total=STEPS), [back, self.next_button])
         return page
+
+    def _refresh_system_text(self):
+        card = getattr(self, 'system_card', None)
+        if card is not None and shiboken6.isValid(card):
+            card.set_text(self._system_text())
 
     def chosen_appearance(self) -> str:
         checked = self.cards.checkedButton()
@@ -224,6 +253,7 @@ class SetupWindow(QDialog):
         for card in self.cards.buttons():
             card.setChecked(card.key == key)
         self.ctx.theme.set_choice(key)
+        self._refresh_system_text()
 
     def show_programs(self):
         self.stack.setCurrentWidget(self.programs_step)
@@ -243,7 +273,7 @@ class SetupWindow(QDialog):
         back = button(texts.BACK, on_click=lambda: self.stack.setCurrentWidget(self.appearance_step))
         done = button(texts.DONE, 'primary', on_click=self.finish)
         done.setDefault(True)
-        self._footer(layout, texts.STEP.format(n=3, total=STEPS), [back, done])
+        self._footer(page, texts.STEP.format(n=3, total=STEPS), [back, done])
         return page
 
     def finish(self):
