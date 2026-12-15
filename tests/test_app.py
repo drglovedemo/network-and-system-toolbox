@@ -36,7 +36,7 @@ def broken_tools(tmp_path, monkeypatch):
 
 def test_registry_finds_the_tools_in_sidebar_order():
     tools = registry.discover()
-    assert [t.id for t in tools] == ['overview', 'wizard', 'latency', 'dns', 'speedtest', 'traceroute', 'public_ip', 'connections']
+    assert [t.id for t in tools] == ['overview', 'wizard', 'latency', 'wifi', 'dns', 'speedtest', 'traceroute', 'public_ip', 'connections']
     assert all(t.module is not None for t in tools)
 
 
@@ -70,7 +70,7 @@ def test_window_title_sidebar_and_settings(qtbot, ctx, in_language):
     window = MainWindow(ctx)
     qtbot.addWidget(window)
     assert VERSION_TEXT in window.windowTitle()
-    assert set(window.nav) == {'overview', 'wizard', 'latency', 'dns', 'speedtest', 'traceroute', 'public_ip', 'connections', SETTINGS_ID}
+    assert set(window.nav) == {'overview', 'wizard', 'latency', 'wifi', 'dns', 'speedtest', 'traceroute', 'public_ip', 'connections', SETTINGS_ID}
     assert window.nav['overview'].isChecked()               # the Overview opens first
     window.open(SETTINGS_ID)
     assert window.stack.currentWidget() is window.pages[SETTINGS_ID]
@@ -80,7 +80,7 @@ def test_window_title_sidebar_and_settings(qtbot, ctx, in_language):
 def test_every_tool_page_builds_and_the_settings_show_the_latency_targets(qtbot, ctx, in_language):
     window = MainWindow(ctx)
     qtbot.addWidget(window)
-    for key in ('overview', 'wizard', 'latency', 'dns', 'speedtest', 'traceroute', 'public_ip', SETTINGS_ID):
+    for key in ('overview', 'wizard', 'latency', 'wifi', 'dns', 'speedtest', 'traceroute', 'public_ip', SETTINGS_ID):
         window.open(key)
         assert not isinstance(window.stack.currentWidget(), ErrorPage), key
     from features.latency.settings_ui import TargetsSection

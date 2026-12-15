@@ -1,0 +1,262 @@
+"""The Wi-Fi tool: its verdicts (weak signal, crowded channel, fine, no Wi-Fi, limited) and its page, with a fake
+platform. No real Wi-Fi is read or scanned."""
+from __future__ import annotations
+
+import pytest
+
+from core.platform import (BAND_2_4, BAND_5, BAND_6, NO_WIFI, NOT_SUPPORTED, WIFI_LOCATION, Unavailable, WifiDetails,
+                           WifiLink, WifiNetwork)
+from core.verdict import Status
+from features.wifi import logic, texts
+
+
+def link(signal=80, rssi=-60, rate=866.7, channel=36, band=BAND_5):
+    return WifiDetails(WifiLink(signal, rssi, rate), channel, band)
+
+
+def net(channel, band=BAND_5, rssi=-70, current=False):
+    return WifiNetwork(channel, band, rssi, current)
+
+
+def row(snapshot, key):
+    return next(r for r in snapshot.rows if r.key == key)
+
+
+# ----- the signal -----
+
+@pytest.mark.parametrize('signal, status', [(100, Status.GOOD), (40, Status.GOOD), (39, Status.WARNING),
+                                            (20, Status.WARNING), (19, Status.CRITICAL), (0, Status.CRITICAL),
+                                            (None, Status.LIMITED)])
+def test_signal_thresholds(signal, status):
+    assert logic.signal_status(signal) == status
+
+
+def test_good_signal_before_any_scan_invites_a_scan():
+    found = logic.judge(link(), None)
+    assert found.verdict.status == Status.GOOD
+    assert found.verdict.text == texts.GOOD_SIGNAL.format(signal=80)
+    assert found.advice == '' and found.channels == () and not found.scanned
+    assert [r.key for r in found.rows] == ['signal', 'channel', 'rate']
+    assert row(found, 'channel').value == '36' and texts.SCAN_TO_CHECK in row(found, 'channel').detail
+    assert row(found, 'channel').verdict is None
+    assert row(found, 'signal').value == '80 %' and '-60 dBm' in row(found, 'signal').detail
+    assert row(found, 'rate').value == '867 Mbps'
+
+
+def test_weak_signal_verdict_and_advice(in_language):
+    found = logic.judge(link(signal=30, rssi=-85), None)
+    assert found.verdict.status == Status.WARNING
+    assert found.verdict.text == texts.WEAK.format(signal=30)
+    assert found.advice == texts.ADVICE_SIGNAL
+    assert row(found, 'signal').verdict.status == Status.WARNING
+
+
+def test_very_weak_signal_is_critical():
+    found = logic.judge(link(signal=12, rssi=-94), ())
+    assert found.verdict.status == Status.CRITICAL
+    assert found.verdict.text == texts.VERY_WEAK.format(signal=12)
+
+
+def test_a_signal_that_is_not_reported_is_limited():
+    found = logic.judge(WifiDetails(WifiLink(None, None, 300.0), 36, BAND_5), None)
+    assert found.verdict.status == Status.LIMITED and found.verdict.text == texts.SIGNAL_NOT_REPORTED
+
+
+# ----- the channel -----
+
+CROWDED_5 = (net(36, current=True, rssi=-60), net(36), net(36, rssi=-80), net(36, rssi=-82), net(36, rssi=-90),
+             net(44, rssi=-75), net(6, BAND_2_4))
+
+
+def test_crowded_5ghz_channel_names_the_count_and_a_quieter_channel(in_language):
+    found = logic.judge(link(), CROWDED_5)
+    assert found.verdict.status == Status.WARNING
+    # -90 dBm is too weak to matter; -82 just counts: 3 others
+    assert found.verdict.text == texts.CROWDED.format(count=3, channel=36, band=texts.BAND.format(band=BAND_5))
+    assert found.advice == texts.ADVICE_CROWDED.format(channel=40)
+    assert row(found, 'channel').verdict.status == Status.WARNING
+    assert row(found, 'nearby').value == '6'
+
+
+def test_crowded_2_4ghz_counts_overlapping_channels_and_suggests_5ghz_or_a_free_channel():
+    nets = (net(6, BAND_2_4, -50, current=True), net(6, BAND_2_4), net(4, BAND_2_4), net(9, BAND_2_4),
+            net(11, BAND_2_4, -60), net(1, BAND_2_4, -95))
+    found = logic.judge(link(channel=6, band=BAND_2_4), nets)
+    assert found.verdict.status == Status.WARNING
+    assert texts.CROWDED.format(count=3, channel=6, band='2.4 GHz') == found.verdict.text
+    assert found.advice == texts.ADVICE_CROWDED_2_4.format(channel=1)
+    assert [(c.channel, c.yours, c.overlaps) for c in found.channels] == [
+        (1, False, False), (4, False, True), (6, True, False), (9, False, True), (11, False, False)]
+
+
+def test_when_every_channel_is_busy_the_advice_says_so():
+    nets = tuple(net(ch, BAND_2_4) for ch in (1, 1, 1, 6, 6, 6, 11, 11, 11)) + (net(6, BAND_2_4, current=True),)
+    assert logic.judge(link(channel=6, band=BAND_2_4), nets).advice == texts.ADVICE_CROWDED_2_4_ANY
+    nets = tuple(net(ch) for ch in (36, 40, 44, 48, 149, 153, 157, 161) for _ in range(3))
+    assert logic.judge(link(), nets).advice == texts.ADVICE_CROWDED_ANY
+
+
+def test_a_6ghz_channel_gets_no_channel_suggestion():
+    nets = (net(5, BAND_6), net(5, BAND_6), net(5, BAND_6))
+    assert logic.judge(link(channel=5, band=BAND_6), nets).advice == texts.ADVICE_CROWDED_ANY
+
+
+def test_fine_signal_and_quiet_channel(in_language):
+    nets = (net(36, current=True), net(36, rssi=-88), net(149), net(6, BAND_2_4))
+    found = logic.judge(link(), nets)
+    assert found.verdict.status == Status.GOOD
+    assert found.verdict.text == texts.ALL_GOOD.format(signal=80)
+    assert row(found, 'channel').verdict.status == Status.GOOD
+    assert found.channels[0] == logic.ChannelRow(BAND_2_4, 6, 1, -70)
+    assert found.channels[1] == logic.ChannelRow(BAND_5, 36, 1, -88, yours=True)
+
+
+def test_weak_signal_and_crowded_channel_lead_with_the_worst_and_give_both_tips():
+    found = logic.judge(link(signal=15, rssi=-93), CROWDED_5)
+    assert found.verdict.status == Status.CRITICAL
+    assert found.verdict.text.startswith(texts.VERY_WEAK.format(signal=15))
+    assert found.verdict.text.endswith(texts.ALSO_CROWDED)
+    assert texts.ADVICE_SIGNAL in found.advice and texts.ADVICE_CROWDED.format(channel=40) in found.advice
+
+
+def test_a_scan_that_hears_nothing():
+    found = logic.judge(link(), ())
+    assert found.channels == () and row(found, 'nearby').detail == texts.NONE_HEARD
+    assert found.verdict.status == Status.GOOD
+
+
+def test_an_unknown_channel_skips_the_crowding_check():
+    found = logic.judge(WifiDetails(WifiLink(80, -60, 400.0)), CROWDED_5)
+    assert found.verdict.text == texts.GOOD_SIGNAL.format(signal=80)
+    assert row(found, 'channel').value == texts.NOT_READ
+
+
+# ----- no Wi-Fi and limited -----
+
+def test_no_wifi(in_language):
+    found = logic.judge(Unavailable(NO_WIFI), None)
+    assert found.verdict.status == Status.LIMITED and found.verdict.text == texts.NOT_ON_WIFI
+    assert [r.key for r in found.rows] == ['signal']
+
+
+@pytest.mark.parametrize('system, where', [('windows', 'windows'), ('mac', 'mac'), ('other', 'other'), ('', 'other')])
+def test_location_refused_is_limited_and_says_where_to_allow_it(in_language, system, where):
+    found = logic.judge(Unavailable(WIFI_LOCATION), None, system)
+    assert found.verdict.status == Status.LIMITED
+    assert texts.LOCATION_WHERE[where] in found.verdict.text
+    assert row(found, 'signal').verdict.text == texts.SEE_ABOVE
+
+
+def test_a_scan_refused_keeps_the_link_verdict_and_marks_the_channel_limited():
+    found = logic.judge(link(), Unavailable(WIFI_LOCATION), 'windows')
+    assert found.verdict.status == Status.GOOD
+    channel = row(found, 'channel')
+    assert channel.verdict.status == Status.LIMITED and texts.LOCATION_WHERE['windows'] in channel.verdict.text
+    assert found.scanned and found.channels == ()
+
+
+def test_a_platform_without_the_questions_is_not_supported():
+    class Old:
+        name = 'other'
+    assert logic.read(Old()) == Unavailable(NOT_SUPPORTED)
+    assert logic.scan(Old()) == Unavailable(NOT_SUPPORTED)
+    found = logic.judge(logic.read(Old()), logic.scan(Old()))
+    assert found.verdict.text == texts.REASONS['not_supported']
+
+
+def test_strength_words():
+    assert logic.strength_words(-67) == texts.STRENGTH.format(rssi=-67, signal=66)
+    assert logic.strength_words(None) == texts.NOT_READ
+
+
+# ----- the page -----
+
+class FakeSystem:
+    name = 'windows'
+
+    def __init__(self, details, scanned=()):
+        self.details, self.scanned = details, scanned
+        self.reads = self.scans = 0
+
+    def wifi_details(self):
+        self.reads += 1
+        return self.details
+
+    def wifi_scan(self):
+        self.scans += 1
+        return self.scanned
+
+
+@pytest.fixture
+def make_page(qtbot, isolated_data):
+    from core.context import Context
+    from core.jobs import JobManager
+    from features.wifi import ui
+    pages = []
+
+    def make(system):
+        page = ui.WifiPage(Context(isolated_data, JobManager(), system))
+        qtbot.addWidget(page)
+        pages.append(page)
+        return page
+    yield make
+    for page in pages:
+        page.stop()
+
+
+def shown(qtbot, page):
+    page.show()
+    qtbot.waitUntil(lambda: page.snapshot is not None, timeout=5000)
+
+
+def test_the_feature_spec():
+    from features.wifi import feature
+    assert feature.ID == 'wifi' and feature.title() == texts.TITLE
+
+
+def test_the_page_reads_only_once_shown_and_never_scans_by_itself(qtbot, make_page):
+    system = FakeSystem(link())
+    page = make_page(system)
+    qtbot.wait(50)
+    assert system.reads == 0
+    shown(qtbot, page)
+    assert system.reads >= 1 and system.scans == 0
+    assert page.verdict.text() == texts.GOOD_SIGNAL.format(signal=80)
+    assert page.hint.isVisibleTo(page) and not page.table.isVisibleTo(page)
+    page.hide()
+    assert not page.ticker.running
+
+
+def test_scan_fills_the_channel_table(qtbot, make_page, in_language):
+    system = FakeSystem(link(), CROWDED_5)
+    page = make_page(system)
+    shown(qtbot, page)
+    page.scan_button.click()
+    qtbot.waitUntil(lambda: page.scan_button.isEnabled() and page.scanned is not None, timeout=5000)
+    assert system.scans == 1
+    assert page.table.isVisibleTo(page) and not page.hint.isVisibleTo(page)
+    cells = [[page.table.item(r, c).text() for c in range(page.table.columnCount())] for r in range(page.table.rowCount())]
+    assert [texts.BAND.format(band=BAND_2_4), '6', '1', logic.strength_words(-70), ''] in cells
+    assert [texts.BAND.format(band=BAND_5), '36', '4', logic.strength_words(-70), texts.YOUR_CHANNEL] in cells
+    assert page.verdict.text().startswith(texts.CROWDED.format(count=3, channel=36, band='5 GHz')[:20])
+    assert page.advice.isVisibleTo(page)
+
+
+@pytest.mark.parametrize('details', [Unavailable(NO_WIFI), Unavailable(WIFI_LOCATION), link(signal=25, rssi=-88)])
+def test_the_page_builds_for_every_state_in_both_languages(qtbot, make_page, in_language, details):
+    page = make_page(FakeSystem(details, Unavailable(WIFI_LOCATION)))
+    shown(qtbot, page)
+    assert page.status.isVisibleTo(page) and page.verdict.text()
+    page.scan_button.click()
+    qtbot.waitUntil(lambda: page.scan_button.isEnabled() and page.scanned is not None, timeout=5000)
+    assert not page.table.isVisibleTo(page)
+
+
+def test_a_reading_that_breaks_shows_a_plain_message(qtbot, make_page):
+    class Broken(FakeSystem):
+        def wifi_details(self):
+            raise OSError('boom')
+    page = make_page(Broken(None))
+    page.show()
+    qtbot.waitUntil(lambda: page.problem.isVisibleTo(page), timeout=5000)
+    assert page.problem.text().startswith(texts.READ_FAILED.split('(')[0])
