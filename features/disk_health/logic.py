@@ -284,7 +284,7 @@ def read(platform, history: History | None = None, keep_days: float = 365, now: 
     if not not_saved:
         try:
             history.add_disk_health([r.row for r in reports])
-            history.prune_disk_health(keep_days)
+            history.prune(keep_days)                 # every table: the history length applies in one place
             counts: dict = {}
             for row in history.disk_health(until=now):
                 first, count = counts.get(row.drive, (row.time, 0))

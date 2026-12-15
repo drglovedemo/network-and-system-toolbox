@@ -1,10 +1,12 @@
 """The history: records kept over time in one SQLite file (``core.paths.history_db()``), standard library only. No Qt.
 
-Two tables so far. **latency** (M2): one row per minute per target (not every ping): the minute, which target, the
+Four tables. **latency** (M2): one row per minute per target (not every ping): the minute, which target, the
 kind of connection, how many pings were sent and lost, and the average and highest delay. **speedtest** (M3): one row
 per test: when, the kind of connection (never the Wi-Fi network's name: the owner's decision), which server, download
-and upload in Mbps, ping and jitter in ms. Later milestones add their own tables here. The slow-internet wizard (M4)
-reads them back. ``prune`` deletes old rows from every table.
+and upload in Mbps, ping and jitter in ms. **disk_health** (M8): one row per drive per check (never a serial number).
+**battery** (M8): at most one row per day (time, health %, charge cycles). Later milestones add their own tables here.
+The slow-internet wizard (M4) reads them back. ``prune`` deletes old rows from every table (``TABLES``), so the
+history length (``history_days``) applies in one place.
 
 Every call opens its own short connection, so it is safe from any thread. Any database problem becomes a
 ``HealthError`` with a plain message; the tool shows it and keeps working.
@@ -20,8 +22,9 @@ from pathlib import Path
 from . import paths, texts
 from .errors import HealthError
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 DAY = 86400
+TABLES = ('latency', 'speedtest', 'disk_health', 'battery')       # every table ``prune`` covers
 
 
 @dataclass(frozen=True)
@@ -62,6 +65,9 @@ class History:
         db.execute('CREATE TABLE IF NOT EXISTS speedtest ('
                    'time INTEGER PRIMARY KEY, connection TEXT NOT NULL, server TEXT NOT NULL, '
                    'download REAL NOT NULL, upload REAL NOT NULL, ping REAL NOT NULL, jitter REAL NOT NULL)')
+        _disk_table(db)
+        db.execute('CREATE TABLE IF NOT EXISTS battery ('
+                   'day TEXT PRIMARY KEY, time INTEGER NOT NULL, health REAL, cycles INTEGER)')
         db.execute(f'PRAGMA user_version = {SCHEMA_VERSION}')
         return db
 
@@ -123,12 +129,11 @@ class History:
         try:
             with closing(self._connect()) as db, db:
                 return sum(db.execute(f'DELETE FROM {table} WHERE time < ?', (limit,)).rowcount
-                           for table in ('latency', 'speedtest'))
+                           for table in TABLES)
         except (sqlite3.Error, OSError) as error:
             raise self._problem(error) from error
 
-
-    # ----- disk health (M8): its own table, created on first use (see DiskHealthRow below) -----
+    # ----- disk health (M8): one row per drive per check (see DiskHealthRow below) -----
 
     def add_disk_health(self, rows) -> None:
         """Save one check's drives (a drive saved twice in the same second is replaced)."""
@@ -137,7 +142,6 @@ class History:
             return
         try:
             with closing(self._connect()) as db, db:
-                _disk_table(db)
                 db.executemany(f'INSERT OR REPLACE INTO disk_health VALUES ({",".join("?" * len(_DISK_COLUMNS))})',
                                [tuple(getattr(r, name) for name in _DISK_COLUMNS) for r in rows])
         except (sqlite3.Error, OSError) as error:
@@ -154,26 +158,43 @@ class History:
             args.append(drive)
         try:
             with closing(self._connect()) as db:
-                _disk_table(db)
                 return [DiskHealthRow(*row) for row in db.execute(query + ' ORDER BY time, drive', args)]
         except (sqlite3.Error, OSError) as error:
             raise self._problem(error) from error
 
-    def prune_disk_health(self, keep_days: float) -> int:
-        """Delete drive checks older than ``keep_days`` days (``prune`` leaves this table alone). Returns how many
-        rows went."""
-        limit = int(self.clock() - keep_days * DAY)
+    # ----- battery (M8): at most one row per day -----
+
+    def add_battery_day(self, row: 'BatteryRow') -> bool:
+        """Save the battery's health unless a row for the same day (this computer's local date) is already saved: the
+        first reading of the day stays. Returns True when it was saved."""
+        day = time.strftime('%Y-%m-%d', time.localtime(row.time))
         try:
             with closing(self._connect()) as db, db:
-                _disk_table(db)
-                return db.execute('DELETE FROM disk_health WHERE time < ?', (limit,)).rowcount
+                return db.execute('INSERT OR IGNORE INTO battery VALUES (?,?,?,?)',
+                                  (day, row.time, row.health, row.cycles)).rowcount == 1
+        except (sqlite3.Error, OSError) as error:
+            raise self._problem(error) from error
+
+    def battery(self, since: float = 0, until: float | None = None) -> list:
+        """Saved battery days (``BatteryRow``) from ``since`` up to ``until`` (default: now), oldest first."""
+        until = self.clock() if until is None else until
+        try:
+            with closing(self._connect()) as db:
+                return [BatteryRow(*row) for row in db.execute(
+                    'SELECT time, health, cycles FROM battery WHERE time >= ? AND time <= ? ORDER BY time',
+                    (int(since), int(until)))]
         except (sqlite3.Error, OSError) as error:
             raise self._problem(error) from error
 
 
+@dataclass(frozen=True)
+class BatteryRow:
+    time: int                       # when it was read (seconds since 1970, UTC); one row per local day
+    health: float | None            # % of the original capacity (the system's own figure when it gives one)
+    cycles: int | None              # charge cycles; None when the battery does not report them
+
+
 # ===== Disk health (M8): one row per drive per check =====
-# Kept in its own table, created the first time Disk health uses it (purely additive: the other tables, the schema
-# version and ``prune`` are unchanged; ``prune_disk_health`` does this table's pruning).
 
 @dataclass(frozen=True)
 class DiskHealthRow:

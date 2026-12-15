@@ -6,11 +6,11 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QLineEdit, QProgressBar, QTableWidget,
-                               QTableWidgetItem, QVBoxLayout, QWidget)
+                               QTableWidgetItem, QWidget)
 
 from core.jobs import DONE
 from core.verdict import Status, label as status_label
-from core.widgets import button, label, line, restyle
+from core.widgets import TABLE_MIN_HEIGHT, scrolling_page, button, label, line, restyle
 
 from . import logic, texts
 
@@ -29,9 +29,7 @@ class ConnectionsPage(QWidget):
         self.snapshot: logic.Snapshot | None = None
         self._loaded = False
 
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(28, 24, 28, 24)
-        outer.setSpacing(12)
+        outer = scrolling_page(self)            # a short window scrolls the page instead of cutting the verdict off
         outer.addWidget(label(texts.INTRO, 'dim', wrap=True))
 
         controls = QHBoxLayout()
@@ -84,6 +82,7 @@ class ConnectionsPage(QWidget):
         header.setStretchLastSection(True)
         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         header.setSortIndicator(-1, Qt.SortOrder.AscendingOrder)        # unsorted: the rows come already in the right order
+        self.table.setMinimumHeight(TABLE_MIN_HEIGHT)
         outer.addWidget(self.table, 1)
         self.empty = label(role='dim', wrap=True)
         self.empty.hide()

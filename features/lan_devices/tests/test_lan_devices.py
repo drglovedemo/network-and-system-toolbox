@@ -299,3 +299,14 @@ def test_cancel_on_the_page_ends_without_a_result(qtbot, make_page, monkeypatch)
     page.cancel_button.click()
     finished(qtbot, page)
     assert page.verdict.isHidden() and page.problem.isHidden()
+
+
+def test_a_long_limited_verdict_keeps_its_full_height_in_a_short_window(qtbot, make_page):
+    from core.verdict import Verdict
+    page = make_page(BasePlatform())
+    page.show_result(logic.Result(Verdict(Status.LIMITED, texts.REASONS[LOCAL_NETWORK]), texts.HELP[LOCAL_NETWORK], ()))
+    page.resize(520, 380)                                   # about the smallest window, minus the sidebar
+    page.show()
+    qtbot.waitUntil(lambda: page.verdict.isVisible())
+    for words in (page.verdict, page.note):                # the page scrolls instead of cutting the words off
+        assert words.height() >= words.heightForWidth(words.width())

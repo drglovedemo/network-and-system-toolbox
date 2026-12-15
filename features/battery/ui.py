@@ -117,7 +117,12 @@ class BatteryPage(QWidget):
         self.problem.hide()
         self.refresh_button.setEnabled(False)
         self.progress.show()
-        self.job = self.ctx.jobs.submit(texts.WORKING, TOOL, lambda job: logic.read(self.ctx.platform), start=False)
+        system, settings = self.ctx.platform, self.ctx.settings
+
+        def work(job):
+            days = float(settings.get('history_days', 365)) if settings is not None else 365.0
+            return logic.read(system, keep_days=days)
+        self.job = self.ctx.jobs.submit(texts.WORKING, TOOL, work, start=False)
         self.job.finished.connect(self._finished)
         self.job.failed.connect(lambda message: self.show_problem(texts.FAILED.format(detail=message)))
         self.job.start()

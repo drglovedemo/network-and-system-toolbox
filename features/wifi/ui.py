@@ -8,12 +8,12 @@ from __future__ import annotations
 import time
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QAbstractItemView, QGridLayout, QHBoxLayout, QHeaderView, QProgressBar, QScrollArea,
+from PySide6.QtWidgets import (QAbstractItemView, QGridLayout, QHBoxLayout, QHeaderView, QProgressBar,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from core.jobs import DONE, Ticker
 from core.verdict import Status, label as status_label
-from core.widgets import StatusBadge, button, label, line, restyle
+from core.widgets import scrolling_page, StatusBadge, button, label, line, restyle
 
 from . import logic, texts
 
@@ -33,9 +33,7 @@ class WifiPage(QWidget):
         self.snapshot: logic.Snapshot | None = None
         self._row_widgets: dict[str, tuple] = {}
 
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(28, 24, 28, 24)
-        outer.setSpacing(12)
+        outer = scrolling_page(self)            # a short window scrolls the page instead of cutting the verdict off
         outer.addWidget(label(texts.INTRO, 'dim', wrap=True))
 
         controls = QHBoxLayout()
@@ -69,11 +67,6 @@ class WifiPage(QWidget):
             widget.hide()
         outer.addWidget(line())
 
-        # Everything under the verdict scrolls together, so the verdict always gets its full height.
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         body = QWidget()
         lower = QVBoxLayout(body)
         lower.setContentsMargins(0, 4, 0, 0)
@@ -102,8 +95,7 @@ class WifiPage(QWidget):
         self.table.hide()
         lower.addWidget(self.table)
         lower.addStretch(1)
-        scroll.setWidget(body)
-        outer.addWidget(scroll, 1)
+        outer.addWidget(body, 1)
 
         self.ticker = Ticker(self._read, logic.INTERVAL, parent=self)
         self.ticker.ticked.connect(self.apply_reading)

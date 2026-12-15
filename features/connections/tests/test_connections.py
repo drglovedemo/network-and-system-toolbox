@@ -247,3 +247,16 @@ def test_the_page_works_in_spanish(qtbot, make_page, in_language):
     page.show()
     finished(qtbot, page)
     assert page.table.rowCount() == 6 and '{' not in page.verdict.text()
+
+
+def test_a_long_limited_verdict_keeps_its_full_height_in_a_short_window(qtbot, make_page):
+    from core.verdict import Verdict
+    page = make_page(Computer(ALL))
+    page._loaded = True                                     # no reading: the snapshot below is shown as it is
+    page.show_snapshot(logic.Snapshot(Verdict(Status.LIMITED, texts.REASONS[NEEDS_ADMIN] * 2), texts.REASONS[NEEDS_ADMIN],
+                                      (), 0))
+    page.resize(520, 380)
+    page.show()
+    qtbot.waitUntil(lambda: page.verdict.isVisible())
+    for words in (page.verdict, page.note):
+        assert words.height() >= words.heightForWidth(words.width())

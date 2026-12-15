@@ -7,7 +7,7 @@ import pytest
 
 from core import paths
 from core.errors import HealthError
-from core.history import DAY, History, LatencyRow, SpeedRow
+from core.history import DAY, TABLES, BatteryRow, DiskHealthRow, History, LatencyRow, SpeedRow
 
 
 class Clock:
@@ -135,3 +135,42 @@ def test_a_damaged_database_is_a_plain_error_for_speed_tests_too(tmp_path):
         History(path).add_speedtest(speed(1))
     with pytest.raises(HealthError):
         History(path).speedtests(0)
+
+
+# ----- M8: disk health and battery share the one prune -----
+
+def test_prune_covers_every_table_with_one_history_length(tmp_path):
+    clock = Clock(400 * DAY)
+    history = History(tmp_path / 'h.db', clock=clock)
+    old, new = int(clock.now - 366 * DAY), int(clock.now - 10 * DAY)
+    history.add_latency([row(old), row(new)])
+    history.add_speedtest(speed(old))
+    history.add_disk_health([DiskHealthRow(when, 'Example · 0a1b2c3d', 'nvme', 'good', 'healthy', 'os') for when in (old, new)])
+    history.add_battery_day(BatteryRow(old, 91.0, 120))
+    history.add_battery_day(BatteryRow(new, 90.0, 130))
+    assert set(TABLES) == {'latency', 'speedtest', 'disk_health', 'battery'}
+    assert history.prune(365) == 4
+    assert [r.time for r in history.disk_health()] == [new] and [r.time for r in history.battery()] == [new]
+
+
+def test_the_battery_keeps_the_first_reading_of_each_day(tmp_path):
+    history = History(tmp_path / 'h.db', clock=Clock(10 * DAY))
+    noon = 5 * DAY + 12 * 3600
+    assert history.add_battery_day(BatteryRow(noon, 92.0, 300)) is True
+    assert history.add_battery_day(BatteryRow(noon + 60, 91.0, 301)) is False          # same day: not saved again
+    assert history.add_battery_day(BatteryRow(noon + DAY, 91.5, None)) is True           # cycles not reported
+    assert history.battery() == [BatteryRow(noon, 92.0, 300), BatteryRow(noon + DAY, 91.5, None)]
+
+
+def test_an_older_history_file_gets_the_m8_tables(tmp_path):
+    path = tmp_path / 'h.db'
+    History(path).add_latency([row(60)])
+    with sqlite3.connect(path) as db:
+        db.execute('DROP TABLE disk_health')
+        db.execute('DROP TABLE battery')
+        db.execute('PRAGMA user_version = 2')
+    history = History(path, clock=Clock(100))
+    assert history.prune(365) == 0 and history.battery() == [] and history.disk_health() == []
+    with sqlite3.connect(path) as db:
+        assert db.execute('PRAGMA user_version').fetchone() == (3,)
+        assert [c[1] for c in db.execute('PRAGMA table_info(battery)')] == ['day', 'time', 'health', 'cycles']

@@ -8,7 +8,7 @@ Every button fades its hover colour in and out over 100 ms (owner's button rule)
 from __future__ import annotations
 
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer
-from PySide6.QtWidgets import QFrame, QLabel, QProgressBar, QPushButton
+from PySide6.QtWidgets import QFrame, QLabel, QProgressBar, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
 from .verdict import Status, label as status_label
 
@@ -95,6 +95,28 @@ def line() -> QFrame:
     widget = QFrame()
     widget.setProperty('role', 'line')
     return widget
+
+
+TABLE_MIN_HEIGHT = 150          # px: a page's table keeps the header and about five rows before the page scrolls
+
+
+def scrolling_page(page: QWidget) -> QVBoxLayout:
+    """Give a tool page one vertical scroll for all its content and return the layout to fill (the usual page margins
+    and spacing). When the window is too short, the page scrolls instead of squeezing a long verdict until its words
+    are cut off; a table added with stretch fills the room when there is enough."""
+    holder = QVBoxLayout(page)
+    holder.setContentsMargins(0, 0, 0, 0)
+    scroll = QScrollArea()
+    scroll.setWidgetResizable(True)
+    scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+    scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+    body = QWidget()
+    outer = QVBoxLayout(body)
+    outer.setContentsMargins(28, 24, 28, 24)
+    outer.setSpacing(12)
+    scroll.setWidget(body)
+    holder.addWidget(scroll)
+    return outer
 
 
 class StatusBadge(QLabel):

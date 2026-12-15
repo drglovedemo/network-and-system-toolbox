@@ -222,3 +222,51 @@ def test_a_failing_read_shows_a_plain_problem(qtbot, make_page):
     page.show()
     qtbot.waitUntil(lambda: page.problem.isVisible() and page.refresh_button.isEnabled(), timeout=5000)
     assert page.problem.text().startswith(texts.FAILED.split('(')[0])
+
+
+# ----- the daily history (M8 integration) -----
+
+class Clock:
+    def __init__(self, now):
+        self.now = now
+
+    def __call__(self):
+        return self.now
+
+
+DAY = 86400
+NOON = 400 * DAY + 12 * 3600
+
+
+def test_the_first_reading_of_each_day_is_saved(tmp_path):
+    from core.history import BatteryRow, History
+    saved = History(tmp_path / 'h.db', clock=Clock(NOON + 2 * DAY))
+    logic.read(Computer(battery()), saved, now=NOON)
+    logic.read(Computer(battery(full=40000, cycles=313)), saved, now=NOON + 600)      # later the same day: kept out
+    logic.read(Computer(battery(full=45000, cycles=None)), saved, now=NOON + DAY)
+    assert saved.battery() == [BatteryRow(NOON, 92.0, 312), BatteryRow(NOON + DAY, 90.0, None)]
+
+
+@pytest.mark.parametrize('answer', [Unavailable(NO_BATTERY), Unavailable(NOT_SUPPORTED),
+                                    battery(full=None, design=None, cycles=None)])
+def test_nothing_is_saved_without_a_battery_or_numbers(tmp_path, answer):
+    from core.history import History
+    saved = History(tmp_path / 'h.db', clock=Clock(NOON))
+    logic.read(Computer(answer), saved, now=NOON)
+    assert saved.battery() == []
+
+
+def test_old_days_go_with_the_history_length(tmp_path):
+    from core.history import History
+    saved = History(tmp_path / 'h.db', clock=Clock(NOON))
+    logic.read(Computer(battery()), saved, now=NOON - 400 * DAY)
+    logic.read(Computer(battery()), saved, now=NOON, keep_days=365)
+    assert [row.time for row in saved.battery()] == [NOON]
+
+
+def test_a_broken_history_never_hides_the_battery(tmp_path, in_language):
+    from core.history import History
+    broken = tmp_path / 'h.db'
+    broken.write_bytes(b'this is not a database' * 50)
+    report = logic.read(Computer(battery()), History(broken), now=NOON)
+    assert report.verdict.status == Status.GOOD and report.note.startswith(texts.NOT_SAVED.split('(')[0])

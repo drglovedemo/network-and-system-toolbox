@@ -3,13 +3,18 @@
 Health = what the battery holds when full now ÷ what it held when new (``platform.battery()``: Windows asks the battery
 driver, a Mac ``ioreg``; on a Mac the system's own "Maximum Capacity" is used when it gives one, so the app shows the
 same number as System Settings). The system's own condition ("Service Recommended") is never ignored: it makes the
-verdict at least a warning. A computer without a battery is a plain "Limited" fact, not a problem. Nothing is saved.
+verdict at least a warning. A computer without a battery is a plain "Limited" fact, not a problem. The first reading
+of each day is saved in the history (time, health %, charge cycles; ``core.history``), never on a computer without a
+battery; old days go with the rest of the history (``history_days``).
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+import time
+from dataclasses import dataclass, replace
 
 from core.platform import BATTERY_SERVICE, BATTERY_WORN, NO_BATTERY, NOT_SUPPORTED, BatteryInfo, Unavailable
+from core.errors import HealthError
+from core.history import BatteryRow, History
 from core.verdict import RANK, Status, Verdict
 
 from . import texts
@@ -133,7 +138,28 @@ def judge(answer) -> Report:
     return Report(_verdict(answer, percent, status), note, rows)
 
 
-def read(platform) -> Report:
-    """Ask the computer (slow on a Mac: two programs run) and judge the answer. Runs as a background job."""
-    return judge(platform.battery())
+def save_day(answer, history: History, keep_days: float, now: float) -> None:
+    """Keep the first reading of the day (health %, cycles) and prune old history. Nothing when there is no battery or
+    nothing worth keeping. Raises HealthError when the history cannot be written."""
+    if not isinstance(answer, BatteryInfo):
+        return
+    percent = health(answer)
+    if percent is None and answer.cycles is None:
+        return
+    if history.add_battery_day(BatteryRow(int(now), round(percent, 1) if percent is not None else None,
+                                          answer.cycles)):
+        history.prune(keep_days)
+
+
+def read(platform, history: History | None = None, keep_days: float = 365, now: float | None = None) -> Report:
+    """Ask the computer (slow on a Mac: two programs run), judge the answer and keep the day's reading. Runs as a
+    background job. A history that cannot be written never hides the battery: the note says so."""
+    answer = platform.battery()
+    report = judge(answer)
+    try:
+        save_day(answer, history or History(), keep_days, time.time() if now is None else now)
+    except HealthError as error:
+        missing = texts.NOT_SAVED.format(detail=error)
+        report = replace(report, note=f'{report.note} {missing}'.strip())
+    return report
 

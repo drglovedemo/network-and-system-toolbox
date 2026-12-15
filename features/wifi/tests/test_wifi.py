@@ -277,3 +277,15 @@ def test_the_page_waits_longer_after_a_slow_reading(qtbot, make_page):
     assert page.ticker.interval == 15.0
     page._read()
     assert page.ticker.interval == logic.INTERVAL
+
+
+def test_a_long_verdict_keeps_its_full_height_in_a_short_window(qtbot, make_page):
+    page = make_page(FakeSystem(Unavailable(WIFI_LOCATION)))
+    page.resize(520, 380)
+    shown(qtbot, page)
+    page.hide()                                             # the ticker stops; the reading stays on the page
+    page.show()
+    qtbot.waitUntil(lambda: page.verdict.isVisible())
+    for words in (page.verdict, page.advice):
+        if words.isVisible():
+            assert words.height() >= words.heightForWidth(words.width())

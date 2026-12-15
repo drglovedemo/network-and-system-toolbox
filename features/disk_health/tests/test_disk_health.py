@@ -253,7 +253,7 @@ def test_the_history_table_is_only_added(tmp_path):
     saved.add_disk_health([DiskHealthRow(NOW, 'k', DRIVE_HDD, 'good', OS_HEALTHY, 'os', 30.0)])
     assert saved.disk_health(drive='k')[0].temperature == 30.0 and saved.disk_health(drive='other') == []
     assert saved.prune(365) == 0 and saved.speedtests() == []            # the older tables work as before
-    assert saved.prune_disk_health(0) == 0                               # "now" is not older than now
+    assert saved.prune(0) == 0                                           # "now" is not older than now
 
 
 def test_a_broken_history_never_hides_the_result(tmp_path):
