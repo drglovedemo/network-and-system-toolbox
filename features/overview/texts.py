@@ -40,6 +40,28 @@ NOT_CONNECTED = 'Not connected to any network.'
 READ_FAILED = 'This could not be read just now. ({detail})'
 OK = 'Normal.'
 
+# ----- the report table -----
+TABLE_HEAD = ('Status', 'Check', 'Result', 'Healthy range', 'Where it sits')
+CHECKING = 'Checking…'
+HEALTHY_INLINE = 'Healthy: {range}'
+HEALTHY_CPU = 'under {limit} % busy ({seconds} s average)'
+HEALTHY_MEMORY = 'under {limit} % in use'
+HEALTHY_DRIVE = 'at least {limit} % free'
+HEALTHY_GPU = 'under {limit} °C'
+HEALTHY_NETWORK = 'connected'
+PERCENT = '{n} %'
+PERCENT_FREE = '{n} % free'
+DEGREES = '{n} °C'
+
+# ----- the page -----
+LOADING_TITLE = 'Checking your computer…'
+LOADING_TEXT = 'The first readings take about a second.'
+CHECKED = 'Checked {time} · updates every second'
+ERROR_TITLE = 'The numbers could not be read.'
+ERROR_RETRY = 'Trying again every second. ({detail})'
+LIMITED_SOME = Plural('1 check cannot see everything here. The reason is under it.',
+                      '{count} checks cannot see everything here. The reason is under each one.')
+
 # ----- why something can't be seen ("Limited"), one per core.platform reason code -----
 REASONS = {
     'needs_admin': 'Needs administrator rights. This app never runs as administrator, so it cannot read this.',

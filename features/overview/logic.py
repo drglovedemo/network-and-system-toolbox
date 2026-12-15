@@ -32,12 +32,50 @@ DISKS_EVERY = 10.0          # seconds between drive readings (space changes slow
 
 
 @dataclass(frozen=True)
+class Scale:
+    """Where a reading can sit, and its healthy part, for the page's range strip. Ends come from the thresholds."""
+    low: float
+    high: float
+    band_low: float
+    band_high: float
+    low_text: str
+    high_text: str
+
+
+@dataclass(frozen=True)
 class Row:
     key: str                    # stable id: 'cpu', 'memory', 'gpu:0', 'disk:C:'…
     name: str
     value: str
-    percent: float | None       # for the bar (how busy or full), None: no bar
+    percent: float | None       # how busy or full (0-100), None: not a share
     verdict: Verdict
+    healthy: str = ''           # the healthy range in words ('under 85 % in use'), '' when there is no rule
+    scale: Scale | None = None  # for the range strip; None: no honest scale, no strip
+    reading: float | None = None    # where the reading sits on the scale
+    reading_text: str = ''      # the reading with its unit, for the strip's tooltip
+
+
+# ---------- the healthy ranges (the same thresholds as the rules below) ----------
+
+def percent_scale(band_low: float, band_high: float, high_text: str) -> Scale:
+    return Scale(0, 100, band_low, band_high, texts.PERCENT.format(n=0), high_text)
+
+
+def cpu_scale() -> Scale:
+    return percent_scale(0, CPU_BUSY, texts.PERCENT.format(n=100))
+
+
+def memory_scale() -> Scale:
+    return percent_scale(0, MEMORY_HIGH, texts.PERCENT.format(n=100))
+
+
+def drive_scale() -> Scale:
+    return percent_scale(DRIVE_LOW, 100, texts.PERCENT_FREE.format(n=100))
+
+
+def gpu_scale() -> Scale:
+    """0 to 100 °C: the hot and very hot rules (83, 90 °C) sit near the top, where cards slow themselves down."""
+    return Scale(0, 100, 0, GPU_HOT, texts.DEGREES.format(n=0), texts.DEGREES.format(n=100))
 
 
 @dataclass(frozen=True)
@@ -177,7 +215,10 @@ class Sampler:
         percent = self.system.cpu_percent()
         self.cpu_history.append(percent)
         value = texts.CPU_VALUE.format(percent=_whole(percent), count=self.system.cpu_count())
-        return [Row('cpu', texts.CPU, value, percent, cpu_verdict(self.cpu_history))]
+        average = sum(self.cpu_history) / len(self.cpu_history)     # the rule judges the average, so does the strip
+        return [Row('cpu', texts.CPU, value, percent, cpu_verdict(self.cpu_history),
+                    texts.HEALTHY_CPU.format(limit=CPU_BUSY, seconds=CPU_WINDOW), cpu_scale(), average,
+                    texts.PERCENT.format(n=_whole(average)))]
 
     def _cpu_temperature(self) -> list[Row]:
         reading = self.system.cpu_temperature()
@@ -192,7 +233,9 @@ class Sampler:
         percent = 100 * used / info.total if info.total else 0.0
         value = texts.MEMORY_VALUE.format(used=format_bytes(used), total=format_bytes(info.total),
                                           percent=_whole(percent))
-        return [Row('memory', texts.MEMORY, value, percent, memory_verdict(percent))]
+        return [Row('memory', texts.MEMORY, value, percent, memory_verdict(percent),
+                    texts.HEALTHY_MEMORY.format(limit=MEMORY_HIGH), memory_scale(), percent,
+                    texts.PERCENT.format(n=_whole(percent)))]
 
     def _gpus(self) -> list[Row]:
         found = self.system.gpus()
@@ -209,7 +252,10 @@ class Sampler:
                 parts.append(texts.GPU_MEMORY.format(used=format_bytes(gpu.memory_used),
                                                      total=format_bytes(gpu.memory_total)))
             name = texts.GPU if len(found) == 1 else f'{texts.GPU} {number + 1}'
-            rows.append(Row(f'gpu:{number}', name, ' · '.join(parts), gpu.usage, gpu_verdict(gpu.temperature)))
+            hot = gpu.temperature is not None
+            rows.append(Row(f'gpu:{number}', name, ' · '.join(parts), gpu.usage, gpu_verdict(gpu.temperature),
+                            texts.HEALTHY_GPU.format(limit=GPU_HOT) if hot else '', gpu_scale() if hot else None,
+                            gpu.temperature, texts.DEGREES.format(n=_whole(gpu.temperature)) if hot else ''))
         return rows
 
     def _disks(self) -> list[Row]:
@@ -220,7 +266,9 @@ class Sampler:
                                              total=format_bytes(disk.total, self.base),
                                              percent=str(math.floor(free_percent)))
             rows.append(Row(f'disk:{disk.mount}', texts.DRIVE.format(name=disk.name), value, 100 - free_percent,
-                            drive_verdict(disk.name, free_percent)))
+                            drive_verdict(disk.name, free_percent), texts.HEALTHY_DRIVE.format(limit=DRIVE_LOW),
+                            drive_scale(), free_percent,
+                            texts.PERCENT_FREE.format(n=str(math.floor(free_percent)))))
         return rows
 
     def _network(self, now: float) -> list[Row]:
@@ -234,4 +282,4 @@ class Sampler:
             down = max(0, totals.received - last[1].received) * 8 / seconds
             up = max(0, totals.sent - last[1].sent) * 8 / seconds
             value = texts.NETWORK_VALUE.format(down=format_rate(down), up=format_rate(up))
-        return [Row('network', texts.NETWORK, value, None, network_verdict(totals.connected))]
+        return [Row('network', texts.NETWORK, value, None, network_verdict(totals.connected), texts.HEALTHY_NETWORK)]
