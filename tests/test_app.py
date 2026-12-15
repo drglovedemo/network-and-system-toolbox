@@ -36,7 +36,7 @@ def broken_tools(tmp_path, monkeypatch):
 
 def test_registry_finds_the_tools_in_sidebar_order():
     tools = registry.discover()
-    assert [t.id for t in tools] == ['overview', 'wizard', 'latency', 'wifi', 'dns', 'speedtest', 'traceroute', 'public_ip', 'connections', 'lan_devices']
+    assert [t.id for t in tools] == ['overview', 'wizard', 'latency', 'wifi', 'dns', 'speedtest', 'traceroute', 'public_ip', 'connections', 'lan_devices', 'startup_apps']
     assert all(t.module is not None for t in tools)
 
 
@@ -70,7 +70,7 @@ def test_window_title_sidebar_and_settings(qtbot, ctx, in_language):
     window = MainWindow(ctx)
     qtbot.addWidget(window)
     assert VERSION_TEXT in window.windowTitle()
-    assert set(window.nav) == {'overview', 'wizard', 'latency', 'wifi', 'dns', 'speedtest', 'traceroute', 'public_ip', 'connections', 'lan_devices', SETTINGS_ID}
+    assert set(window.nav) == {'overview', 'wizard', 'latency', 'wifi', 'dns', 'speedtest', 'traceroute', 'public_ip', 'connections', 'lan_devices', 'startup_apps', SETTINGS_ID}
     assert window.nav['overview'].isChecked()               # the Overview opens first
     window.open(SETTINGS_ID)
     assert window.stack.currentWidget() is window.pages[SETTINGS_ID]

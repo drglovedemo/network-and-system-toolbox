@@ -238,3 +238,54 @@ class Neighbour:
     screen: never saved, logged or put in tests."""
     address: str                # IPv4 text
     hardware: str               # 'aa:bb:cc:dd:ee:ff', lower case
+
+
+# ----- M9 Startup apps: what starts with the computer, and what runs in the background -----
+STARTUP_TASKS = 'startup_tasks'             # the list of scheduled tasks could not be read (Windows)
+STARTUP_LOGIN_ITEMS = 'startup_login_items'     # the Mac only lists the login items added in System Settings to administrators
+STARTUP_FILE_DAMAGED = 'startup_file_damaged'   # a startup file (a Mac launchd plist) could not be understood
+
+# Where a startup item starts from (``StartupItem.kind``).
+START_SIGN_IN = 'sign_in'                   # when this person signs in
+START_ANY_SIGN_IN = 'any_sign_in'           # when anyone signs in (all-users registry key, folder or launch agent)
+START_ONCE = 'once'                         # Windows RunOnce: the next sign-in, then it is removed
+START_BOOT = 'boot'                         # with the computer, before anyone signs in (Mac launch daemon)
+START_TASK_SIGN_IN = 'task_sign_in'         # a scheduled task with a "sign in" trigger
+START_TASK_BOOT = 'task_boot'               # a scheduled task with a "computer starts" trigger
+
+
+@dataclass(frozen=True)
+class StartupItem:
+    """One program the computer starts by itself. ``enabled`` is what the system records (None = it does not say)."""
+    name: str                   # as the system names it (a registry value name, a shortcut name, a launchd label)
+    program: str                # the program's path as written (no arguments); '' when unknown
+    kind: str                   # START_*
+    enabled: bool | None = True
+    publisher: str = ''         # the company in the program's version information, when cheaply known
+    command: str = ''           # the whole command line, when it differs from ``program``
+
+
+@dataclass(frozen=True)
+class StartupList:
+    """Everything the computer starts by itself that a normal user can read. ``hidden`` holds one Unavailable per
+    reason that something is missing (NEEDS_ADMIN, STARTUP_TASKS, STARTUP_LOGIN_ITEMS, STARTUP_FILE_DAMAGED).
+    ``services`` is how many Windows services start by themselves (None when not known or not a Windows computer)."""
+    items: tuple[StartupItem, ...]
+    hidden: tuple[Unavailable, ...] = ()
+    services: int | None = None
+
+
+@dataclass(frozen=True)
+class BackgroundProgram:
+    """One running program (one process). ``cpu`` is percent of the whole computer's processors since the app looked
+    a moment before; None when the system refused."""
+    name: str
+    pid: int
+    cpu: float | None
+    memory: int | None          # bytes in use; None when the system refused
+
+
+@dataclass(frozen=True)
+class BackgroundList:
+    items: tuple[BackgroundProgram, ...]
+    hidden: Unavailable | None = None       # NEEDS_ADMIN when some programs would not say how much they use

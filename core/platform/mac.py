@@ -20,6 +20,9 @@ from ..errors import ProgramProblem
 import errno                                                            # M7 Home devices
 from . import LOCAL_NETWORK, Neighbour                                  # M7 Home devices
 from .common import hardware_text, unicast_hardware                     # M7 Home devices
+import os                                                               # M9 Startup apps
+from . import (NEEDS_ADMIN, START_ANY_SIGN_IN, START_BOOT, START_SIGN_IN, STARTUP_FILE_DAMAGED, STARTUP_LOGIN_ITEMS,
+               StartupList)
 
 IOREG = ['-r', '-d', '1', '-w', '0', '-c', 'IOAccelerator']
 _MODEL = re.compile(r'"model"\s*=\s*(?:"([^"]+)"|<"?([^">]+)"?>)')
@@ -347,6 +350,61 @@ class MacPlatform(BasePlatform):
         except ProgramProblem:
             return Unavailable(NOT_SUPPORTED)
         return parse_arp(result.out) if result.code == 0 else Unavailable(NOT_SUPPORTED)
+
+
+    # ----- M9 Startup apps -----
+    launchd_folders = None      # (folder, kind) pairs to read (tests give their own); None = the three real ones
+
+    def startup_items(self):
+        """The launchd jobs that start by themselves (``RunAtLoad`` or ``KeepAlive``) in the person's LaunchAgents
+        (when they sign in), /Library/LaunchAgents (when anyone signs in) and /Library/LaunchDaemons (with the
+        computer): their property lists are read with ``plistlib``; on or off as the system records it
+        (``launchctl print-disabled``, else the list's own ``Disabled``). Apple's own jobs (/System) are not listed.
+        The login items added in System Settings are listed only to administrators (``sfltool``): that is said as
+        hidden, never read through System Events (it would ask for permission)."""
+        from . import startup
+        folders = self.launchd_folders or [
+            (self.home / 'Library' / 'LaunchAgents', START_SIGN_IN),
+            (Path('/Library/LaunchAgents'), START_ANY_SIGN_IN), (Path('/Library/LaunchDaemons'), START_BOOT)]
+        overrides = self._disabled_jobs()
+        hidden, items = [Unavailable(STARTUP_LOGIN_ITEMS)], []
+        for folder, kind in folders:
+            try:
+                files = sorted(p for p in Path(folder).iterdir() if p.suffix == '.plist')
+            except FileNotFoundError:
+                continue
+            except OSError:
+                hidden.append(Unavailable(NEEDS_ADMIN))
+                continue
+            for file in files:
+                try:
+                    item = startup.plist_item(file, kind, overrides)
+                except ValueError:
+                    hidden.append(Unavailable(STARTUP_FILE_DAMAGED))
+                    continue
+                except OSError:
+                    hidden.append(Unavailable(NEEDS_ADMIN))
+                    continue
+                if item:
+                    items.append(item)
+        return StartupList(tuple(items), tuple({h.reason: h for h in hidden}.values()))
+
+    def _disabled_jobs(self) -> dict:
+        """label → True (turned off) / False (turned on), what the person turned off in System Settings; {} when
+        ``launchctl`` will not say."""
+        from . import startup
+        program = self.find_program('launchctl')
+        if program is None:
+            return {}
+        found = {}
+        for domain in ('system', f'gui/{getattr(os, "getuid", lambda: 0)()}'):               # the person's own answer wins
+            try:
+                result = self.runner([program, 'print-disabled', domain], timeout=5)
+            except ProgramProblem:
+                continue
+            if result.code == 0:
+                found.update(startup.disabled_labels(result.out))
+        return found
 
 
 # ----- M7 Home devices: reading ``arp -an`` -----
