@@ -256,3 +256,21 @@ def test_page_samples_live_on_a_background_thread(qtbot, fake_ps):
     finally:
         page.stop()
     assert page.ticker.running is False
+
+
+def test_the_page_survives_every_width_from_420_to_1200_px(qtbot, fake_ps):
+    """The report table changes its columns with its width; that must never start an endless resize loop."""
+    from PySide6.QtWidgets import QApplication
+    from core.context import Context
+    from core.jobs import JobManager
+    from features.overview.ui import OverviewPage
+    sampler, clock = make_sampler(fake_ps)
+    page = OverviewPage(Context(None, JobManager(), sampler.system))
+    qtbot.addWidget(page)
+    page.apply(sampler.sample(), now=0)
+    page.show()
+    for width in range(420, 1201, 20):
+        page.resize(width, 600)
+        QApplication.processEvents()
+    page.stop()
+    assert page.table.isVisible()

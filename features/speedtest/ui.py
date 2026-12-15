@@ -11,7 +11,7 @@ from __future__ import annotations
 import time
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QVBoxLayout, QSizePolicy, QWidget
 
 from core import history as histories, theme
 from core.checks import texts as checks_texts
@@ -80,6 +80,8 @@ class SpeedPage(QWidget):
         # ----- the last result -----
         outer.addSpacing(theme.SPACE[2])
         self.table = ReportTable(texts.TABLE_HEAD.values())
+        # Until core's fix: the table's own width changes must not resize it again (endless resize loop).
+        self.table.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.table.hide()
         outer.addWidget(self.table)
         self.note = label(texts.UNDER_REPORT_NOTE, 'small', wrap=True)

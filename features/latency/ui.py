@@ -9,7 +9,7 @@ takes its colours from the style sheet.
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QWidget
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QSizePolicy, QWidget
 
 from core import history, theme
 from core.checks import format_ms
@@ -52,6 +52,8 @@ class LatencyPage(QWidget):
         outer.addWidget(self.problem)
         outer.addSpacing(theme.SPACE[2])
         self.table = ReportTable(texts.TABLE_HEAD.values())
+        # Until core's fix: the table's own width changes must not resize it again (endless resize loop).
+        self.table.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         outer.addWidget(self.table)
         self._shape = None
         self.rows: dict = {}                                # key -> core.widgets.ReportRow
