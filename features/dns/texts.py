@@ -75,7 +75,8 @@ HEAD_KIND = 'Address type'
 HEAD_SERVER = 'DNS server'
 HEAD_TIME = 'Time'
 HEAD_RANGE = 'Healthy range'
-HEAD_ADDRESSES = 'Addresses'
 HEALTHY_MS = 'under {ms} ms'
+HEAD_WHERE = 'Where it sits'
+ADDRESSES_LINE = 'Addresses: {addresses}'
 
 language.register(__name__)

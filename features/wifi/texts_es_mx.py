@@ -67,12 +67,12 @@ GOOD_SIGNAL = 'Tu señal Wi-Fi es buena ({signal} %). Haz clic en Escanear para 
 GOOD_SIGNAL_UNCHECKED = ('Tu señal Wi-Fi es buena ({signal} %). No se pudo revisar qué tan lleno está tu canal (mira '
                          'Canal abajo).')
 ALL_GOOD = 'Tu señal Wi-Fi es buena ({signal} %) y tu canal no está lleno.'
-WEAK = 'Tu señal Wi-Fi es débil ({signal} %): la conexión puede ir lenta o cortarse.'
-VERY_WEAK = 'Tu señal Wi-Fi es muy débil ({signal} %): la conexión va a ser lenta y poco confiable.'
+WEAK = 'Tu señal Wi-Fi es débil ({signal} %). La conexión puede ir lenta o cortarse.'
+VERY_WEAK = 'Tu señal Wi-Fi es muy débil ({signal} %). La conexión va a ser lenta y poco confiable.'
 CROWDED = Plural(
-    'Tu canal está lleno: {count} red más comparte el canal {channel} ({band}), así que se turnan y todo va más '
+    'Tu canal está lleno. {count} red más comparte el canal {channel} ({band}), así que se turnan y todo va más '
     'lento.',
-    'Tu canal está lleno: {count} redes más comparten el canal {channel} ({band}) o se traslapan con él, así que se '
+    'Tu canal está lleno. {count} redes más comparten el canal {channel} ({band}) o se traslapan con él, así que se '
     'turnan y todo va más lento.')
 ALSO_CROWDED = 'Además, tu canal está lleno (mira Canal abajo).'
 ADVICE_SIGNAL = ('Acércate al router, o aléjate de paredes gruesas, metal y el microondas. Un repetidor Wi-Fi o un '
@@ -94,3 +94,4 @@ HEAD_RESULT = 'Resultado'
 HEAD_RANGE = 'Rango ideal'
 HEAD_DETAILS = 'Detalles'
 HEALTHY_SIGNAL = '{signal} % o más'
+HEAD_WHERE = 'Dónde queda'

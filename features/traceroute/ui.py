@@ -5,18 +5,16 @@ shared widgets and a delegate that reads the theme while painting (DESIGN.md: ne
 """
 from __future__ import annotations
 
-import re
-
 from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtGui import QColor, QPalette
-from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QLineEdit, QProgressBar, QSizePolicy,
-                               QStyledItemDelegate, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QLineEdit, QStyledItemDelegate,
+                               QTableWidget, QTableWidgetItem, QWidget)
 
 from core import theme
 from core.jobs import DONE
 from core.verdict import Status
-from core.widgets import (TABLE_MIN_HEIGHT, StatusBadge, VerdictHeader, button, label, scrolling_page, tabular,
-                          tidy_table)
+from core.widgets import (TABLE_MIN_HEIGHT, PageState, StatusBadge, VerdictHeader, button, label, scrolling_page,
+                          split_verdict, tabular, tidy_table)
 
 from . import logic, texts
 
@@ -24,30 +22,6 @@ TOOL = 'traceroute'
 NARROW = 600               # px of table width: below this the address and delay columns are cut (tooltips have them)
 COLUMNS = (texts.HEADER_HOP, texts.HEADER_ADDRESS, texts.HEADER_DELAY, '')
 QUIET_ROLE = Qt.ItemDataRole.UserRole + 1          # a hop that did not answer: its words are drawn muted
-_SENTENCE_END = re.compile(r'(?<=[.!?])\s+(?=[A-ZÁÉÍÓÚÑ¿¡“(])')
-LONG_VERDICT = 64           # characters: a longer first sentence is cut at its colon ("…: the details")
-
-
-def split_verdict(text: str) -> tuple[str, str]:
-    """The first sentence is the verdict line; the rest (more sentences, or the details in brackets) goes under it as
-    the summary. A long first sentence is cut at its colon. Nothing inside brackets counts."""
-    def outside(words: str, at: int) -> bool:
-        return words[:at].count('(') == words[:at].count(')')
-    first, rest = text, ''
-    for end in _SENTENCE_END.finditer(text):
-        if outside(text, end.start()):
-            first, rest = text[:end.start()], text[end.end():]
-            break
-    if len(first) > LONG_VERDICT:
-        at = first.find(': ')
-        while at != -1 and not outside(first, at):
-            at = first.find(': ', at + 1)
-        if at != -1:
-            tail = first[at + 2:]
-            rest = ' '.join(part for part in (tail[:1].upper() + tail[1:], rest) if part)
-            first = first[:at] + '.'
-    return first, rest
-
 
 class _Relay(QObject):
     """Carries each finished hop and each hop that starts from the job's thread to the page (Qt queues them onto the
@@ -78,36 +52,9 @@ class TraceroutePage(QWidget):
 
         outer = scrolling_page(self)
 
-        # Empty: what the tool does
-        self.empty = QWidget()
-        col = QVBoxLayout(self.empty)
-        col.setContentsMargins(0, 0, 0, 0)
-        col.setSpacing(theme.SPACE[2])
-        col.addWidget(label(texts.EMPTY_TITLE, 'title', wrap=True))
-        self.intro = label(texts.INTRO, wrap=True)
-        col.addWidget(self.intro)
-        outer.addWidget(self.empty)
-
-        # Loading: the hops fill in below while it runs
-        self.loading = QWidget()
-        col = QVBoxLayout(self.loading)
-        col.setContentsMargins(0, 0, 0, 0)
-        col.setSpacing(theme.SPACE[2])
-        col.addWidget(label(texts.WORKING, 'title'))
-        self.progress = QProgressBar()
-        self.progress.setProperty('role', 'progress')
-        self.progress.setRange(0, 0)                        # "busy": nobody knows how many hops there will be
-        self.progress.setTextVisible(False)
-        self.progress.setMaximumWidth(theme.SIZE['range'] * 2)
-        col.addWidget(self.progress)
-        self.message = tabular(label(role='small'))
-        col.addWidget(self.message)
-        self.loading.hide()
-        outer.addWidget(self.loading)
-
-        # Result (or a failure: critical shape + what went wrong)
+        self.state = PageState()                            # empty (what the tool does), loading, error
+        outer.addWidget(self.state)
         self.header = VerdictHeader()
-        self.header.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)  # a long verdict wraps whole
         self.verdict = self.header.sentence
         self.header.hide()
         outer.addWidget(self.header)
@@ -149,6 +96,7 @@ class TraceroutePage(QWidget):
         self.filler = QWidget()                             # takes the room while there is no table
         outer.addWidget(self.filler, 1)
         self._rows_shown = 0
+        self.state.empty(texts.EMPTY_TITLE, texts.INTRO)
 
     # ----- starting work -----
 
@@ -162,7 +110,7 @@ class TraceroutePage(QWidget):
         self.problem.hide()
         self.header.status = None                           # the old verdict goes: the new path fills in below
         self._clear_rows()
-        self._busy(True, texts.WORKING)
+        self._busy(True)
 
         def work(job):
             return logic.run(name, self.ctx.platform, check=job.token.check, on_hop=self.relay.hop.emit,
@@ -184,16 +132,21 @@ class TraceroutePage(QWidget):
         self.name.setEnabled(not busy)
         self.trace_button.setEnabled(not busy)
         self.cancel_button.setVisible(busy)
-        self.loading.setVisible(busy)
-        self.message.setText(message if busy else '')
-        shown = self.header.status is not None              # a result (or a failure) is on the page
-        self.empty.setVisible(not busy and not shown and self._rows_shown == 0)
+        shown = self.header.status is not None              # a result is on the page
+        if busy:
+            self.state.loading(texts.WORKING, message)
+        elif self.state.kind == 'loading':
+            if shown or self._rows_shown:
+                self.state.clear()
+            else:                                           # cancelled before any hop: back to the start
+                self.state.empty(texts.EMPTY_TITLE, texts.INTRO)
         self.header.setVisible(not busy and shown)
 
     # ----- window thread -----
 
     def _on_started(self, number: int):
-        self.message.setText(texts.HOP_WORKING.format(number=number))
+        if self.state.kind == 'loading':
+            self.state.loading(texts.WORKING, texts.HOP_WORKING.format(number=number))
 
     def _on_hop(self, hop):
         self._show_row(logic.row_of(hop))
@@ -211,21 +164,17 @@ class TraceroutePage(QWidget):
     def show_failure(self, detail: str):
         """The trace itself failed: critical shape + what went wrong; Trace offers to try again."""
         self._busy(False)
-        sentence, summary = split_verdict(texts.FAILED.format(detail=detail))
-        self.header.set_verdict(Status.CRITICAL, sentence, summary)
-        self._show_header()
+        self.header.hide()
+        self.state.error(*split_verdict(texts.FAILED.format(detail=detail)))
         self.trace_button.setText(' ' + texts.TRY_AGAIN)
-
-    def _show_header(self):
-        self.empty.hide()
-        self.header.show()
-        self.setAccessibleDescription(self.header.accessibleName())
+        self.setAccessibleDescription(self.state.accessibleName())
 
     def show_result(self, result: logic.Result):
         self.problem.hide()
-        sentence, summary = split_verdict(result.verdict.text)
-        self.header.set_verdict(result.verdict.status, sentence, summary)
-        self._show_header()
+        self.state.clear()
+        self.header.set_verdict(result.verdict.status, *split_verdict(result.verdict.text))
+        self.header.show()
+        self.setAccessibleDescription(self.header.accessibleName())
         self.trace_button.setText(' ' + texts.TRACE)
         self._clear_rows()
         for row in result.rows:

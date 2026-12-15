@@ -6,46 +6,20 @@ widgets (DESIGN.md), so a light / dark switch needs nothing here.
 """
 from __future__ import annotations
 
-import re
-
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QLineEdit, QProgressBar, QSizePolicy, QTableWidget,
-                               QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QLineEdit, QTableWidget, QTableWidgetItem, QVBoxLayout,
+                               QWidget)
 
 from core import theme
 from core.jobs import DONE
-from core.verdict import Status
-from core.widgets import (TABLE_MIN_HEIGHT, LimitedNote, VerdictHeader, button, label, scrolling_page, tidy_table)
+from core.widgets import (TABLE_MIN_HEIGHT, LimitedNote, PageState, VerdictHeader, button, label, scrolling_page,
+                          split_verdict, tidy_table)
 
 from . import logic, texts
 
 TOOL = 'connections'
 COLUMNS = ('program', 'type', 'port', 'state', 'details')
 MAX_PROGRAM_WIDTH = 340                     # px: a long program name is cut rather than pushing the other columns away
-_SENTENCE_END = re.compile(r'(?<=[.!?])\s+(?=[A-ZÁÉÍÓÚÑ¿¡“(])')
-LONG_VERDICT = 64           # characters: a longer first sentence is cut at its colon ("…: the details")
-
-
-def split_verdict(text: str) -> tuple[str, str]:
-    """The first sentence is the verdict line; the rest (more sentences, or the details in brackets) goes under it as
-    the summary. A long first sentence is cut at its colon. Nothing inside brackets counts."""
-    def outside(words: str, at: int) -> bool:
-        return words[:at].count('(') == words[:at].count(')')
-    first, rest = text, ''
-    for end in _SENTENCE_END.finditer(text):
-        if outside(text, end.start()):
-            first, rest = text[:end.start()], text[end.end():]
-            break
-    if len(first) > LONG_VERDICT:
-        at = first.find(': ')
-        while at != -1 and not outside(first, at):
-            at = first.find(': ', at + 1)
-        if at != -1:
-            tail = first[at + 2:]
-            rest = ' '.join(part for part in (tail[:1].upper() + tail[1:], rest) if part)
-            first = first[:at] + '.'
-    return first, rest
-
 
 class ConnectionsPage(QWidget):
     def __init__(self, ctx, parent=None):
@@ -63,23 +37,11 @@ class ConnectionsPage(QWidget):
         states = QVBoxLayout()
         states.setSpacing(0)
 
-        # Loading (the first reading starts as soon as the page shows)
-        self.loading = QWidget()
-        col = QVBoxLayout(self.loading)
-        col.setContentsMargins(0, 0, 0, 0)
-        col.setSpacing(theme.SPACE[2])
-        col.addWidget(label(texts.WORKING, 'title'))
-        self.progress = QProgressBar()
-        self.progress.setProperty('role', 'progress')
-        self.progress.setRange(0, 0)
-        self.progress.setTextVisible(False)
-        self.progress.setMaximumWidth(theme.SIZE['range'] * 2)
-        col.addWidget(self.progress)
-        states.addWidget(self.loading)
+        self.state = PageState()                            # loading (the first reading starts when shown), error
+        self.state.loading(texts.WORKING)
+        states.addWidget(self.state)
 
-        # Result (or a failure: critical shape + what went wrong)
         self.header = VerdictHeader()
-        self.header.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)  # a long verdict wraps whole
         self.verdict = self.header.sentence
         self.header.hide()
         states.addWidget(self.header)
@@ -151,7 +113,10 @@ class ConnectionsPage(QWidget):
 
     def _busy(self, busy: bool):
         self.refresh_button.setEnabled(not busy)
-        self.loading.setVisible(busy)
+        if busy:
+            self.state.loading(texts.WORKING)
+        elif self.state.kind == 'loading':
+            self.state.clear()
         self.header.setVisible(not busy and self.header.status is not None)
 
     # ----- window thread -----
@@ -164,18 +129,17 @@ class ConnectionsPage(QWidget):
     def show_failure(self, detail: str):
         """The reading failed: critical shape + what went wrong; Refresh offers to try again."""
         self._busy(False)
-        sentence, summary = split_verdict(texts.FAILED.format(detail=detail))
-        self.header.set_verdict(Status.CRITICAL, sentence, summary)
-        self.header.show()
-        self.setAccessibleDescription(self.header.accessibleName())
+        self.header.hide()
+        self.note.hide()
+        self.state.error(*split_verdict(texts.FAILED.format(detail=detail)))
+        self.setAccessibleDescription(self.state.accessibleName())
         self.refresh_button.setText(' ' + texts.TRY_AGAIN)
         self._show_list(self.snapshot is not None)
 
     def show_snapshot(self, snapshot: logic.Snapshot):
         self.snapshot = snapshot
-        self.loading.hide()
-        sentence, summary = split_verdict(snapshot.verdict.text)
-        self.header.set_verdict(snapshot.verdict.status, sentence, summary)
+        self.state.clear()
+        self.header.set_verdict(snapshot.verdict.status, *split_verdict(snapshot.verdict.text))
         self.header.show()
         self.refresh_button.setText(' ' + texts.REFRESH)
         self.note.set_text(snapshot.note)

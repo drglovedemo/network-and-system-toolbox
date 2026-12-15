@@ -6,16 +6,12 @@ widgets (DESIGN.md), so a light / dark switch needs nothing here.
 """
 from __future__ import annotations
 
-import re
-
 from PySide6.QtCore import QObject, Qt, Signal
-from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QProgressBar, QSizePolicy, QTableWidget,
-                               QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import QAbstractItemView, QHBoxLayout, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget
 
 from core import theme
 from core.jobs import DONE
-from core.verdict import Status
-from core.widgets import TABLE_MIN_HEIGHT, VerdictHeader, button, label, scrolling_page, tabular, tidy_table
+from core.widgets import TABLE_MIN_HEIGHT, PageState, VerdictHeader, button, scrolling_page, split_verdict, tidy_table
 
 from . import logic, texts
 
@@ -23,30 +19,6 @@ TOOL = 'lan_devices'
 COLUMNS = ('name', 'address', 'hardware', 'note')
 MAX_NAME_WIDTH = 320                    # px: a long name is cut (its tooltip has it whole)
 SORT_ROLE = Qt.ItemDataRole.UserRole
-_SENTENCE_END = re.compile(r'(?<=[.!?])\s+(?=[A-ZÁÉÍÓÚÑ¿¡“(])')
-LONG_VERDICT = 64           # characters: a longer first sentence is cut at its colon ("…: the details")
-
-
-def split_verdict(text: str) -> tuple[str, str]:
-    """The first sentence is the verdict line; the rest (more sentences, or the details in brackets) goes under it as
-    the summary. A long first sentence is cut at its colon. Nothing inside brackets counts."""
-    def outside(words: str, at: int) -> bool:
-        return words[:at].count('(') == words[:at].count(')')
-    first, rest = text, ''
-    for end in _SENTENCE_END.finditer(text):
-        if outside(text, end.start()):
-            first, rest = text[:end.start()], text[end.end():]
-            break
-    if len(first) > LONG_VERDICT:
-        at = first.find(': ')
-        while at != -1 and not outside(first, at):
-            at = first.find(': ', at + 1)
-        if at != -1:
-            tail = first[at + 2:]
-            rest = ' '.join(part for part in (tail[:1].upper() + tail[1:], rest) if part)
-            first = first[:at] + '.'
-    return first, rest
-
 
 class _Relay(QObject):
     """Carries the scan's progress from the job's thread to the page (Qt queues it onto the window's thread)."""
@@ -80,36 +52,11 @@ class LanDevicesPage(QWidget):
         states = QVBoxLayout()
         states.setSpacing(0)
 
-        # Empty: what the scan does, before anything is sent
-        self.empty = QWidget()
-        col = QVBoxLayout(self.empty)
-        col.setContentsMargins(0, 0, 0, 0)
-        col.setSpacing(theme.SPACE[2])
-        col.addWidget(label(texts.EMPTY_TITLE, 'title', wrap=True))
-        self.intro = label(texts.INTRO, wrap=True)
-        col.addWidget(self.intro)
-        states.addWidget(self.empty)
+        self.state = PageState()                            # empty (what the scan does), loading, error
+        states.addWidget(self.state)
 
-        # Loading: how far the scan is
-        self.loading = QWidget()
-        col = QVBoxLayout(self.loading)
-        col.setContentsMargins(0, 0, 0, 0)
-        col.setSpacing(theme.SPACE[2])
-        col.addWidget(label(texts.WORKING, 'title', wrap=True))
-        self.progress = QProgressBar()
-        self.progress.setProperty('role', 'progress')
-        self.progress.setRange(0, 100)
-        self.progress.setTextVisible(False)
-        self.progress.setMaximumWidth(theme.SIZE['range'] * 2)
-        col.addWidget(self.progress)
-        self.message = tabular(label(role='small', wrap=True))
-        col.addWidget(self.message)
-        self.loading.hide()
-        states.addWidget(self.loading)
-
-        # Result (or a failure: critical shape + what went wrong); what the list can't show is its summary
+        # The result; what the list can't show is its summary
         self.header = VerdictHeader()
-        self.header.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)  # a long verdict wraps whole
         self.verdict = self.header.sentence
         self.note = self.header.summary
         self.header.hide()
@@ -142,6 +89,7 @@ class LanDevicesPage(QWidget):
         outer.addWidget(self.table, 1)
         self.filler = QWidget()                             # takes the room while there is no table
         outer.addWidget(self.filler, 1)
+        self.state.empty(texts.EMPTY_TITLE, texts.INTRO)
 
     # ----- starting work -----
 
@@ -171,11 +119,14 @@ class LanDevicesPage(QWidget):
     def _busy(self, busy: bool):
         self.scan_button.setEnabled(not busy)
         self.cancel_button.setVisible(busy)
-        self.progress.setValue(0)
-        self.loading.setVisible(busy)
-        self.message.setText(texts.STAGE_NETWORK if busy else '')
-        shown = self.header.status is not None              # a result (or a failure) is on the page
-        self.empty.setVisible(not busy and not shown)
+        shown = self.header.status is not None              # a result is on the page
+        if busy:
+            self.state.loading(texts.WORKING, texts.STAGE_NETWORK, 0)
+        elif self.state.kind == 'loading':
+            if shown:
+                self.state.clear()
+            else:                                           # cancelled before any result: back to the start
+                self.state.empty(texts.EMPTY_TITLE, texts.INTRO)
         self.header.setVisible(not busy and shown)
         self._show_table(not busy and self.table.rowCount() > 0)
 
@@ -186,9 +137,8 @@ class LanDevicesPage(QWidget):
     # ----- window thread -----
 
     def _on_progress(self, percent: float, text: str):
-        if self.job is not None and self.job.active:
-            self.progress.setValue(max(0, min(100, round(percent))))
-            self.message.setText(text)
+        if self.job is not None and self.job.active and self.state.kind == 'loading':
+            self.state.loading(texts.WORKING, text, percent)
 
     def _finished(self, result):
         self._busy(False)
@@ -198,22 +148,20 @@ class LanDevicesPage(QWidget):
     def show_failure(self, detail: str):
         """The scan failed: critical shape + what went wrong; Scan offers to try again."""
         self._busy(False)
-        sentence, summary = split_verdict(texts.FAILED.format(detail=detail))
-        self.header.set_verdict(Status.CRITICAL, sentence, summary)
-        self._show_header()
+        self.header.hide()
+        self._show_table(False)
+        self.state.error(*split_verdict(texts.FAILED.format(detail=detail)))
         self.scan_button.setText(' ' + texts.TRY_AGAIN)
-
-    def _show_header(self):
-        self.empty.hide()
-        self.header.show()
-        self.setAccessibleDescription(self.header.accessibleName())
+        self.setAccessibleDescription(self.state.accessibleName())
 
     def show_result(self, result: logic.Result):
         self.result = result
         sentence, rest = split_verdict(result.verdict.text)
         summary = ' '.join(part for part in (rest, result.note) if part)
+        self.state.clear()
         self.header.set_verdict(result.verdict.status, sentence, summary)
-        self._show_header()
+        self.header.show()
+        self.setAccessibleDescription(self.header.accessibleName())
         self.scan_button.setText(' ' + texts.SCAN)
         self._fill(result.rows)
 

@@ -7,44 +7,18 @@ widgets (DESIGN.md), so a light / dark switch needs nothing here.
 """
 from __future__ import annotations
 
-import re
-
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QComboBox, QGridLayout, QHBoxLayout, QLineEdit, QProgressBar, QSizePolicy, QVBoxLayout,
-                               QWidget)
+from PySide6.QtWidgets import QComboBox, QGridLayout, QHBoxLayout, QLineEdit, QSizePolicy, QWidget
 
 from core import theme
 from core.jobs import DONE
-from core.verdict import Status
-from core.widgets import RangeStrip, StatusBadge, VerdictHeader, button, label, rule, scrolling_page, tabular
+from core.verdict import Scale, Status
+from core.widgets import PageState, ReportTable, VerdictHeader, button, label, scrolling_page, split_verdict, tabular
 
 from . import logic, texts
 
 TOOL = 'dns'
-NARROW = 640                # px of page width: below this the range strips step aside (the time stays in words)
-_SENTENCE_END = re.compile(r'(?<=[.!?])\s+(?=[A-ZÁÉÍÓÚÑ¿¡“(])')
-LONG_VERDICT = 64           # characters: a longer first sentence is cut at its colon ("…: the details")
-
-
-def split_verdict(text: str) -> tuple[str, str]:
-    """The first sentence is the verdict line; the rest (more sentences, or the details in brackets) goes under it as
-    the summary. A long first sentence is cut at its colon. Nothing inside brackets counts."""
-    def outside(words: str, at: int) -> bool:
-        return words[:at].count('(') == words[:at].count(')')
-    first, rest = text, ''
-    for end in _SENTENCE_END.finditer(text):
-        if outside(text, end.start()):
-            first, rest = text[:end.start()], text[end.end():]
-            break
-    if len(first) > LONG_VERDICT:
-        at = first.find(': ')
-        while at != -1 and not outside(first, at):
-            at = first.find(': ', at + 1)
-        if at != -1:
-            tail = first[at + 2:]
-            rest = ' '.join(part for part in (tail[:1].upper() + tail[1:], rest) if part)
-            first = first[:at] + '.'
-    return first, rest
+NARROW = 640                # px of page width: below this the buttons go under the name box
 
 
 class DnsPage(QWidget):
@@ -56,36 +30,10 @@ class DnsPage(QWidget):
         self.job = None
         self.servers = logic.servers_for(ctx.platform)
 
-        outer = scrolling_page(self)
-
-        # Empty: what DNS is and what this page does
-        self.empty = QWidget()
-        col = QVBoxLayout(self.empty)
-        col.setContentsMargins(0, 0, 0, 0)
-        col.setSpacing(theme.SPACE[2])
-        col.addWidget(label(texts.EMPTY_TITLE, 'title', wrap=True))
-        self.intro = label(texts.INTRO, wrap=True)
-        col.addWidget(self.intro)
-        outer.addWidget(self.empty)
-
-        # Loading
-        self.loading = QWidget()
-        col = QVBoxLayout(self.loading)
-        col.setContentsMargins(0, 0, 0, 0)
-        col.setSpacing(theme.SPACE[2])
-        col.addWidget(label(texts.WORKING, 'title'))
-        self.progress = QProgressBar()
-        self.progress.setProperty('role', 'progress')
-        self.progress.setRange(0, 0)
-        self.progress.setTextVisible(False)
-        self.progress.setMaximumWidth(theme.SIZE['range'] * 2)
-        col.addWidget(self.progress)
-        self.loading.hide()
-        outer.addWidget(self.loading)
-
-        # Result (or a failure: critical shape + what went wrong)
+        self.outer = outer = scrolling_page(self)
+        self.state = PageState()                            # empty (what DNS is), loading, error
+        outer.addWidget(self.state)
         self.header = VerdictHeader()
-        self.header.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)  # a long verdict wraps whole
         self.verdict = self.header.sentence
         self.header.hide()
         outer.addWidget(self.header)
@@ -127,20 +75,20 @@ class DnsPage(QWidget):
         self.problem.hide()
         outer.addWidget(self.problem)
 
-        # The report: Status | Asked | Time | Healthy range | Addresses
-        self.report = QWidget()
-        self.grid = QGridLayout(self.report)
-        self.grid.setContentsMargins(0, theme.SPACE[4], 0, 0)
-        self.grid.setHorizontalSpacing(theme.SPACE[5])
-        self.grid.setVerticalSpacing(theme.SPACE[2])
-        self.grid.setColumnStretch(1, 2)
-        self.grid.setColumnStretch(4, 1)
+        outer.addSpacing(theme.SPACE[3])
+        self.report = self._new_report(texts.HEAD_SERVER)
         self.report.hide()
         outer.addWidget(self.report)
         outer.addStretch(1)
-        self._row_widgets: list[QWidget] = []
-        self._strips: list[QWidget] = []
+        self.state.empty(texts.EMPTY_TITLE, texts.INTRO)
         self._fit()
+
+    def _new_report(self, asked: str) -> ReportTable:
+        table = ReportTable((texts.HEAD_STATUS, asked, texts.HEAD_TIME, texts.HEAD_RANGE, texts.HEAD_WHERE))
+        # The page decides the width, not the table's columns: core ReportTable hides columns by its own width, and a
+        # minimum width that follows those columns can flip it back and forth for ever (reported to the groundwork).
+        table.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        return table
 
     # ----- starting work -----
 
@@ -156,11 +104,16 @@ class DnsPage(QWidget):
         for widget in (self.look_up_button, self.compare_button, self.name, self.server):
             widget.setEnabled(not busy)
         self.cancel_button.setVisible(busy)
-        self.loading.setVisible(busy)
-        shown = self.header.status is not None              # a result (or a failure) is on the page
-        self.empty.setVisible(not busy and not shown)
+        shown = self.header.status is not None              # a result is on the page
+        if busy:
+            self.state.loading(texts.WORKING)
+        elif self.state.kind == 'loading':
+            if shown:
+                self.state.clear()
+            else:                                           # cancelled before any result: back to the start
+                self.state.empty(texts.EMPTY_TITLE, texts.INTRO)
         self.header.setVisible(not busy and shown)
-        self.report.setVisible(not busy and bool(self._row_widgets))
+        self.report.setVisible(not busy and shown and bool(self.report.rows))
 
     def look_up(self):
         name = self._typed_name()
@@ -210,87 +163,44 @@ class DnsPage(QWidget):
     def show_failure(self, detail: str):
         """The lookup itself failed: critical shape + what went wrong; Look up offers to try again."""
         self._busy(False)
-        sentence, summary = split_verdict(texts.FAILED.format(detail=detail))
-        self.header.set_verdict(Status.CRITICAL, sentence, summary)
+        self.header.hide()
         self.report.hide()
-        self._show_header()
+        self.state.error(*split_verdict(texts.FAILED.format(detail=detail)))
         self.look_up_button.setText(' ' + texts.TRY_AGAIN)
-
-    def _show_header(self):
-        self.empty.hide()
-        self.header.show()
-        self.setAccessibleDescription(self.header.accessibleName())
+        self.setAccessibleDescription(self.state.accessibleName())
 
     def show_result(self, result: logic.Result):
         self.problem.hide()
-        sentence, summary = split_verdict(result.verdict.text)
-        self.header.set_verdict(result.verdict.status, sentence, summary)
-        self._show_header()
+        self.state.clear()
+        self.header.set_verdict(result.verdict.status, *split_verdict(result.verdict.text))
+        self.header.show()
+        self.setAccessibleDescription(self.header.accessibleName())
         self.look_up_button.setText(' ' + texts.LOOK_UP)
-        for widget in self._row_widgets:
-            self.grid.removeWidget(widget)
-            widget.hide()
-            widget.deleteLater()
-        self._row_widgets, self._strips = [], []
-        if not result.rows:
-            self.report.hide()
-            return
-        by_kind = all(row.key in texts.ADDRESS_KIND for row in result.rows)
-        heads = (texts.HEAD_STATUS, texts.HEAD_KIND if by_kind else texts.HEAD_SERVER, texts.HEAD_TIME,
-                 texts.HEAD_RANGE, texts.HEAD_ADDRESSES)
-        for column, text in enumerate(heads):
-            head = label(text, 'head')
-            self._add(head, 0, column)
-            if column == 3:
-                self._strips.append(head)
-        self._add(rule(strong=True), 1, 0, 1, len(heads))
-        top = Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft
-        place = 2
+        by_kind = bool(result.rows) and all(row.key in texts.ADDRESS_KIND for row in result.rows)
+        old, self.report = self.report, self._new_report(texts.HEAD_KIND if by_kind else texts.HEAD_SERVER)
+        self.outer.replaceWidget(old, self.report)
+        old.hide()
+        old.deleteLater()
+        healthy = texts.HEALTHY_MS.format(ms=logic.SLOW_MS)
         for row in result.rows:
-            status = row.verdict.status
-            good = status == Status.GOOD
-            badge = StatusBadge(status, '' if good else row.verdict.text)
-            name = QWidget()
-            inside = QVBoxLayout(name)
-            inside.setContentsMargins(0, 0, 0, 0)
-            inside.setSpacing(2)
-            inside.addWidget(label(row.name, 'cell', wrap=True))
-            if not good or row.verdict.text != texts.OK:    # "Same answer as…" also helps when all is well
-                inside.addWidget(label(row.verdict.text, 'small', wrap=True))
-            inside.addStretch(1)
-            value = tabular(label(row.value, 'cell', wrap=True))
-            value.setAlignment(top)
-            strip = QWidget()                               # no answer: no time to place on the scale
-            if row.ms is not None:
-                strip = RangeStrip(0, logic.VERY_SLOW_MS, 0, logic.SLOW_MS, texts.MS.format(ms=0),
-                                   texts.MS.format(ms=logic.VERY_SLOW_MS),
-                                   healthy_text=texts.HEALTHY_MS.format(ms=logic.SLOW_MS))
-                strip.set_value(row.ms, logic.time_status(row.ms), row.value)
-            answers = label(row.answers, 'data', selectable=True)
-            tabular(answers, mono=True)
-            self._add(badge, place, 0, align=top)
-            self._add(name, place, 1)                       # wrapping text: no alignment, or Qt cuts its height
-            self._add(value, place, 2)
-            self._add(strip, place, 3, align=top)
-            self._add(answers, place, 4, align=top)
-            self._add(rule(), place + 1, 0, 1, len(heads))
-            self._strips.append(strip)
-            place += 2
-        self._fit()
-        self.report.show()
-
-    def _add(self, widget, row, column, rows=1, columns=1, align=None):
-        if align is None:
-            self.grid.addWidget(widget, row, column, rows, columns)
-        else:
-            self.grid.addWidget(widget, row, column, rows, columns, align)
-        self._row_widgets.append(widget)
+            good = row.verdict.status == Status.GOOD
+            scale = None
+            if row.ms is not None:                          # no answer: no time to place on the scale
+                scale = Scale(0, logic.VERY_SLOW_MS, 0, logic.SLOW_MS, texts.MS.format(ms=0),
+                              texts.MS.format(ms=logic.VERY_SLOW_MS), row.ms, row.value, ' ms')
+            addresses = texts.ADDRESSES_LINE.format(addresses=', '.join(row.answers.split('\n'))) \
+                if row.answers != texts.NOT_READ else ''
+            reason = '' if row.verdict.text == texts.OK else row.verdict.text
+            shown = self.report.add_row(row.verdict.status, row.name, row.value, healthy if scale else '',
+                                        reasons=(reason, addresses), scale=scale,
+                                        badge_reason='' if good else row.verdict.text)
+            if shown.strip is not None:                     # the tick shows the time alone, not the whole row
+                shown.strip.set_value(row.ms, logic.time_status(row.ms), row.value)
+        self.report.setVisible(bool(result.rows))
 
     def _fit(self):
-        """A narrow window: the strips step aside so the table fits (the time and its badge still say it all)."""
+        """A narrow window: the buttons go under the name box."""
         wide = self.width() >= NARROW
-        for widget in self._strips:
-            widget.setVisible(wide)
         if wide != self._wide_form:
             self._wide_form = wide
             self.form.removeItem(self.buttons)

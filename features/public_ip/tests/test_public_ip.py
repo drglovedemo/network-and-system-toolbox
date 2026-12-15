@@ -287,8 +287,8 @@ def finish(qtbot, page):
 def test_the_page_says_what_it_will_contact_before_anything_is_sent(qtbot, make_page, monkeypatch):
     monkeypatch.setattr(logic, 'fetch', lambda: pytest.fail('nothing may be asked before the button is clicked'))
     page = make_page(NO_VPN())
-    assert 'Cloudflare (1.1.1.1)' in page.intro.text() and 'Nothing is saved' in page.intro.text()
-    assert page.job is None and page.header.isHidden() and not page.empty.isHidden() and page.report.isHidden()
+    assert 'Cloudflare (1.1.1.1)' in page.state.sentence.text() and 'Nothing is saved' in page.state.sentence.text()
+    assert page.job is None and page.header.isHidden() and page.state.kind == 'empty' and page.report.isHidden()
 
 
 def test_the_page_checks_when_the_button_is_clicked(qtbot, make_page, monkeypatch):
@@ -297,9 +297,9 @@ def test_the_page_checks_when_the_button_is_clicked(qtbot, make_page, monkeypatc
     page.check_button.click()
     assert not page.check_button.isEnabled() and not page.cancel_button.isHidden()
     finish(qtbot, page)
-    assert page.check_button.isEnabled() and page.cancel_button.isHidden() and page.loading.isHidden()
+    assert page.check_button.isEnabled() and page.cancel_button.isHidden() and page.state.kind != 'loading'
     assert 'DNS leak' in page.header.summary.text() and page.header.status == Status.WARNING
-    assert not page.header.isHidden() and page.empty.isHidden() and not page.report.isHidden()
+    assert not page.header.isHidden() and page.state.kind != 'empty' and not page.report.isHidden()
     shown = [w.text() for w in page.findChildren(type(page.verdict)) if w.text()]
     assert IP in shown and texts.VPN_ON in shown and texts.DNS_OUTSIDE in shown
 
@@ -313,7 +313,7 @@ def test_cancel_frees_the_page_and_shows_nothing(qtbot, make_page, monkeypatch):
     page.cancel_button.click()
     release.set()
     finish(qtbot, page)
-    assert page.job.state == 'cancelled' and page.header.isHidden() and not page.empty.isHidden()
+    assert page.job.state == 'cancelled' and page.header.isHidden() and page.state.kind == 'empty'
 
 
 def test_a_check_that_breaks_shows_a_plain_message(qtbot, make_page, monkeypatch):
@@ -323,7 +323,7 @@ def test_a_check_that_breaks_shows_a_plain_message(qtbot, make_page, monkeypatch
     page = make_page(NO_VPN())
     page.check_button.click()
     finish(qtbot, page)
-    assert page.header.status == Status.CRITICAL and not page.header.isHidden() and page.check_button.isEnabled()
+    assert page.state.kind == 'error' and page.header.isHidden() and page.check_button.isEnabled()
     assert texts.TRY_AGAIN in page.check_button.text() and page.report.isHidden()
 
 
@@ -333,3 +333,35 @@ def test_the_page_works_in_spanish(qtbot, make_page, monkeypatch, in_language):
     page.check_button.click()
     finish(qtbot, page)
     assert page.verdict.text() and '{' not in page.verdict.text()
+
+
+# ----- light / dark: nothing keeps a colour from the mode it was built in (DESIGN.md hard rule) -----
+
+def test_the_page_after_a_light_dark_switch_looks_like_a_fresh_dark_build(qtbot, make_page):
+    from PySide6.QtWidgets import QApplication
+    from core import appearance
+    from core.verdict import Verdict  # noqa: F401 (some builds use it)
+    manager = appearance.manager()
+    manager.start(QApplication.instance(), None)
+
+    def build():
+        page = make_page(NO_VPN())
+        page.show_result(logic.judge(logic.Outside('198.51.100.23', 'ZZ'), '', ROUTE_VPN,
+                                     [('192.0.2.1', ROUTE_NORMAL)]))
+        page.resize(900, 640)
+        return page
+
+    def grab(page):
+        QApplication.processEvents()
+        return page.grab().toImage()
+    try:
+        light = build()
+        first = grab(light)
+        manager.set_choice('dark')
+        QApplication.processEvents()
+        dark = build()
+        assert grab(light) == grab(dark), 'a colour stayed from light mode'
+        assert grab(light) != first
+    finally:
+        manager.set_choice('light')
+        manager.settings = None
