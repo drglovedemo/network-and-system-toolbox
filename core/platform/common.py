@@ -12,12 +12,14 @@ import os
 import random
 import shutil
 import socket
+import subprocess
+import threading
 import time
 from pathlib import Path
 
 from .. import paths
 from . import (CONN_CLOSING, CONN_CONNECTED, CONN_CONNECTING, CONN_LISTENING, CONN_OPEN, CONNECTION_UNKNOWN, NEEDS_ADMIN,
-               NO_DNS, NO_PING, NOT_SUPPORTED, PING_UNREACHABLE, Connection, ConnectionList, DiskInfo, MemoryInfo,
+               NO_DNS, NO_PING, NOT_FOUND, NOT_SUPPORTED, PING_UNREACHABLE, Connection, ConnectionList, DiskInfo, MemoryInfo,
                NetTotals, PingResult, Unavailable, icmp, process)
 from . import NO_HOME_NETWORK, HomeNetwork          # M7 Home devices
 
@@ -384,6 +386,40 @@ class BasePlatform:
             return ''
         return '' if not name or name == address else name.rstrip('.')
 
+    # ----- M9 Storage: show a file or folder in the computer's file manager -----
+
+    def reveal(self, path):
+        """Ask the file manager (Explorer, Finder) to show ``path`` selected in its folder. Returns None once it was
+        asked, else Unavailable: NOT_FOUND (not a full path, or it is gone), NOT_SUPPORTED (this computer has no way to
+        do it, or the file manager could not be started). The one thing the storage explorer ever does besides reading
+        sizes: nothing is opened, changed or moved. Fire and forget: nothing waits for the file manager to close."""
+        target = str(path)
+        if not os.path.isabs(target) or not os.path.lexists(target):
+            return Unavailable(NOT_FOUND)
+        command = self.reveal_command(target)
+        if command is None:
+            return Unavailable(NOT_SUPPORTED)
+        try:
+            (getattr(self, 'detached', None) or start_detached)(command)
+        except OSError:
+            return Unavailable(NOT_SUPPORTED)
+        return None
+
+    def reveal_command(self, path: str):
+        """The command line that makes the file manager show ``path`` (a full, existing path), or None when this
+        computer has none. Windows and Mac override this."""
+        return None
+
+    def same_drive_devices(self, path: str) -> frozenset:
+        """Device numbers (``st_dev``) that count as the same drive as ``path`` besides ``path``'s own, for a scan that
+        stays on one drive. None by default; the Mac adds the Data volume when the startup volume is scanned."""
+        return frozenset()
+
+    def duplicate_paths(self, path: str) -> frozenset:
+        """Full paths a scan of ``path`` must not enter because their content is already reached another way (so
+        nothing is counted twice). None by default."""
+        return frozenset()
+
 
 # ----- M7 Home devices: hardware addresses -----
 DISCARD_PORT = 9                            # the "discard" service: nothing is expected to answer
@@ -407,3 +443,12 @@ def unicast_hardware(text: str) -> bool:
     if not text or text == '00:00:00:00:00:00':
         return False
     return not int(text[:2], 16) & 1
+
+
+def start_detached(args) -> None:
+    """Start a program and leave it: no shell, no console window, the output thrown away, nobody waits for it (only
+    a small thread collects its exit so no zombie is left). Raises OSError when it can't start."""
+    extra = ({'creationflags': subprocess.CREATE_NO_WINDOW} if os.name == 'nt' else {'start_new_session': True})
+    child = subprocess.Popen([str(a) for a in args], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, **extra)
+    threading.Thread(target=child.wait, name='file manager', daemon=True).start()

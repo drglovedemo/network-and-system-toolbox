@@ -50,6 +50,10 @@ PROBE_HOP = 'hop'                           # a router on the way answered "time
 PROBE_TIMEOUT = 'timeout'                   # nothing came back in time (normal: many routers never answer)
 PROBE_UNREACHABLE = 'unreachable'           # a router (or this computer) says there is no way on to the destination
 
+# ----- M9 Storage -----
+NOT_FOUND = 'not_found'                     # the file or folder to show in the file manager is gone (or not a full path)
+# ----- end M9 Storage -----
+
 
 @dataclass(frozen=True)
 class Unavailable:

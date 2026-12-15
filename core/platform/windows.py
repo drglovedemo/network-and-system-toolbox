@@ -699,6 +699,15 @@ class WindowsPlatform(BasePlatform):
             return found
         return wifi_scan_marked(found, self.wifi_details())
 
+    # ----- M9 Storage: show a file or folder in Explorer -----
+
+    def reveal_command(self, path: str):
+        """``explorer /select,<path>``: opens the folder with the item selected. Explorer's own exit code is not
+        meaningful (it is 1 even when it worked), so nothing waits for it."""
+        root = self.env.get('SystemRoot') or r'C:\Windows'
+        program = Path(root) / 'explorer.exe'
+        return [str(program) if program.is_file() else 'explorer', '/select,', str(Path(path))]
+
 
 # ----- M7 Home devices: the neighbour table (IP Helper's GetIpNetTable2, numbers only: no text, no language) -----
 AF_INET = 2

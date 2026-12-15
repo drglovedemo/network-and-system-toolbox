@@ -360,6 +360,30 @@ class MacPlatform(BasePlatform):
             return Unavailable(NOT_SUPPORTED)
         return parse_arp(result.out) if result.code == 0 else Unavailable(NOT_SUPPORTED)
 
+    # ----- M9 Storage: show a file or folder in Finder -----
+
+    def reveal_command(self, path: str):
+        """``open -R <path>``: Finder opens the folder with the item selected."""
+        program = self.find_program('open') or Path('/usr/bin/open')
+        return [str(program), '-R', path]
+
+    # macOS 11+ splits the startup drive in two volumes: the sealed system volume at ``/`` and the Data volume
+    # (``/System/Volumes/Data``) that holds Users, Applications, Library… and is joined into ``/`` by "firmlinks". The
+    # two have different device numbers, and the Data volume is also visible under its own name: so a scan of ``/``
+    # accepts the Data volume's device and does not enter ``/System/Volumes/Data`` itself (it would count it twice).
+    DATA_VOLUME = '/System/Volumes/Data'
+
+    def same_drive_devices(self, path: str, stat=None) -> frozenset:
+        if str(path).rstrip('/') != '':                  # only the startup volume's root has this split
+            return frozenset()
+        try:
+            return frozenset({(stat or (lambda p: Path(p).stat()))(self.DATA_VOLUME).st_dev})
+        except OSError:                                  # an older Mac: one volume, nothing to add
+            return frozenset()
+
+    def duplicate_paths(self, path: str) -> frozenset:
+        return frozenset({self.DATA_VOLUME}) if str(path).rstrip('/') == '' else frozenset()
+
 
 # ----- M7 Home devices: reading ``arp -an`` -----
 _ARP = re.compile(r'\((\d+\.\d+\.\d+\.\d+)\) at ([0-9A-Fa-f]{1,2}(?::[0-9A-Fa-f]{1,2}){5})\b')
