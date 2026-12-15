@@ -66,4 +66,12 @@ SUMMARY_VPN_GOOD = 'A VPN seems to be on and your DNS questions go through it. T
 SUMMARY_VPN_UNSURE = 'A VPN seems to be on, but this check cannot tell where your DNS questions go out. The internet sees you at {ip}.'
 SUMMARY_UNKNOWN = 'This computer does not say whether a VPN is on. The internet sees you at {ip}.'
 
+# ----- the page's states and its report table (redesign) -----
+EMPTY_TITLE = 'Not checked yet'
+TRY_AGAIN = 'Try again'
+HEAD_STATUS = 'Status'
+HEAD_CHECK = 'Check'
+HEAD_RESULT = 'Result'
+HEAD_DETAILS = 'Details'
+
 language.register(__name__)

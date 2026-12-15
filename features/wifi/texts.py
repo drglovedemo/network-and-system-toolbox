@@ -71,12 +71,12 @@ GOOD_SIGNAL = 'Your Wi-Fi signal is good ({signal}%). Click Scan to check how cr
 GOOD_SIGNAL_UNCHECKED = ('Your Wi-Fi signal is good ({signal}%). How crowded your channel is could not be checked '
                          '(see Channel below).')
 ALL_GOOD = 'Your Wi-Fi signal is good ({signal}%) and your channel is not crowded.'
-WEAK = 'Your Wi-Fi signal is weak ({signal}%): the connection can slow down or drop.'
-VERY_WEAK = 'Your Wi-Fi signal is very weak ({signal}%): the connection will be slow and unreliable.'
+WEAK = 'Your Wi-Fi signal is weak ({signal}%). The connection can slow down or drop.'
+VERY_WEAK = 'Your Wi-Fi signal is very weak ({signal}%). The connection will be slow and unreliable.'
 CROWDED = Plural(
-    'Your channel is crowded: {count} other network shares channel {channel} ({band}), so they take turns and '
+    'Your channel is crowded. {count} other network shares channel {channel} ({band}), so they take turns and '
     'everything slows down.',
-    'Your channel is crowded: {count} other networks share channel {channel} ({band}) or overlap it, so they take '
+    'Your channel is crowded. {count} other networks share channel {channel} ({band}) or overlap it, so they take '
     'turns and everything slows down.')
 ALSO_CROWDED = 'Your channel is also crowded (see Channel below).'
 ADVICE_SIGNAL = ('Move closer to the router, or away from thick walls, metal and the microwave. A Wi-Fi extender or '
@@ -88,5 +88,16 @@ ADVICE_CROWDED_2_4_ANY = ('If your router and this computer offer 5 GHz, use it:
 ADVICE_CROWDED = 'In the router’s settings, try channel {channel}: fewer networks use it.'
 ADVICE_CROWDED_ANY = ('The other channels around you are just as busy. Being closer to the router helps most, '
                       'because a strong signal gets through the crowd faster.')
+
+# ----- the page's states and its report table (redesign) -----
+READING = 'Reading your Wi-Fi link…'
+TRY_AGAIN = 'Try again'
+HEAD_STATUS = 'Status'
+HEAD_READING = 'Reading'
+HEAD_RESULT = 'Result'
+HEAD_RANGE = 'Healthy range'
+HEAD_DETAILS = 'Details'
+HEALTHY_SIGNAL = '{signal} % or more'
+HEAD_WHERE = 'Where it sits'
 
 language.register(__name__)

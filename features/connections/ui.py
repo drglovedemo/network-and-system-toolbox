@@ -1,23 +1,25 @@
-"""The Connections page: a Refresh button, a filter, the verdict (with a "Limited" badge and its plain reason when the
-system hides some programs) and a table of programs with their connections and open ports. Reading runs as a background
-job (``ctx.jobs``); the first reading starts when the page is first shown. Nothing is changed or saved.
+"""The Connections page: the verdict at the top left with the Refresh button at the top right, a filter, and a table of
+programs with their connections and open ports. When the system hides some programs, the verdict is Limited and the
+inline Limited note under the table says why. Reading runs as a background job (``ctx.jobs``); the first reading starts
+when the page is first shown. Nothing is changed or saved. Colours come only from the style sheet and the shared
+widgets (DESIGN.md), so a light / dark switch needs nothing here.
 """
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QLineEdit, QProgressBar, QTableWidget,
-                               QTableWidgetItem, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QLineEdit, QTableWidget, QTableWidgetItem, QVBoxLayout,
+                               QWidget)
 
+from core import theme
 from core.jobs import DONE
-from core.verdict import Status, label as status_label
-from core.widgets import TABLE_MIN_HEIGHT, scrolling_page, button, label, line, restyle
+from core.widgets import (TABLE_MIN_HEIGHT, LimitedNote, PageState, VerdictHeader, button, label, scrolling_page,
+                          split_verdict, tidy_table)
 
 from . import logic, texts
 
 TOOL = 'connections'
 COLUMNS = ('program', 'type', 'port', 'state', 'details')
 MAX_PROGRAM_WIDTH = 340                     # px: a long program name is cut rather than pushing the other columns away
-
 
 class ConnectionsPage(QWidget):
     def __init__(self, ctx, parent=None):
@@ -30,63 +32,57 @@ class ConnectionsPage(QWidget):
         self._loaded = False
 
         outer = scrolling_page(self)            # a short window scrolls the page instead of cutting the verdict off
-        outer.addWidget(label(texts.INTRO, 'dim', wrap=True))
+        top = QHBoxLayout()
+        top.setSpacing(theme.SPACE[5])
+        states = QVBoxLayout()
+        states.setSpacing(0)
 
-        controls = QHBoxLayout()
-        controls.setSpacing(10)
-        self.refresh_button = button(texts.REFRESH, 'primary', on_click=self.refresh)
+        self.state = PageState()                            # loading (the first reading starts when shown), error
+        self.state.loading(texts.WORKING)
+        states.addWidget(self.state)
+
+        self.header = VerdictHeader()
+        self.verdict = self.header.sentence
+        self.header.hide()
+        states.addWidget(self.header)
+        top.addLayout(states, 1)
+        self.refresh_button = button(texts.REFRESH, 'primary', on_click=self.refresh, icon='cable')
+        top.addWidget(self.refresh_button, 0, Qt.AlignmentFlag.AlignTop)
+        outer.addLayout(top)
+
         self.filter = QLineEdit()
         self.filter.setPlaceholderText(texts.FILTER_PLACEHOLDER)
         self.filter.setAccessibleName(texts.FILTER_PLACEHOLDER)
         self.filter.setClearButtonEnabled(True)
+        self.filter.setMaximumWidth(theme.SIZE['range'] * 2 + theme.SPACE[6])
         self.filter.textChanged.connect(self._fill)
-        self.progress = QProgressBar()
-        self.progress.setProperty('role', 'progress')
-        self.progress.setRange(0, 0)
-        self.progress.setTextVisible(False)
-        self.progress.setFixedWidth(120)
-        self.progress.hide()
-        controls.addWidget(self.refresh_button)
-        controls.addWidget(self.filter, 1)
-        controls.addWidget(self.progress)
-        outer.addLayout(controls)
-
-        head = QHBoxLayout()
-        head.setSpacing(14)
-        self.status = label(status_label(Status.GOOD), 'verdict')
-        self.status.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
-        self.verdict = label(role='verdict', wrap=True, selectable=True)
-        head.addWidget(self.status, 0, Qt.AlignmentFlag.AlignTop)
-        head.addWidget(self.verdict, 1)
-        outer.addLayout(head)
-        self.problem = label(role='error', wrap=True, selectable=True)
-        self.problem.hide()
-        outer.addWidget(self.problem)
-        self.note = label(role='dim', wrap=True, selectable=True)
-        outer.addWidget(self.note)
-        self.status.hide()
-        self.verdict.hide()
-        self.note.hide()
-        outer.addWidget(line())
+        self.empty = label(role='dim', wrap=True)           # the filter hides every row
+        self.empty.hide()
+        filter_row = QHBoxLayout()
+        filter_row.setContentsMargins(0, theme.SPACE[2], 0, 0)
+        filter_row.setSpacing(theme.SPACE[3])
+        filter_row.addWidget(self.filter, 2)
+        filter_row.addWidget(self.empty, 1)
+        filter_row.addStretch(1)
+        outer.addLayout(filter_row)
 
         self.table = QTableWidget(0, len(COLUMNS))
         self.table.setHorizontalHeaderLabels([texts.HEADERS[key] for key in COLUMNS])
-        self.table.verticalHeader().hide()
+        tidy_table(self.table)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.table.setShowGrid(False)
         self.table.setSortingEnabled(True)
         self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         header = self.table.horizontalHeader()
-        header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         header.setStretchLastSection(True)
-        header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         header.setSortIndicator(-1, Qt.SortOrder.AscendingOrder)        # unsorted: the rows come already in the right order
         self.table.setMinimumHeight(TABLE_MIN_HEIGHT)
         outer.addWidget(self.table, 1)
-        self.empty = label(role='dim', wrap=True)
-        self.empty.hide()
-        outer.addWidget(self.empty)
+        self.filler = QWidget()                             # takes the room until the first reading is in
+        outer.addWidget(self.filler, 1)
+        self.note = LimitedNote()                           # why the list is not complete (the app never asks for admin)
+        self.note.hide()
+        outer.addWidget(self.note)
+        self._show_list(False)
 
     # ----- reading -----
 
@@ -99,12 +95,10 @@ class ConnectionsPage(QWidget):
     def refresh(self):
         if self.job is not None and self.job.active:
             return
-        self.problem.hide()
-        self.refresh_button.setEnabled(False)
-        self.progress.show()
+        self._busy(True)
         self.job = self.ctx.jobs.submit(texts.WORKING, TOOL, lambda job: logic.read(self.ctx.platform), start=False)
         self.job.finished.connect(self._finished)
-        self.job.failed.connect(lambda message: self.show_problem(texts.FAILED.format(detail=message)))
+        self.job.failed.connect(self.show_failure)
         self.job.start()
 
     def stop(self):
@@ -112,31 +106,46 @@ class ConnectionsPage(QWidget):
         if self.job is not None:
             self.job.cancel()
 
+    def _show_list(self, shown: bool):
+        for widget in (self.filter, self.table):
+            widget.setVisible(shown)
+        self.filler.setVisible(not shown)
+
+    def _busy(self, busy: bool):
+        self.refresh_button.setEnabled(not busy)
+        if busy:
+            self.state.loading(texts.WORKING)
+        elif self.state.kind == 'loading':
+            self.state.clear()
+        self.header.setVisible(not busy and self.header.status is not None)
+
     # ----- window thread -----
 
     def _finished(self, snapshot):
-        self.refresh_button.setEnabled(True)
-        self.progress.hide()
+        self._busy(False)
         if self.job is not None and self.job.state == DONE and snapshot is not None:
             self.show_snapshot(snapshot)
 
-    def show_problem(self, message: str):
-        self.refresh_button.setEnabled(True)
-        self.progress.hide()
-        self.problem.setText(message)
-        self.problem.show()
+    def show_failure(self, detail: str):
+        """The reading failed: critical shape + what went wrong; Refresh offers to try again."""
+        self._busy(False)
+        self.header.hide()
+        self.note.hide()
+        self.state.error(*split_verdict(texts.FAILED.format(detail=detail)))
+        self.setAccessibleDescription(self.state.accessibleName())
+        self.refresh_button.setText(' ' + texts.TRY_AGAIN)
+        self._show_list(self.snapshot is not None)
 
     def show_snapshot(self, snapshot: logic.Snapshot):
-        self.problem.hide()
         self.snapshot = snapshot
-        self.status.setText(status_label(snapshot.verdict.status))
-        restyle(self.status, 'verdict', snapshot.verdict.status.value)
-        self.status.show()
-        self.verdict.setText(snapshot.verdict.text)
-        self.verdict.show()
-        self.note.setText(snapshot.note)
+        self.state.clear()
+        self.header.set_verdict(snapshot.verdict.status, *split_verdict(snapshot.verdict.text))
+        self.header.show()
+        self.refresh_button.setText(' ' + texts.REFRESH)
+        self.note.set_text(snapshot.note)
         self.note.setVisible(bool(snapshot.note))
-        self.setAccessibleDescription(f'{status_label(snapshot.verdict.status)}. {snapshot.verdict.text} {snapshot.note}')
+        self.setAccessibleDescription(f'{self.header.accessibleName()} {snapshot.note}'.strip())
+        self._show_list(True)
         self._fill()
 
     def _fill(self, *_):
@@ -145,6 +154,7 @@ class ConnectionsPage(QWidget):
         table = self.table
         table.setSortingEnabled(False)
         table.setRowCount(len(rows))
+        number_font = theme.ui_font('table', tabular=True)
         for number, row in enumerate(rows):
             program = texts.COPIES.format(program=row.program, count=row.copies) if row.copies > 1 else row.program
             cells = (program, row.protocol, row.port, texts.STATES[row.state], row.details)
@@ -152,6 +162,8 @@ class ConnectionsPage(QWidget):
                 item = QTableWidgetItem()
                 item.setData(Qt.ItemDataRole.DisplayRole, value)          # a number stays a number: it sorts as one
                 item.setToolTip(str(value))                               # the whole text, when the cell shows less
+                if column in (2, 4):
+                    item.setFont(number_font)
                 table.setItem(number, column, item)
         table.setSortingEnabled(True)
         for column in range(len(COLUMNS)):

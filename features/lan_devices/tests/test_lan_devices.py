@@ -271,7 +271,9 @@ def test_nothing_is_scanned_until_scan_is_clicked(qtbot, make_page):
     system = Home()
     page = make_page(system)
     page.show()
-    assert page.job is None and system.greeted == [] and page.table.rowCount() == 0 and page.verdict.isHidden()
+    assert page.job is None and system.greeted == [] and page.table.rowCount() == 0 and page.header.isHidden()
+    assert page.state.kind == 'empty' and page.state.title.text() == texts.EMPTY_TITLE
+    assert page.state.sentence.text() == texts.INTRO
 
 
 def test_scan_fills_the_table_and_the_verdict(qtbot, make_page, in_language):
@@ -279,7 +281,8 @@ def test_scan_fills_the_table_and_the_verdict(qtbot, make_page, in_language):
     page.show()
     page.scan_button.click()
     finished(qtbot, page)
-    assert page.table.rowCount() == 6 and not page.verdict.isHidden() and page.progress.isHidden()
+    assert page.table.rowCount() == 6 and not page.header.isHidden() and page.state.kind != 'loading'
+    assert page.header.status == Status.GOOD and page.state.kind != 'empty' and not page.table.isHidden()
     assert page.cancel_button.isHidden() and '{' not in page.verdict.text() + page.note.text()
     assert cells(page)[0][1] == '192.168.0.1' and cells(page)[0][3] == texts.ROLES['router']
 
@@ -298,7 +301,8 @@ def test_a_limited_scan_shows_the_badge_and_reason(qtbot, make_page):
     page.show()
     page.scan_button.click()
     finished(qtbot, page)
-    assert 'Limited' in page.status.text() and 'Mac' in page.verdict.text() and page.table.rowCount() == 0
+    assert page.header.status == Status.LIMITED and 'Mac' in page.verdict.text() + page.note.text() and page.table.rowCount() == 0
+    assert page.table.isHidden()
     assert 'Local Network' in page.note.text() and not page.note.isHidden()
 
 
@@ -310,7 +314,8 @@ def test_a_scan_that_breaks_shows_a_plain_message(qtbot, make_page, monkeypatch)
     page.show()
     page.scan_button.click()
     finished(qtbot, page)
-    assert not page.problem.isHidden() and page.scan_button.isEnabled()
+    assert page.state.kind == 'error' and page.header.isHidden() and page.scan_button.isEnabled()
+    assert texts.TRY_AGAIN in page.scan_button.text()
 
 
 def test_cancel_on_the_page_ends_without_a_result(qtbot, make_page, monkeypatch):
@@ -325,7 +330,7 @@ def test_cancel_on_the_page_ends_without_a_result(qtbot, make_page, monkeypatch)
     assert not page.cancel_button.isHidden()
     page.cancel_button.click()
     finished(qtbot, page)
-    assert page.verdict.isHidden() and page.problem.isHidden()
+    assert page.header.isHidden() and page.state.kind == 'empty' and page.state.kind != 'loading'
 
 
 def test_a_long_limited_verdict_keeps_its_full_height_in_a_short_window(qtbot, make_page):
@@ -391,3 +396,36 @@ def test_a_failed_re_check_keeps_the_list_and_says_it_may_be_old():
 def test_a_table_without_states_says_recent_leavers_may_show(in_language):
     result = scan(Home())                                # a Mac: arp keeps entries about 20 minutes
     assert texts.NOTE_ASLEEP in result.note and texts.NOTE_RECENT in result.note
+
+
+# ----- light / dark: nothing keeps a colour from the mode it was built in (DESIGN.md hard rule) -----
+
+def test_the_page_after_a_light_dark_switch_looks_like_a_fresh_dark_build(qtbot, make_page):
+    from PySide6.QtWidgets import QApplication
+    from core import appearance
+    from core.verdict import Verdict  # noqa: F401 (some builds use it)
+    manager = appearance.manager()
+    manager.start(QApplication.instance(), None)
+
+    def build():
+        page = make_page(Home())
+        page.show_result(logic.Result(Verdict(Status.GOOD, '2 devices found.'), 'Asleep ones do not show.', (
+            logic.Row('No name', '192.0.2.1', '00:00:5e:00:53:01', 'Your router', 1),
+            logic.Row('printer.example', '192.0.2.21', '00:00:5e:00:53:15', '', 21))))
+        page.resize(900, 640)
+        return page
+
+    def grab(page):
+        QApplication.processEvents()
+        return page.grab().toImage()
+    try:
+        light = build()
+        first = grab(light)
+        manager.set_choice('dark')
+        QApplication.processEvents()
+        dark = build()
+        assert grab(light) == grab(dark), 'a colour stayed from light mode'
+        assert grab(light) != first
+    finally:
+        manager.set_choice('light')
+        manager.settings = None

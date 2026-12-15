@@ -409,10 +409,11 @@ def test_the_page_traces_and_shows_the_verdict_and_the_hops(qtbot, make_page):
     page.start_trace()
     assert not page.trace_button.isEnabled() and not page.cancel_button.isHidden()      # busy while the job runs
     finish(qtbot, page)
-    assert page.trace_button.isEnabled() and page.cancel_button.isHidden() and page.progress.isHidden()
-    assert not page.verdict.isHidden() and '4 hops' in page.verdict.text()
-    assert page.intro.isHidden() and page.problem.isHidden()
-    texts_shown = [w.text() for w in page.findChildren(type(page.verdict)) if w.text()]
+    assert page.trace_button.isEnabled() and page.cancel_button.isHidden() and page.state.kind != 'loading'
+    assert not page.header.isHidden() and page.header.status == Status.GOOD
+    assert '4 hops' in page.verdict.text() + page.header.summary.text()
+    assert page.state.kind != 'empty' and page.problem.isHidden() and not page.table.isHidden()
+    texts_shown = [page.table.item(r, c).text() for r in range(page.table.rowCount()) for c in range(4)]
     assert ROUTER in texts_shown and SITE in texts_shown and texts.NOTES['site'] in texts_shown
 
 
@@ -429,7 +430,7 @@ def test_a_name_that_does_not_exist_is_a_verdict_not_a_crash(qtbot, make_page, m
     page.name.setText('nowhere.example')
     page.start_trace()
     finish(qtbot, page)
-    assert 'does not exist' in page.verdict.text() and not page.verdict.isHidden()
+    assert 'does not exist' in page.verdict.text() and not page.header.isHidden()
 
 
 def test_cancel_stops_a_trace_and_frees_the_page(qtbot, make_page):
@@ -446,7 +447,8 @@ def test_cancel_stops_a_trace_and_frees_the_page(qtbot, make_page):
     page.cancel_button.click()
     try:
         finish(qtbot, page)
-        assert page.job.state == 'cancelled' and page.verdict.isHidden() and page.problem.isHidden()
+        assert page.job.state == 'cancelled' and page.header.isHidden() and page.problem.isHidden()
+        assert page.state.kind == 'empty'                    # nothing was found: back to the start
     finally:
         release.set()
 
@@ -459,7 +461,8 @@ def test_a_trace_that_breaks_shows_a_plain_message(qtbot, make_page, monkeypatch
     page.name.setText(SITE)
     page.start_trace()
     finish(qtbot, page)
-    assert not page.problem.isHidden() and page.trace_button.isEnabled()
+    assert page.state.kind == 'error' and page.header.isHidden() and page.trace_button.isEnabled()
+    assert texts.TRY_AGAIN in page.trace_button.text()
 
 
 def test_the_page_works_in_spanish(qtbot, make_page, in_language):
@@ -468,3 +471,37 @@ def test_the_page_works_in_spanish(qtbot, make_page, in_language):
     page.start_trace()
     finish(qtbot, page)
     assert page.verdict.text() and '{' not in page.verdict.text()
+
+
+# ----- light / dark: nothing keeps a colour from the mode it was built in (DESIGN.md hard rule) -----
+
+def test_the_page_after_a_light_dark_switch_looks_like_a_fresh_dark_build(qtbot, make_page):
+    from PySide6.QtWidgets import QApplication
+    from core import appearance
+    from core.verdict import Verdict  # noqa: F401 (some builds use it)
+    manager = appearance.manager()
+    manager.start(QApplication.instance(), None)
+
+    def build():
+        hops = (logic.Hop(1, '192.0.2.1', (2.0, 2.2, 2.1), 3), logic.Hop(2, '', (), 3),
+                logic.Hop(3, '198.51.100.9', (160.0, 161.0, 162.0), 3),
+                logic.Hop(4, '203.0.113.9', (164.0, 165.0, 166.0), 3, 'reached'))
+        page = make_page(path(*HEALTHY))
+        page.show_result(logic.judge('example.com', logic.Trace(hops, 'reached'), '192.0.2.1'))
+        page.resize(900, 640)
+        return page
+
+    def grab(page):
+        QApplication.processEvents()
+        return page.grab().toImage()
+    try:
+        light = build()
+        first = grab(light)
+        manager.set_choice('dark')
+        QApplication.processEvents()
+        dark = build()
+        assert grab(light) == grab(dark), 'a colour stayed from light mode'
+        assert grab(light) != first
+    finally:
+        manager.set_choice('light')
+        manager.settings = None

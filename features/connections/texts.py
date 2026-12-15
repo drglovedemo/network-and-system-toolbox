@@ -26,8 +26,8 @@ REACH = {'this_computer': 'only this computer', 'anyone': 'anyone on your networ
          'internet': 'the internet'}
 
 # ----- the verdict -----
-SUMMARY = Plural('1 program uses the network: {connected} active connections, {listening} listening, {open} open UDP ports.',
-                 '{count} programs use the network: {connected} active connections, {listening} listening, {open} open UDP '
+SUMMARY = Plural('1 program uses the network. {connected} active connections, {listening} listening, {open} open UDP ports.',
+                 '{count} programs use the network. {connected} active connections, {listening} listening, {open} open UDP '
                  'ports.')
 NOTHING = 'No program uses the network at the moment.'
 REASONS = {
@@ -35,5 +35,8 @@ REASONS = {
                     'system’s own programs and of other people’s, and the app never asks for administrator rights.'),
     'not_supported': 'This computer does not say which programs use the network.',
 }
+
+# ----- the page's states (redesign) -----
+TRY_AGAIN = 'Try again'
 
 language.register(__name__)

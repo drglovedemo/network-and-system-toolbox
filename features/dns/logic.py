@@ -34,6 +34,7 @@ class Row:
     value: str              # the time, in words
     answers: str            # the addresses, one per line
     verdict: Verdict
+    ms: float | None = None # the time as a number (for the range strip), None when there was no answer
 
 
 @dataclass(frozen=True)
@@ -56,9 +57,15 @@ def lookup(name: str, server: Server, *, factory=make_resolver, clock=time.perf_
     v4 = ask(name, server.address, 'A', factory=factory, clock=clock)
     v6 = ask(name, server.address, 'AAAA', factory=factory, clock=clock)
     rows = tuple(Row(kind, texts.ADDRESS_KIND[kind], texts.MS.format(ms=format_ms(answer.ms)),
-                     '\n'.join(answer.addresses) if answer.ok else texts.NOT_READ, _answer_verdict(answer))
+                     '\n'.join(answer.addresses) if answer.ok else texts.NOT_READ, _answer_verdict(answer),
+                     answer.ms if answer.ok else None)
                  for kind, answer in (('A', v4), ('AAAA', v6)))
     return Result(lookup_verdict(name, server, v4, v6), rows)
+
+
+def time_status(ms: float) -> Status:
+    """How a DNS answer time alone is judged (the range strip's tick), by the tool's own limits."""
+    return _slowness(ms)
 
 
 def _answer_verdict(answer: Answer) -> Verdict:
@@ -127,7 +134,7 @@ def _row(trial: _Trial, reference: _Trial | None) -> Row:
         verdict = Verdict(Status.GOOD, texts.ROW_SAME)
     else:
         verdict = Verdict(Status.GOOD, texts.OK)
-    return Row(key, server_name(trial.server), value, answers, verdict)
+    return Row(key, server_name(trial.server), value, answers, verdict, typical)
 
 
 def _verdict(name: str, finding: checks.Finding) -> Verdict:

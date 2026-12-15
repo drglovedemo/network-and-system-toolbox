@@ -8,6 +8,8 @@ from core.platform import (BAND_2_4, BAND_5, BAND_6, NO_WIFI, NOT_SUPPORTED, WIF
                            WifiLink, WifiNetwork)
 from core.platform.common import BasePlatform
 from core.verdict import Status
+from core.widgets import RangeStrip
+from core.widgets import split_verdict as core_split
 from features.wifi import logic, texts
 
 
@@ -233,8 +235,10 @@ def test_the_page_reads_only_once_shown_and_never_scans_by_itself(qtbot, make_pa
     assert system.reads == 0
     shown(qtbot, page)
     assert system.reads >= 1 and system.scans == 0
-    assert page.verdict.text() == texts.GOOD_SIGNAL.format(signal=80)
-    assert page.hint.isVisibleTo(page) and not page.table.isVisibleTo(page)
+    assert page.snapshot.verdict.text == texts.GOOD_SIGNAL.format(signal=80)
+    assert page.verdict.text() == core_split(texts.GOOD_SIGNAL.format(signal=80))[0]
+    assert page.hint.isVisibleTo(page) and not page.table.isVisibleTo(page) and page.state.isHidden()
+    assert len(page.findChildren(RangeStrip)) == 1                     # the signal against its healthy range
     page.hide()
     assert not page.ticker.running
 
@@ -250,7 +254,8 @@ def test_scan_fills_the_channel_table(qtbot, make_page, in_language):
     cells = [[page.table.item(r, c).text() for c in range(page.table.columnCount())] for r in range(page.table.rowCount())]
     assert [texts.BAND.format(band=BAND_2_4), '6', '1', logic.strength_words(-70), ''] in cells
     assert [texts.BAND.format(band=BAND_5), '36', '4', logic.strength_words(-70), texts.YOUR_CHANNEL] in cells
-    assert page.verdict.text().startswith(texts.CROWDED.format(count=3, channel=36, band='5 GHz')[:20])
+    assert page.snapshot.verdict.text.startswith(texts.CROWDED.format(count=3, channel=36, band='5 GHz')[:20])
+    assert page.header.status == Status.WARNING
     assert page.advice.isVisibleTo(page)
 
 
@@ -270,8 +275,8 @@ def test_a_reading_that_breaks_shows_a_plain_message(qtbot, make_page):
             raise OSError('boom')
     page = make_page(Broken(None))
     page.show()
-    qtbot.waitUntil(lambda: page.problem.isVisibleTo(page), timeout=5000)
-    assert page.problem.text().startswith(texts.READ_FAILED.split('(')[0])
+    qtbot.waitUntil(lambda: page.state.kind == 'error', timeout=5000)
+    assert texts.READ_FAILED.startswith(page.state.title.text()) and page.state.isVisibleTo(page)
 
 
 @pytest.mark.parametrize('seconds, interval', [(0.01, 5.0), (1.0, 5.0), (2.0, 10.0), (3.0, 15.0), (20.0, 30.0)])
@@ -351,7 +356,7 @@ def test_the_page_drops_a_scan_when_the_link_moves(qtbot, make_page, in_language
     assert page.scanned is not None
     page.apply_reading(link(channel=149))                            # roamed to another channel
     assert page.scanned is None and page.message.text() == texts.SCAN_OUTDATED
-    assert page.verdict.text() == texts.GOOD_SIGNAL.format(signal=80)
+    assert page.snapshot.verdict.text == texts.GOOD_SIGNAL.format(signal=80)
     assert not page.table.isVisibleTo(page)
 
 
@@ -366,3 +371,49 @@ def test_a_scan_failure_stays_on_screen_after_the_next_reading(qtbot, make_page)
     assert page.scan_problem.text().startswith(texts.SCAN_FAILED.split('(')[0]) and page.scan_button.isEnabled()
     page.apply_reading(link())                                       # the next 5-s reading
     assert page.scan_problem.isVisibleTo(page)
+
+
+# ----- light / dark: nothing keeps a colour from the mode it was built in (DESIGN.md hard rule) -----
+
+def test_the_page_after_a_light_dark_switch_looks_like_a_fresh_dark_build(qtbot, make_page):
+    from PySide6.QtWidgets import QApplication
+    from core import appearance
+    from core.verdict import Verdict  # noqa: F401 (some builds use it)
+    manager = appearance.manager()
+    manager.start(QApplication.instance(), None)
+
+    def build():
+        page = make_page(FakeSystem(link(signal=30, rssi=-85)))
+        page.apply_reading(link(signal=30, rssi=-85))
+        page.scanned = CROWDED_5
+        page.scan_key = logic.link_key(CROWDED_5, page.details)
+        page._show()
+        page.resize(900, 640)
+        return page
+
+    def grab(page):
+        QApplication.processEvents()
+        return page.grab().toImage()
+    try:
+        light = build()
+        first = grab(light)
+        manager.set_choice('dark')
+        QApplication.processEvents()
+        dark = build()
+        assert grab(light) == grab(dark), 'a colour stayed from light mode'
+        assert grab(light) != first
+    finally:
+        manager.set_choice('light')
+        manager.settings = None
+
+
+def test_the_report_survives_every_width_from_narrow_to_wide(qtbot, make_page, in_language):
+    """Hiding columns by width must never start a resize loop (it once overflowed the stack in Spanish)."""
+    from PySide6.QtWidgets import QApplication
+    page = make_page(FakeSystem(link(signal=30, rssi=-85)))
+    page.apply_reading(link(signal=30, rssi=-85))
+    page.show()
+    for width in list(range(420, 1201, 20)) + list(range(1200, 419, -40)):
+        page.resize(width, 600)
+        QApplication.processEvents()
+    assert page.report.rows and page.report.rows[0].strip is not None

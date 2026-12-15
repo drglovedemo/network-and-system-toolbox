@@ -1,15 +1,18 @@
-"""The Public IP page: what the check will contact (always shown), a Check button (with Cancel), the verdict and three
-rows: the public IP, whether a VPN looks on, and where the DNS questions go. The check is a background job
-(``ctx.jobs``) that runs only when the button is clicked; nothing is saved.
+"""The Public IP page: the verdict at the top left (or, before the first check, what the check will contact: always
+shown before anything is sent), the Check button at the top right (with Cancel) and a report table of three rows: the
+public IP, whether a VPN looks on, and where the DNS questions go. The check is a background job (``ctx.jobs``) that
+runs only when the button is clicked; nothing is saved. Colours come only from the style sheet and the shared widgets
+(DESIGN.md), so a light / dark switch needs nothing here.
 """
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QProgressBar, QScrollArea, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QSizePolicy, QVBoxLayout, QWidget
 
+from core import theme
 from core.jobs import DONE
-from core.verdict import Status, label as status_label
-from core.widgets import StatusBadge, button, label, line, restyle
+from core.verdict import Status
+from core.widgets import PageState, ReportTable, VerdictHeader, button, scrolling_page, split_verdict, tabular
 
 from . import logic, texts
 
@@ -24,72 +27,61 @@ class PublicIpPage(QWidget):
         self.ctx = ctx
         self.job = None
 
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(28, 24, 28, 24)
-        outer.setSpacing(12)
+        outer = scrolling_page(self)
+        top = QHBoxLayout()
+        top.setSpacing(theme.SPACE[5])
+        states = QVBoxLayout()
+        states.setSpacing(0)
+        self.state = PageState()                            # empty (what will be contacted), loading, error
+        states.addWidget(self.state)
+        self.header = VerdictHeader()
+        self.verdict = self.header.sentence
+        self.header.hide()
+        states.addWidget(self.header)
+        top.addLayout(states, 1)
 
-        self.intro = label(texts.INTRO, 'dim', wrap=True)
-        outer.addWidget(self.intro)
-        controls = QHBoxLayout()
-        controls.setSpacing(10)
-        self.check_button = button(texts.CHECK, 'primary', on_click=self.start_check)
+        actions = QHBoxLayout()
+        actions.setSpacing(theme.SPACE[2])
         self.cancel_button = button(texts.CANCEL, on_click=self._cancel)
         self.cancel_button.hide()
-        self.progress = QProgressBar()
-        self.progress.setProperty('role', 'progress')
-        self.progress.setRange(0, 0)                        # "busy": the length of the wait is not known
-        self.progress.setTextVisible(False)
-        self.progress.setFixedWidth(160)
-        self.progress.hide()
-        self.message = label(role='dim')
-        controls.addWidget(self.check_button)
-        controls.addWidget(self.cancel_button)
-        controls.addWidget(self.progress)
-        controls.addWidget(self.message, 1)
-        outer.addLayout(controls)
+        self.check_button = button(texts.CHECK, 'primary', on_click=self.start_check, icon='globe-lock')
+        actions.addWidget(self.cancel_button)
+        actions.addWidget(self.check_button)
+        top.addLayout(actions)
+        top.setAlignment(actions, Qt.AlignmentFlag.AlignTop)
+        outer.addLayout(top)
 
-        head = QHBoxLayout()
-        head.setSpacing(14)
-        self.status = label(status_label(Status.GOOD), 'verdict')
-        self.status.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
-        self.verdict = label(role='verdict', wrap=True, selectable=True)
-        head.addWidget(self.status, 0, Qt.AlignmentFlag.AlignTop)
-        head.addWidget(self.verdict, 1)
-        outer.addLayout(head)
-        self.problem = label(role='error', wrap=True, selectable=True)
-        self.problem.hide()
-        outer.addWidget(self.problem)
-        self.status.hide()
-        self.verdict.hide()
-        outer.addWidget(line())
+        self.outer = outer
+        self.report = self._new_report()
+        self.report.hide()
+        outer.addSpacing(theme.SPACE[3])
+        outer.addWidget(self.report)
+        outer.addStretch(1)
+        self._show_empty()
 
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        body = QWidget()
-        self.grid = QGridLayout(body)
-        self.grid.setContentsMargins(0, 4, 0, 0)
-        self.grid.setHorizontalSpacing(18)
-        self.grid.setVerticalSpacing(8)
-        self.grid.setColumnStretch(2, 1)
-        scroll.setWidget(body)
-        outer.addWidget(scroll, 1)
-        self._row_widgets: list[QWidget] = []
+    @staticmethod
+    def _new_report() -> ReportTable:
+        table = ReportTable((texts.HEAD_STATUS, texts.HEAD_CHECK, texts.HEAD_RESULT, '', ''))
+        # The page decides the width, not the table's columns: core ReportTable hides columns by its own width, and a
+        # minimum width that follows those columns can flip it back and forth for ever (reported to the groundwork).
+        table.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        return table
+
+    def _show_empty(self):
+        self.state.empty(texts.EMPTY_TITLE, texts.INTRO)
 
     # ----- starting work -----
 
     def start_check(self):
         if self.job is not None and self.job.active:
             return
-        self.problem.hide()
         self._busy(True)
 
         def work(job):
             return logic.run(self.ctx.platform, check=job.token.check)
         self.job = self.ctx.jobs.submit(texts.WORKING, TOOL, work, start=False)
         self.job.finished.connect(self._finished)
-        self.job.failed.connect(lambda message: self.show_problem(texts.FAILED.format(detail=message)))
+        self.job.failed.connect(self.show_failure)
         self.job.start()
 
     def _cancel(self):
@@ -103,8 +95,13 @@ class PublicIpPage(QWidget):
     def _busy(self, busy: bool):
         self.check_button.setEnabled(not busy)
         self.cancel_button.setVisible(busy)
-        self.progress.setVisible(busy)
-        self.message.setText(texts.WORKING if busy else '')
+        shown = self.header.status is not None              # a result is on the page
+        if busy:
+            self.state.loading(texts.WORKING)
+        elif self.state.kind == 'loading':
+            self.state.clear() if shown else self._show_empty()     # cancelled: back to what was there
+        self.header.setVisible(not busy and shown)
+        self.report.setVisible(not busy and shown)
 
     # ----- window thread -----
 
@@ -113,36 +110,30 @@ class PublicIpPage(QWidget):
         if self.job is not None and self.job.state == DONE and result is not None:
             self.show_result(result)
 
-    def show_problem(self, message: str):
+    def show_failure(self, detail: str):
+        """The check failed: critical shape + what went wrong; the button offers to try again."""
         self._busy(False)
-        self.problem.setText(message)
-        self.problem.show()
+        self.header.hide()
+        self.report.hide()
+        self.state.error(*split_verdict(texts.FAILED.format(detail=detail)))
+        self.check_button.setText(' ' + texts.TRY_AGAIN)
+        self.setAccessibleDescription(self.state.accessibleName())
 
     def show_result(self, result: logic.Result):
-        self.problem.hide()
-        self.status.setText(status_label(result.verdict.status))
-        restyle(self.status, 'verdict', result.verdict.status.value)
-        self.status.show()
-        self.verdict.setText(result.verdict.text)
-        self.verdict.show()
-        self.setAccessibleDescription(f'{status_label(result.verdict.status)}. {result.verdict.text}')
-        for widget in self._row_widgets:
-            self.grid.removeWidget(widget)
-            widget.deleteLater()
-        self._row_widgets = []
-        top = Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft
-        for number, row in enumerate(result.rows):
-            name = label(row.name)
-            value = label(row.value, selectable=True)
-            detail = label(row.detail, 'dim', wrap=True, selectable=True)
-            badge = StatusBadge(row.verdict.status, '' if row.verdict.status == Status.GOOD else row.verdict.text)
-            reason = label(row.verdict.text, 'dim', wrap=True)
-            reason.setVisible(row.verdict.status != Status.GOOD)
-            first = 2 * number
-            self.grid.addWidget(name, first, 0, Qt.AlignmentFlag.AlignTop)
-            self.grid.addWidget(value, first, 1, Qt.AlignmentFlag.AlignTop)
-            self.grid.addWidget(detail, first, 2, Qt.AlignmentFlag.AlignTop)
-            self.grid.addWidget(badge, first, 3, top)
-            self.grid.addWidget(reason, first + 1, 0, 1, 4)
-            self._row_widgets += [name, value, detail, badge, reason]
-        self.grid.setRowStretch(2 * len(result.rows), 1)
+        self.state.clear()
+        self.header.set_verdict(result.verdict.status, *split_verdict(result.verdict.text))
+        self.header.show()
+        self.setAccessibleDescription(self.header.accessibleName())
+        self.check_button.setText(' ' + texts.CHECK)
+        old, self.report = self.report, self._new_report()  # a fresh table: the old rows go at once, none linger
+        self.outer.replaceWidget(old, self.report)
+        old.hide()
+        old.deleteLater()
+        for row in result.rows:
+            good = row.verdict.status == Status.GOOD
+            shown = self.report.add_row(row.verdict.status, row.name, row.value,
+                                        reasons=('' if good else row.verdict.text, row.detail),
+                                        badge_reason='' if good else row.verdict.text)
+            if row.key == 'ip':
+                tabular(shown.result, mono=True)            # an address: in the data face
+        self.report.show()

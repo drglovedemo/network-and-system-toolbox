@@ -7,6 +7,7 @@ import pytest
 from core.platform import (CONN_CLOSING, CONN_CONNECTED, CONN_LISTENING, CONN_OPEN, NEEDS_ADMIN, NOT_SUPPORTED,
                            Connection, ConnectionList, Unavailable)
 from core.platform.common import BasePlatform
+from core import texts as core_texts
 from core.verdict import Status
 from features.connections import logic, texts
 
@@ -75,7 +76,7 @@ def test_the_rows_are_by_program_then_connected_first_then_waiting():
 
 def test_everything_visible_is_good_with_the_counts():
     snapshot = logic.read(Computer(ALL))
-    assert snapshot.verdict == logic.Verdict(Status.GOOD, '4 programs use the network: 2 active connections, 2 listening, '
+    assert snapshot.verdict == logic.Verdict(Status.GOOD, '4 programs use the network. 2 active connections, 2 listening, '
                                                           '1 open UDP ports.')
 
 
@@ -182,7 +183,8 @@ def test_the_first_show_reads_and_fills_the_table(qtbot, make_page):
     page = make_page(Computer(ALL))
     page.show()
     finished(qtbot, page)
-    assert page.table.rowCount() == 6 and not page.verdict.isHidden() and page.progress.isHidden()
+    assert page.table.rowCount() == 6 and not page.header.isHidden() and page.state.kind != 'loading'
+    assert page.header.status == Status.GOOD and page.note.isHidden()
     assert cells(page)[0] == ['browser', 'TCP', '50000', 'Connected', '203.0.113.5:443 · your network']
     first = page.job
     page.hide()
@@ -218,7 +220,8 @@ def test_a_limited_reading_shows_the_badge_word_and_the_reason(qtbot, make_page)
     page = make_page(Computer(ConnectionList((WEB,), Unavailable(NEEDS_ADMIN))))
     page.show()
     finished(qtbot, page)
-    assert 'Limited' in page.status.text() and 'administrator' in page.note.text() and not page.note.isHidden()
+    assert page.header.status == Status.LIMITED and not page.note.isHidden()
+    assert 'administrator' in page.note.message.text() and page.note.word.text() == core_texts.LIMITED_NOTE
     assert page.table.rowCount() == 1
 
 
@@ -239,7 +242,8 @@ def test_a_reading_that_breaks_shows_a_plain_message(qtbot, make_page, monkeypat
     page = make_page(Computer(ALL))
     page.show()
     finished(qtbot, page)
-    assert not page.problem.isHidden() and page.refresh_button.isEnabled()
+    assert page.state.kind == 'error' and page.header.isHidden() and page.refresh_button.isEnabled()
+    assert texts.TRY_AGAIN in page.refresh_button.text() and page.table.isHidden()    # no list was ever read
 
 
 def test_the_page_works_in_spanish(qtbot, make_page, in_language):
@@ -258,5 +262,37 @@ def test_a_long_limited_verdict_keeps_its_full_height_in_a_short_window(qtbot, m
     page.resize(520, 380)
     page.show()
     qtbot.waitUntil(lambda: page.verdict.isVisible())
-    for words in (page.verdict, page.note):
+    for words in (page.verdict, page.header.summary, page.note.message):
         assert words.height() >= words.heightForWidth(words.width())
+
+
+# ----- light / dark: nothing keeps a colour from the mode it was built in (DESIGN.md hard rule) -----
+
+def test_the_page_after_a_light_dark_switch_looks_like_a_fresh_dark_build(qtbot, make_page):
+    from PySide6.QtWidgets import QApplication
+    from core import appearance
+    from core.verdict import Verdict  # noqa: F401 (some builds use it)
+    manager = appearance.manager()
+    manager.start(QApplication.instance(), None)
+
+    def build():
+        page = make_page(Computer(ALL))
+        page._loaded = True                                 # no reading: the snapshot below is shown as it is
+        page.show_snapshot(logic.read(Computer(ConnectionList((WEB, SERVER), Unavailable(NEEDS_ADMIN)))))
+        page.resize(900, 640)
+        return page
+
+    def grab(page):
+        QApplication.processEvents()
+        return page.grab().toImage()
+    try:
+        light = build()
+        first = grab(light)
+        manager.set_choice('dark')
+        QApplication.processEvents()
+        dark = build()
+        assert grab(light) == grab(dark), 'a colour stayed from light mode'
+        assert grab(light) != first
+    finally:
+        manager.set_choice('light')
+        manager.settings = None

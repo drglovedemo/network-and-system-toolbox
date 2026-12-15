@@ -204,19 +204,72 @@ def finish(qtbot, page):
 def test_the_page_looks_up_a_name(qtbot, page):
     page.name.setText('https://Example.com/x')
     page.look_up()
-    assert not page.look_up_button.isEnabled()                 # busy while the job runs
+    assert not page.look_up_button.isEnabled() and page.state.kind == 'loading'      # busy while the job runs
     finish(qtbot, page)
-    assert page.look_up_button.isEnabled() and not page.verdict.isHidden()
-    assert 'example.com' in page.verdict.text() and len(page._row_widgets) == 10
+    assert page.look_up_button.isEnabled() and not page.header.isHidden() and page.state.isHidden()
+    assert 'example.com' in page.verdict.text() and len(page.report.rows) == 2       # IPv4 and IPv6
+    assert all(row.strip is not None for row in page.report.rows)                    # each time on its range
 
 
 def test_the_page_compares_servers(qtbot, page):
     page.compare()
     finish(qtbot, page)
-    assert page.verdict.text().startswith('DNS works') and len(page._row_widgets) == 5 * 4
+    assert page.verdict.text().startswith('DNS works') and len(page.report.rows) == 4
+    assert page.header.status == Status.GOOD and not page.report.isHidden()
+    assert all(row.badge.status == Status.GOOD for row in page.report.rows)
+
+
+def test_the_page_explains_dns_before_the_first_question(qtbot, page, in_language):
+    assert page.state.kind == 'empty' and page.header.isHidden() and page.report.isHidden()
+    assert 'example.com' in page.state.sentence.text() and 'DNS' in page.state.sentence.text()
+
+
+def test_a_lookup_that_breaks_says_so_and_offers_to_try_again(qtbot, page):
+    page.show_failure('boom')
+    assert page.state.kind == 'error' and page.header.isHidden()
+    assert logic.texts.TRY_AGAIN in page.look_up_button.text()
 
 
 def test_an_empty_name_is_explained_and_nothing_starts(qtbot, page):
     page.name.setText('  ')
     page.look_up()
     assert page.job is None and page.problem.text() == logic.texts.EMPTY_NAME and not page.problem.isHidden()
+
+
+# ----- light / dark: nothing keeps a colour from the mode it was built in (DESIGN.md hard rule) -----
+
+def test_the_page_after_a_light_dark_switch_looks_like_a_fresh_dark_build(qtbot, page):
+    from PySide6.QtWidgets import QApplication
+    from core import appearance
+    from core.verdict import Verdict  # noqa: F401 (some builds use it)
+    from features.dns import ui
+    manager = appearance.manager()
+    manager.start(QApplication.instance(), None)
+
+    ctx = page.ctx
+
+    def build():
+        made = ui.DnsPage(ctx)
+        qtbot.addWidget(made)
+        made.show_result(logic.Result(Verdict(Status.WARNING, 'Slow here. Faster there.'), (
+            logic.Row('192.0.2.1', 'Your DNS (192.0.2.1)', 'typically 240 ms', '192.0.2.10',
+                      Verdict(Status.WARNING, 'Slow to answer.'), 240),
+            logic.Row('198.51.100.1', 'Public (198.51.100.1)', 'typically 14 ms', '192.0.2.10',
+                      Verdict(Status.GOOD, logic.texts.OK), 14))))
+        made.resize(900, 640)
+        return made
+
+    def grab(page):
+        QApplication.processEvents()
+        return page.grab().toImage()
+    try:
+        light = build()
+        first = grab(light)
+        manager.set_choice('dark')
+        QApplication.processEvents()
+        dark = build()
+        assert grab(light) == grab(dark), 'a colour stayed from light mode'
+        assert grab(light) != first
+    finally:
+        manager.set_choice('light')
+        manager.settings = None

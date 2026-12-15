@@ -64,4 +64,19 @@ NONE_ANSWERED = ('No DNS server answered. If web sites do not open either, the p
                  'check the Latency page.')
 NO_SERVERS = 'There are no DNS servers to ask.'
 
+# ----- the page's states and its report table (redesign) -----
+INTRO = ('DNS is the internet’s phone book: it turns a name like example.com into an address. Type a name to see how '
+         'fast and how correctly your computer’s DNS answers, or compare it with public DNS servers. It only asks; it '
+         'changes nothing and saves nothing.')
+EMPTY_TITLE = 'Nothing looked up yet'
+TRY_AGAIN = 'Try again'
+HEAD_STATUS = 'Status'
+HEAD_KIND = 'Address type'
+HEAD_SERVER = 'DNS server'
+HEAD_TIME = 'Time'
+HEAD_RANGE = 'Healthy range'
+HEALTHY_MS = 'under {ms} ms'
+HEAD_WHERE = 'Where it sits'
+ADDRESSES_LINE = 'Addresses: {addresses}'
+
 language.register(__name__)

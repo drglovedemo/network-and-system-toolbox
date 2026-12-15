@@ -73,4 +73,8 @@ JUMP_AT = 'Most of the delay is added at hop {number} ({address}), where it jump
 BEYOND_ROUTER = 'That is beyond your router: your internet provider or a network farther along the way.'
 HOME_FINE = 'Your home network is fine ({ms} ms to the router).'
 
+# ----- the page's states (redesign) -----
+EMPTY_TITLE = 'No path traced yet'
+TRY_AGAIN = 'Try again'
+
 language.register(__name__)

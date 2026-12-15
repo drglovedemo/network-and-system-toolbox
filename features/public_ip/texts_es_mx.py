@@ -64,3 +64,11 @@ SUMMARY_VPN_GOOD = 'Parece haber una VPN activa y tus consultas DNS pasan por el
 SUMMARY_VPN_UNSURE = ('Parece haber una VPN activa, pero esta revisión no puede saber por dónde salen tus consultas '
                       'DNS. Internet te ve en {ip}.')
 SUMMARY_UNKNOWN = 'Esta computadora no dice si hay una VPN activa. Internet te ve en {ip}.'
+
+# ----- the page's states and its report table (redesign) -----
+EMPTY_TITLE = 'Todavía no se ha revisado'
+TRY_AGAIN = 'Inténtalo de nuevo'
+HEAD_STATUS = 'Estado'
+HEAD_CHECK = 'Revisión'
+HEAD_RESULT = 'Resultado'
+HEAD_DETAILS = 'Detalles'

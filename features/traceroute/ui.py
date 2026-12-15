@@ -1,26 +1,42 @@
-"""The Traceroute page: a site, a Trace button (with Cancel and progress), the verdict at the top and the table of
-hops, which fills in while the trace runs. The trace is a background job (``ctx.jobs``), so the window never freezes
-and Cancel works at any hop.
+"""The Traceroute page: the verdict at the top left (before the first trace: what the tool does), a site and the Trace
+button (with Cancel), then the table of hops, which fills in while the trace runs. The trace is a background job
+(``ctx.jobs``), so the window never freezes and Cancel works at any hop. Colours come only from the style sheet, the
+shared widgets and a delegate that reads the theme while painting (DESIGN.md: never cache a colour).
 """
 from __future__ import annotations
 
 from PySide6.QtCore import QObject, Qt, Signal
-from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLineEdit, QProgressBar, QScrollArea, QVBoxLayout, QWidget
+from PySide6.QtGui import QColor, QPalette
+from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QLineEdit, QStyledItemDelegate,
+                               QTableWidget, QTableWidgetItem, QWidget)
 
+from core import theme
 from core.jobs import DONE
-from core.verdict import Status, label as status_label
-from core.widgets import StatusBadge, button, label, line, restyle
+from core.verdict import Status
+from core.widgets import (TABLE_MIN_HEIGHT, PageState, StatusBadge, VerdictHeader, button, label, scrolling_page,
+                          split_verdict, tabular, tidy_table)
 
 from . import logic, texts
 
 TOOL = 'traceroute'
-
+NARROW = 600               # px of table width: below this the address and delay columns are cut (tooltips have them)
+COLUMNS = (texts.HEADER_HOP, texts.HEADER_ADDRESS, texts.HEADER_DELAY, '')
+QUIET_ROLE = Qt.ItemDataRole.UserRole + 1          # a hop that did not answer: its words are drawn muted
 
 class _Relay(QObject):
     """Carries each finished hop and each hop that starts from the job's thread to the page (Qt queues them onto the
     window's thread)."""
     hop = Signal(object)
     started = Signal(int)
+
+
+class _QuietRows(QStyledItemDelegate):
+    """Draws the cells of a hop that did not answer in the muted ink, read from the theme at paint time."""
+
+    def initStyleOption(self, option, index):
+        super().initStyleOption(option, index)
+        if index.data(QUIET_ROLE):
+            option.palette.setColor(QPalette.ColorRole.Text, QColor(theme.COLOURS['ink_muted']))
 
 
 class TraceroutePage(QWidget):
@@ -34,65 +50,53 @@ class TraceroutePage(QWidget):
         self.relay.hop.connect(self._on_hop)
         self.relay.started.connect(self._on_started)
 
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(28, 24, 28, 24)
-        outer.setSpacing(12)
+        outer = scrolling_page(self)
 
+        self.state = PageState()                            # empty (what the tool does), loading, error
+        outer.addWidget(self.state)
+        self.header = VerdictHeader()
+        self.verdict = self.header.sentence
+        self.header.hide()
+        outer.addWidget(self.header)
+
+        # The site
         form = QHBoxLayout()
-        form.setSpacing(10)
+        form.setContentsMargins(0, theme.SPACE[2], 0, 0)
+        form.setSpacing(theme.SPACE[2])
         self.name = QLineEdit('example.com')
         self.name.setPlaceholderText(texts.NAME_PLACEHOLDER)
         self.name.setAccessibleName(texts.NAME_LABEL)
         self.name.returnPressed.connect(self.start_trace)
-        self.trace_button = button(texts.TRACE, 'primary', on_click=self.start_trace)
+        tabular(self.name, mono=True)
+        self.trace_button = button(texts.TRACE, 'primary', on_click=self.start_trace, icon='route')
         self.cancel_button = button(texts.CANCEL, on_click=self._cancel)
         self.cancel_button.hide()
-        self.progress = QProgressBar()
-        self.progress.setProperty('role', 'progress')
-        self.progress.setRange(0, 0)                        # "busy": nobody knows how many hops there will be
-        self.progress.setTextVisible(False)
-        self.progress.setFixedWidth(160)
-        self.progress.hide()
-        self.message = label(role='dim')
         form.addWidget(label(texts.NAME_LABEL, 'dim'))
         form.addWidget(self.name, 1)
         form.addWidget(self.trace_button)
         form.addWidget(self.cancel_button)
-        form.addWidget(self.progress)
-        form.addWidget(self.message)
         outer.addLayout(form)
-
-        self.intro = label(texts.INTRO, 'dim', wrap=True)
-        outer.addWidget(self.intro)
-        head = QHBoxLayout()
-        head.setSpacing(14)
-        self.status = label(status_label(Status.GOOD), 'verdict')
-        self.status.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
-        self.verdict = label(role='verdict', wrap=True, selectable=True)
-        head.addWidget(self.status, 0, Qt.AlignmentFlag.AlignTop)
-        head.addWidget(self.verdict, 1)
-        outer.addLayout(head)
-        self.problem = label(role='error', wrap=True, selectable=True)
+        self.problem = label(role='error', wrap=True, selectable=True)     # the typed site can't be traced
         self.problem.hide()
         outer.addWidget(self.problem)
-        self.status.hide()
-        self.verdict.hide()
-        outer.addWidget(line())
 
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        body = QWidget()
-        self.grid = QGridLayout(body)
-        self.grid.setContentsMargins(0, 4, 0, 0)
-        self.grid.setHorizontalSpacing(18)
-        self.grid.setVerticalSpacing(5)
-        self.grid.setColumnStretch(3, 1)
-        scroll.setWidget(body)
-        outer.addWidget(scroll, 1)
-        self._row_widgets: list[QWidget] = []
+        # The hops
+        self.table = QTableWidget(0, len(COLUMNS))
+        self.table.setHorizontalHeaderLabels(list(COLUMNS))
+        tidy_table(self.table)
+        self.table.setItemDelegate(_QuietRows(self.table))
+        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        self.table.setMinimumHeight(TABLE_MIN_HEIGHT)
+        self.table.hide()
+        outer.addSpacing(theme.SPACE[2])
+        outer.addWidget(self.table, 1)
+        self.filler = QWidget()                             # takes the room while there is no table
+        outer.addWidget(self.filler, 1)
         self._rows_shown = 0
+        self.state.empty(texts.EMPTY_TITLE, texts.INTRO)
 
     # ----- starting work -----
 
@@ -104,18 +108,16 @@ class TraceroutePage(QWidget):
             self.show_problem(texts.EMPTY_NAME)
             return
         self.problem.hide()
-        self.intro.hide()
-        self.status.hide()
-        self.verdict.hide()
+        self.header.status = None                           # the old verdict goes: the new path fills in below
         self._clear_rows()
-        self._busy(True, texts.WORKING)
+        self._busy(True)
 
         def work(job):
             return logic.run(name, self.ctx.platform, check=job.token.check, on_hop=self.relay.hop.emit,
                              progress=self.relay.started.emit)
         self.job = self.ctx.jobs.submit(texts.WORKING, TOOL, work, start=False)
         self.job.finished.connect(self._finished)
-        self.job.failed.connect(lambda message: self.show_problem(texts.FAILED.format(detail=message)))
+        self.job.failed.connect(self.show_failure)
         self.job.start()
 
     def _cancel(self):
@@ -130,13 +132,21 @@ class TraceroutePage(QWidget):
         self.name.setEnabled(not busy)
         self.trace_button.setEnabled(not busy)
         self.cancel_button.setVisible(busy)
-        self.progress.setVisible(busy)
-        self.message.setText(message if busy else '')
+        shown = self.header.status is not None              # a result is on the page
+        if busy:
+            self.state.loading(texts.WORKING, message)
+        elif self.state.kind == 'loading':
+            if shown or self._rows_shown:
+                self.state.clear()
+            else:                                           # cancelled before any hop: back to the start
+                self.state.empty(texts.EMPTY_TITLE, texts.INTRO)
+        self.header.setVisible(not busy and shown)
 
     # ----- window thread -----
 
     def _on_started(self, number: int):
-        self.message.setText(texts.HOP_WORKING.format(number=number))
+        if self.state.kind == 'loading':
+            self.state.loading(texts.WORKING, texts.HOP_WORKING.format(number=number))
 
     def _on_hop(self, hop):
         self._show_row(logic.row_of(hop))
@@ -147,53 +157,76 @@ class TraceroutePage(QWidget):
             self.show_result(result)
 
     def show_problem(self, message: str):
-        self._busy(False)
+        """The typed site can't be traced: said right under the site box."""
         self.problem.setText(message)
         self.problem.show()
 
+    def show_failure(self, detail: str):
+        """The trace itself failed: critical shape + what went wrong; Trace offers to try again."""
+        self._busy(False)
+        self.header.hide()
+        self.state.error(*split_verdict(texts.FAILED.format(detail=detail)))
+        self.trace_button.setText(' ' + texts.TRY_AGAIN)
+        self.setAccessibleDescription(self.state.accessibleName())
+
     def show_result(self, result: logic.Result):
         self.problem.hide()
-        self.status.setText(status_label(result.verdict.status))
-        restyle(self.status, 'verdict', result.verdict.status.value)
-        self.status.show()
-        self.verdict.setText(result.verdict.text)
-        self.verdict.show()
-        self.setAccessibleDescription(f'{status_label(result.verdict.status)}. {result.verdict.text}')
+        self.state.clear()
+        self.header.set_verdict(result.verdict.status, *split_verdict(result.verdict.text))
+        self.header.show()
+        self.setAccessibleDescription(self.header.accessibleName())
+        self.trace_button.setText(' ' + texts.TRACE)
         self._clear_rows()
         for row in result.rows:
             self._show_row(row)
 
     def _clear_rows(self):
-        for widget in self._row_widgets:
-            self.grid.removeWidget(widget)
-            widget.deleteLater()
-        self._row_widgets = []
+        self.table.setRowCount(0)
+        self.table.hide()
+        self.filler.show()
         self._rows_shown = 0
 
     def _show_row(self, row: logic.Row):
-        if self._rows_shown == 0:
-            for column, text in enumerate((texts.HEADER_HOP, texts.HEADER_ADDRESS, texts.HEADER_DELAY, '')):
-                header = label(text, 'dim')
-                self.grid.addWidget(header, 0, column, Qt.AlignmentFlag.AlignTop)
-                self._row_widgets.append(header)
-        place = self._rows_shown + 1
-        top = Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft
-        quiet = 'dim' if row.address == texts.NO_ADDRESS else None
-        number = label(str(row.number), 'dim')
-        address = label(row.address, quiet, selectable=True)
-        delay = label(row.delay, quiet)
-        cell = QWidget()
-        inside = QHBoxLayout(cell)
-        inside.setContentsMargins(0, 0, 0, 0)
-        inside.setSpacing(10)
-        if row.status != Status.GOOD:
+        place = self._rows_shown
+        table = self.table
+        table.setRowCount(place + 1)
+        quiet = row.address == texts.NO_ADDRESS
+        data_font = theme.ui_font('table', tabular=True, mono=True)
+        for column, value in enumerate((str(row.number), row.address, row.delay)):
+            item = QTableWidgetItem(value)
+            item.setData(QUIET_ROLE, quiet)
+            item.setToolTip(value)
+            if column == 1:
+                item.setFont(data_font)
+            elif column in (0, 2):
+                item.setFont(theme.ui_font('table', tabular=True))
+            table.setItem(place, column, item)
+        note = QTableWidgetItem(row.note)
+        note.setData(QUIET_ROLE, quiet or row.status == Status.GOOD and row.note == texts.NOTES['silent'])
+        table.setItem(place, 3, note)
+        if row.status != Status.GOOD:                       # the hop to look at: badge + words in a cell of its own
+            note.setText('')
+            cell = QWidget()
+            inside = QHBoxLayout(cell)
+            inside.setContentsMargins(theme.SPACE[2], 0, 0, 0)
+            inside.setSpacing(theme.SPACE[2])
             inside.addWidget(StatusBadge(row.status, row.note))
-        inside.addWidget(label(row.note, 'dim', wrap=True), 1)
-        self.grid.addWidget(number, place, 0, top)
-        self.grid.addWidget(address, place, 1, top)
-        self.grid.addWidget(delay, place, 2, top)
-        self.grid.addWidget(cell, place, 3)
-        self._row_widgets += [number, address, delay, cell]
-        self.grid.setRowStretch(place + 1, 1)
-        self.grid.setRowStretch(place, 0)
+            inside.addWidget(label(row.note, 'cell'), 1)
+            table.setCellWidget(place, 3, cell)
+        self._fit_columns()
+        table.show()
+        self.filler.hide()
         self._rows_shown += 1
+
+    def _fit_columns(self):
+        table = self.table
+        for column in range(3):
+            table.resizeColumnToContents(column)
+        if table.width() < NARROW:
+            for column, most in ((1, 130), (2, 110)):
+                table.setColumnWidth(column, min(table.columnWidth(column), most))
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if self._rows_shown:
+            self._fit_columns()

@@ -22,8 +22,8 @@ WHERE = {'this_computer': 'esta computadora', 'network': 'tu red', 'internet': '
 REACH = {'this_computer': 'solo esta computadora', 'anyone': 'cualquiera en tu red', 'network': 'tu red',
          'internet': 'internet'}
 
-SUMMARY = Plural('1 programa usa la red: {connected} conexiones activas, {listening} escuchando, {open} puertos UDP abiertos.',
-                 '{count} programas usan la red: {connected} conexiones activas, {listening} escuchando, {open} puertos UDP '
+SUMMARY = Plural('1 programa usa la red. {connected} conexiones activas, {listening} escuchando, {open} puertos UDP abiertos.',
+                 '{count} programas usan la red. {connected} conexiones activas, {listening} escuchando, {open} puertos UDP '
                  'abiertos.')
 NOTHING = 'Ningún programa usa la red en este momento.'
 REASONS = {
@@ -32,3 +32,6 @@ REASONS = {
                     'administrador.'),
     'not_supported': 'Esta computadora no dice qué programas usan la red.',
 }
+
+# ----- the page's states (redesign) -----
+TRY_AGAIN = 'Inténtalo de nuevo'
