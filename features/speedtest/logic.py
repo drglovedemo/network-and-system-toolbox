@@ -11,6 +11,8 @@ from statistics import median
 from core import history as histories
 from core.checks import format_mbps, format_ms  # noqa: F401 (the page uses them from here)
 from core.checks import texts as checks_texts
+from core.checks.speed import ESSENTIAL, IMPORTANT
+from core.verdict import Status
 from core.checks.speed import (ACTIVITIES, BROWSING_DOWN, BROWSING_JITTER, BROWSING_PING, BROWSING_UP,  # noqa: F401
                                CALLS_DOWN, CALLS_JITTER, CALLS_PING, CALLS_UP, CONCURRENT_REQUESTS, GAMES_DOWN,
                                GAMES_JITTER, GAMES_PING, GAMES_UP, HD_VIDEO_DOWN, PROGRAM, SERVER_KEY, SERVER_NAME_KEY,
@@ -46,6 +48,84 @@ def read_servers(text: str) -> list[tuple[str, str]]:
 def under_reporting_note(row: histories.SpeedRow) -> bool:
     """True when the plain note about public servers under-reporting fast connections applies to this result."""
     return max(row.download, row.upload) >= FAST_CONNECTION_MBPS
+
+
+# ---------- the result as report lines, each against its healthy range ----------
+
+@dataclass(frozen=True)
+class Scale:
+    """Where a reading can sit, and its healthy part, for the page's range strip (ends from the thresholds)."""
+    low: float
+    high: float
+    band_low: float
+    band_high: float
+    low_text: str
+    high_text: str
+
+
+@dataclass(frozen=True)
+class Reading:
+    key: str                    # 'download', 'upload', 'ping', 'jitter'
+    name: str
+    value: str
+    status: Status
+    reason: str                 # what it is not good enough for ('' when it is enough for everything)
+    healthy: str
+    scale: Scale
+    reading: float
+    reading_text: str
+
+
+# (key, row attribute, Need attribute, higher is better)
+METRICS = (('download', 'download', 'down', True), ('upload', 'upload', 'up', True),
+           ('ping', 'ping', 'ping', False), ('jitter', 'jitter', 'jitter', False))
+
+
+def falls_short(value: float, need: float, higher_better: bool) -> bool:
+    return value < need if higher_better else value > need
+
+
+def healthy_limit(attribute: str, higher_better: bool) -> float:
+    """Where Good starts: the strictest need of the everyday things whose failure is a warning or worse."""
+    limits = [getattr(need, attribute) for need in ACTIVITIES
+              if need.key in ESSENTIAL + IMPORTANT and getattr(need, attribute) is not None]
+    return max(limits) if higher_better else min(limits)
+
+
+def scale_for(attribute: str, higher_better: bool, unit: str) -> Scale:
+    """Speeds: 0 to the most any everyday thing needs (4K video), healthy from the healthy limit up. Delays: 0 to the
+    most any everyday thing allows (browsing), healthy up to the healthy limit."""
+    needs = [getattr(need, attribute) for need in ACTIVITIES if getattr(need, attribute) is not None]
+    limit = healthy_limit(attribute, higher_better)
+    if higher_better:
+        top = max(getattr(need, 'down') for need in ACTIVITIES if need.down is not None)    # one speed scale
+        return Scale(0, top, limit, top, unit.format(value=0), texts.SCALE_TOP.format(value=format_mbps(top)))
+    top = max(needs)
+    return Scale(0, top, 0, limit, unit.format(value=0), unit.format(value=format_ms(top)))
+
+
+def readings(row: histories.SpeedRow) -> tuple[Reading, ...]:
+    """Download, upload, ping and jitter, each judged on its own by the same needs as the verdict
+    (``core.checks.speed``): critical when browsing fails, a warning when HD video or calls fail."""
+    names = {'download': texts.ROW_DOWNLOAD, 'upload': texts.ROW_UPLOAD, 'ping': texts.ROW_PING,
+             'jitter': texts.ROW_JITTER}
+    found = []
+    for key, field, attribute, higher in METRICS:
+        value = getattr(row, field)
+        short = [need.key for need in ACTIVITIES
+                 if getattr(need, attribute) is not None and falls_short(value, getattr(need, attribute), higher)]
+        status = (Status.CRITICAL if any(k in ESSENTIAL for k in short) else
+                  Status.WARNING if any(k in IMPORTANT for k in short) else Status.GOOD)
+        unit = texts.MBPS if higher else texts.MS
+        shown = unit.format(value=format_mbps(value) if higher else format_ms(value))
+        limit = healthy_limit(attribute, higher)
+        healthy = (texts.HEALTHY_AT_LEAST if higher else texts.HEALTHY_UNDER).format(
+            value=unit.format(value=format_mbps(limit) if higher else format_ms(limit)))
+        reason = texts.NOT_ENOUGH.format(things=join_words(checks_texts.ACTIVITY_NAMES[k] for k in short)) \
+            if short else ''
+        found.append(Reading(key, names[key], shown, status, reason, healthy, scale_for(attribute, higher, unit),
+                             value, shown))
+    return tuple(found)
 
 
 # ---------- history summary for the chart ----------

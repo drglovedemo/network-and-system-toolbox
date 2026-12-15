@@ -45,7 +45,7 @@ HISTORY_NOTE = 'Mientras esta página está abierta, se guarda un resumen por mi
 INTRO = ('Envía cada segundo un mensaje de prueba pequeño (un “ping”) a tu router y a internet, y muestra cuánto tarda '
          'cada respuesta. Así sabes si la lentitud viene de tu red de casa o de tu proveedor de internet. No se cambia '
          'nada.')
-TABLE_HEAD = {'status': 'Estado', 'check': 'Revisión', 
+TABLE_HEAD = {'status': 'Estado', 'check': 'Revisión',
               'result': 'Resultado', 'healthy': 'Rango ideal', 'where': 'Dónde está'}
 CHECKING = 'Midiendo…'
 HEALTHY_INLINE = 'Ideal: {range}'

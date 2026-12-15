@@ -30,6 +30,19 @@ UNDER_REPORT_NOTE = ('En conexiones rápidas (desde unos 400 Mbps) esta prueba p
                      'tu proveedor de internet, compáralo con otro servidor (Configuración → Prueba de velocidad) o '
                      'con la prueba de tu proveedor.')
 
+TABLE_HEAD = {'status': 'Estado', 'check': 'Revisión',
+              'result': 'Resultado', 'healthy': 'Rango ideal', 'where': 'Dónde está'}
+CHECKING = 'Probando…'
+HEALTHY_INLINE = 'Ideal: {range}'
+HEALTHY_AT_LEAST = 'al menos {value}'
+HEALTHY_UNDER = 'menos de {value}'
+SCALE_TOP = '{value}+ Mbps'
+NOT_ENOUGH = 'No alcanza para {things}.'
+META = 'Prueba del {when} · servidor {server} · {connection}'
+EMPTY_TITLE = 'Todavía no hay pruebas de velocidad'
+RUNNING_TITLE = 'Probando tu conexión…'
+ERROR_TITLE = 'La prueba de velocidad no terminó.'
+
 HISTORY_HEADING = 'Historial'
 METRICS = {'speed': 'Descarga y subida', 'delay': 'Ping y jitter'}
 METRIC_LABEL = 'Mostrar'

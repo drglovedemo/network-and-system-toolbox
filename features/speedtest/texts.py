@@ -32,6 +32,20 @@ UNDER_REPORT_NOTE = ('On fast connections (about 400 Mbps and up) this test can 
                      'the result is clearly below what your internet provider promises, compare with another server '
                      '(Settings → Speed test) or with your provider’s own test.')
 
+# ----- the page: report table, states -----
+TABLE_HEAD = {'status': 'Status', 'check': 'Check',
+              'result': 'Result', 'healthy': 'Healthy range', 'where': 'Where it sits'}
+CHECKING = 'Testing…'
+HEALTHY_INLINE = 'Healthy: {range}'
+HEALTHY_AT_LEAST = 'at least {value}'
+HEALTHY_UNDER = 'under {value}'
+SCALE_TOP = '{value}+ Mbps'
+NOT_ENOUGH = 'Not good enough for {things}.'
+META = 'Tested {when} · server {server} · {connection}'
+EMPTY_TITLE = 'No speed test yet'
+RUNNING_TITLE = 'Testing your connection…'
+ERROR_TITLE = 'The speed test did not finish.'
+
 # ----- the history chart -----
 HISTORY_HEADING = 'History'
 METRICS = {'speed': 'Download and upload', 'delay': 'Ping and jitter'}

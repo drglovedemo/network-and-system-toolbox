@@ -41,7 +41,7 @@ READ_FAILED = 'This could not be read just now. ({detail})'
 OK = 'Normal.'
 
 # ----- the report table -----
-TABLE_HEAD = {'status': 'Status', 'check': 'Check', 
+TABLE_HEAD = {'status': 'Status', 'check': 'Check',
               'result': 'Result', 'healthy': 'Healthy range', 'where': 'Where it sits'}
 CHECKING = 'Checking…'
 HEALTHY_INLINE = 'Healthy: {range}'

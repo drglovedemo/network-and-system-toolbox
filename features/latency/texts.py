@@ -51,7 +51,7 @@ HISTORY_NOTE = 'While this page is open, one summary per minute is saved to the 
 INTRO = ('Sends a small test message (a “ping”) to your router and to the internet every second and shows how long '
          'each answer takes. It tells you whether a slow connection is your home network or your internet provider. '
          'Nothing is changed.')
-TABLE_HEAD = {'status': 'Status', 'check': 'Check', 
+TABLE_HEAD = {'status': 'Status', 'check': 'Check',
               'result': 'Result', 'healthy': 'Healthy range', 'where': 'Where it sits'}
 CHECKING = 'Measuring…'
 HEALTHY_INLINE = 'Healthy: {range}'
