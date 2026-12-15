@@ -49,7 +49,7 @@ def idle(qtbot, page):
 
 def test_before_a_check_the_page_explains_and_waits(qtbot, isolated_data, fake_ps, monkeypatch):
     page = make_page(qtbot, isolated_data, fake_ps, monkeypatch)
-    assert page.start.text() == texts.START and not page.intro.isHidden() and page.verdict.isHidden()
+    assert page.start.text().strip() == texts.START and page.state.kind == 'empty' and page.header.isHidden()
     assert [row.state.text() for key, row in page.rows.items() if key != logic.WIFI] == [texts.WAITING] * 5
     assert page.rows[logic.WIFI].name.isHidden()
 
@@ -58,13 +58,13 @@ def test_a_check_fills_in_the_list_and_gives_a_verdict(qtbot, isolated_data, fak
     page = make_page(qtbot, isolated_data, fake_ps, monkeypatch)
     page.start.click()
     idle(qtbot, page)
-    assert page.status.text() == status_label(Status.GOOD) and page.verdict.text().startswith('No problem found')
+    assert page.header.status == Status.GOOD and page.header.sentence.text().startswith('No problem found')
     assert page.advice.text() == texts.ADVICE_ALL_GOOD and not page.advice_heading.isHidden()
     for key in ('link', 'router', 'internet', 'dns', 'speed'):
         row = page.rows[key]
         assert row.state.isHidden() and row.badge.status == Status.GOOD, key
     assert 'Download 600 Mbps' in page.rows['speed'].numbers.text()
-    assert page.start.text() == texts.AGAIN and page.intro.isHidden() and page.cancel.isHidden()
+    assert page.start.text().strip() == texts.AGAIN and page.state.isHidden() and page.cancel.isHidden()
 
 
 def test_on_wifi_the_signal_row_appears(qtbot, isolated_data, fake_ps, monkeypatch):
@@ -75,7 +75,7 @@ def test_on_wifi_the_signal_row_appears(qtbot, isolated_data, fake_ps, monkeypat
     row = page.rows[logic.WIFI]
     assert not row.name.isHidden() and row.badge.status == Status.WARNING
     assert 'Signal 30 % (-85 dBm)' in row.numbers.text()
-    assert page.status.text() == status_label(Status.WARNING)
+    assert page.header.status == Status.WARNING
 
 
 def test_rows_after_the_cause_say_not_checked(qtbot, isolated_data, fake_ps, monkeypatch):
@@ -83,7 +83,7 @@ def test_rows_after_the_cause_say_not_checked(qtbot, isolated_data, fake_ps, mon
                                                                           PUBLIC: [PingResult(False)]})
     page.start.click()
     idle(qtbot, page)
-    assert page.verdict.text() == texts.INTERNET_DOWN
+    assert ' '.join(t for t in (page.header.sentence.text(), page.header.summary.text()) if t) == texts.INTERNET_DOWN
     assert page.rows['dns'].state.text() == texts.NOT_CHECKED and page.rows['dns'].finding.text() == texts.SKIPPED
     assert page.rows['internet'].badge.status == Status.CRITICAL
 
@@ -103,7 +103,7 @@ def test_cancel_stops_a_running_check(qtbot, isolated_data, fake_ps, monkeypatch
     qtbot.waitUntil(lambda: page.rows['speed'].state.text() == texts.CHECKING, timeout=5000)
     page.cancel.click()
     idle(qtbot, page)
-    assert page.message.text() == texts.CANCELLED and page.verdict.isHidden()
+    assert page.message.text() == texts.CANCELLED and page.header.isHidden()
     assert page.rows['speed'].state.text() == texts.NOT_CHECKED
     assert page.rows['dns'].badge.status == Status.GOOD               # what finished stays
 
@@ -115,7 +115,8 @@ def test_an_unexpected_failure_is_explained_and_the_page_keeps_working(qtbot, is
     page = make_page(qtbot, isolated_data, fake_ps, monkeypatch, test=broken)
     page.start.click()
     idle(qtbot, page)
-    assert not page.problem.isHidden() and 'could not finish' in page.problem.text() and 'a bug' in page.problem.text()
+    assert page.state.kind == 'error' and 'could not finish' in page.state.title.text()
+    assert 'a bug' in page.state.sentence.text()
     assert page.start.isEnabled()
 
 
@@ -138,10 +139,10 @@ def test_the_page_in_spanish(qtbot, isolated_data, fake_ps, monkeypatch):
     language.use(language.SPANISH)
     try:
         page = make_page(qtbot, isolated_data, fake_ps, monkeypatch, installed=False)
-        assert page.start.text() == '¿Por qué mi internet está lento?'
+        assert page.start.text().strip() == '¿Por qué mi internet está lento?'
         page.start.click()
         idle(qtbot, page)
-        assert page.verdict.text().startswith('No se encontró ningún problema')
+        assert page.header.sentence.text().startswith('No se encontró ningún problema')
         assert page.rows['speed'].finding.text().startswith('Sin medir')
     finally:
         language.use(language.ENGLISH)

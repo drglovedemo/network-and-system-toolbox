@@ -1,21 +1,26 @@
-"""The slow-internet wizard's page: the verdict large at the top left with what to do, the one button with Cancel and
-progress, then the checklist that fills in row by row (waiting → checking → a status badge with what was found and
-the numbers; rows after the cause say "Not checked"). The whole check runs as one background job (``ctx.jobs``), so the
+"""The slow-internet wizard's page: the verdict large at the top left with what to do, the one button with
+Cancel, then the checklist that fills in row by row (waiting → checking → a status badge with what was found and the
+numbers; rows after the cause say "Not checked"). The whole check runs as one background job (``ctx.jobs``), so the
 window never freezes and Cancel works at any step.
+
+States: ready (a title, what the check does, the button), running (title + thin progress + the step in progress),
+result (verdict + what to do), cancelled (a short line), error (what went wrong). Colours come only from the style
+sheet and the shared widgets, so a light/dark switch needs nothing here.
 """
 from __future__ import annotations
 
 from PySide6.QtCore import QObject, Qt, Signal
-from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QProgressBar, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QWidget
 
-from core import history as histories
+from core import history as histories, theme
 from core.jobs import CANCELLED, DONE
-from core.verdict import Status, label as status_label
-from core.widgets import StatusBadge, button, label, line, restyle
+from core.widgets import (PageState, StatusBadge, VerdictHeader, button, label, restyle, rule, scrolling_page,
+                          split_verdict, tabular)
 
 from . import logic, texts
 
 TOOL = 'wizard'
+STATUS_WIDTH = 112
 
 
 class _Relay(QObject):
@@ -29,17 +34,22 @@ class _StepRow:
     def __init__(self, grid: QGridLayout, row: int, key: str):
         self.key = key
         top = Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft
-        self.state = label(texts.WAITING, 'dim')
+        self.state = label(texts.WAITING, 'small')
+        self.state.setMinimumHeight(theme.SIZE['badge'])
         self.badge = StatusBadge()
-        self.name = label(texts.STEP_NAMES[key])
-        self.finding = label(wrap=True, selectable=True)
-        self.numbers = label(role='dim', wrap=True, selectable=True)
-        self._widgets = (self.state, self.badge, self.name, self.finding, self.numbers)
+        self.name = label(texts.STEP_NAMES[key], 'cell')
+        self.name.setMinimumHeight(theme.SIZE['badge'])
+        self.finding = label('', 'cell', wrap=True, selectable=True)
+        self.finding.setMinimumHeight(theme.SIZE['badge'])
+        self.numbers = tabular(label('', 'small', wrap=True, selectable=True))
+        self.line = rule()
+        self._widgets = (self.state, self.badge, self.name, self.finding, self.numbers, self.line)
         grid.addWidget(self.state, row, 0, top)
         grid.addWidget(self.badge, row, 0, top)
         grid.addWidget(self.name, row, 1, top)
-        grid.addWidget(self.finding, row, 2)            # no alignment: wrapped text fills the column's width
-        grid.addWidget(self.numbers, row + 1, 2)
+        grid.addWidget(self.finding, row, 2, Qt.AlignmentFlag.AlignTop)     # wrapped text fills the column
+        grid.addWidget(self.numbers, row + 1, 2, Qt.AlignmentFlag.AlignTop)
+        grid.addWidget(self.line, row + 2, 0, 1, 3)
         self.waiting()
 
     def _state(self, text: str, finding: str = ''):
@@ -47,7 +57,7 @@ class _StepRow:
         self.state.setText(text)
         self.state.show()
         self.finding.setText(finding)
-        restyle(self.finding, 'role', 'dim')
+        restyle(self.finding, 'role', 'small')
         self.finding.setVisible(bool(finding))
         self.numbers.hide()
 
@@ -64,7 +74,7 @@ class _StepRow:
             self.badge.set_status(check.verdict.status, check.verdict.text)
             self.badge.show()
             self.finding.setText(check.verdict.text)
-            restyle(self.finding, 'role', None)
+            restyle(self.finding, 'role', 'cell')
             self.finding.show()
             self.numbers.setText(check.value)
             self.numbers.setVisible(bool(check.value))
@@ -87,80 +97,68 @@ class WizardPage(QWidget):
         self.relay = _Relay(self)
         self.relay.check.connect(self._on_check)
 
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(28, 24, 28, 18)
-        outer.setSpacing(10)
+        outer = scrolling_page(self)
+        self.header = VerdictHeader()
+        self.header.hide()
+        outer.addWidget(self.header)
+        self.state = PageState()                            # ready (with the intro), running, error
+        outer.addWidget(self.state)
+        buttons = QHBoxLayout()                             # under the text: the long question fits the 720 px window
+        buttons.setSpacing(theme.SPACE[2])
+        self.start = button(texts.START, 'primary', on_click=self.start_check, icon='stethoscope')
+        self.cancel = button(texts.CANCEL, on_click=self.cancel_check)
+        self.cancel.hide()
+        buttons.addWidget(self.start)
+        buttons.addWidget(self.cancel)
+        buttons.addStretch(1)
+        outer.addLayout(buttons)
 
-        # ----- the verdict and what to do (after a check) -----
-        head = QHBoxLayout()
-        head.setSpacing(14)
-        self.status = label(status_label(Status.GOOD), 'verdict')
-        self.status.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
-        self.verdict = label('', 'verdict', wrap=True, selectable=True)
-        head.addWidget(self.status, 0, Qt.AlignmentFlag.AlignTop)
-        head.addWidget(self.verdict, 1)
-        outer.addLayout(head)
+        # ----- what to do (after a check) -----
         self.advice_heading = label(texts.WHAT_TO_DO, 'section')
+        self.advice_heading.setIndent(0)
         self.advice = label(wrap=True, selectable=True)
         outer.addWidget(self.advice_heading)
         outer.addWidget(self.advice)
-        for widget in (self.status, self.verdict, self.advice_heading, self.advice):
-            widget.hide()
-        self.intro = label(texts.INTRO, 'dim', wrap=True)          # until the first check
-        outer.addWidget(self.intro)
-
-        # ----- the button, cancel, progress -----
-        controls = QHBoxLayout()
-        controls.setSpacing(10)
-        self.start = button(texts.START, 'primary', on_click=self.start_check)
-        self.cancel = button(texts.CANCEL, on_click=self.cancel_check)
-        self.cancel.hide()
-        self.progress = QProgressBar()
-        self.progress.setProperty('role', 'progress')
-        self.progress.setRange(0, 100)
-        self.progress.setTextVisible(False)
-        self.progress.setFixedWidth(260)
-        self.progress.hide()
-        self.message = label(role='dim')
-        controls.addWidget(self.start)
-        controls.addWidget(self.cancel)
-        controls.addWidget(self.progress)
-        controls.addWidget(self.message, 1)
-        outer.addLayout(controls)
-        self.problem = label(role='error', wrap=True, selectable=True)
-        self.problem.hide()
-        outer.addWidget(self.problem)
-        outer.addWidget(line())
+        self.advice_heading.hide()
+        self.advice.hide()
+        self.message = label('', 'small', wrap=True)        # "Check cancelled…"
+        self.message.hide()
+        outer.addWidget(self.message)
 
         # ----- the checklist -----
+        outer.addSpacing(theme.SPACE[3])
         grid = QGridLayout()
-        grid.setHorizontalSpacing(18)
-        grid.setVerticalSpacing(3)
-        grid.setColumnMinimumWidth(0, 112)
+        grid.setHorizontalSpacing(theme.SPACE[4])
+        grid.setVerticalSpacing(theme.SPACE[1])
+        grid.setColumnMinimumWidth(0, STATUS_WIDTH)
         grid.setColumnMinimumWidth(1, 120)
         grid.setColumnStretch(2, 1)
+        for column, text in enumerate(texts.CHECKLIST_HEAD.values()):
+            grid.addWidget(label(text, 'head'), 0, column)
+        grid.addWidget(rule(strong=True), 1, 0, 1, 3)
         self.rows: dict[str, _StepRow] = {}
         for number, key in enumerate(logic.STEPS):
-            self.rows[key] = _StepRow(grid, number * 3, key)
-            grid.setRowMinimumHeight(number * 3 + 2, 8)            # a little air between steps
+            self.rows[key] = _StepRow(grid, 2 + number * 3, key)
         outer.addLayout(grid)
         outer.addStretch(1)
         self.rows[logic.WIFI].set_visible(False)                  # only on Wi-Fi
+        self.state.empty(texts.READY_TITLE, texts.INTRO)
 
     # ----- running -----
 
     def start_check(self):
         if self.job is not None and self.job.active:
             return
-        self.problem.hide()
-        self.intro.hide()
-        for key, row in self.rows.items():
+        self.message.hide()
+        self.header.hide()
+        self.advice_heading.hide()
+        self.advice.hide()
+        for row in self.rows.values():
             row.waiting()
         self.rows[logic.WIFI].set_visible(False)
         self.start.setEnabled(False)
         self.cancel.show()
-        self.progress.setValue(0)
-        self.progress.show()
+        self.state.loading(texts.RUNNING_TITLE, texts.STEP_MESSAGES['link'], 0)
         system, settings, relay = self.ctx.platform, self.ctx.settings, self.relay
 
         def send(check):
@@ -190,10 +188,7 @@ class WizardPage(QWidget):
         job = self.job
         if job is None or not job.active:
             return
-        if job.progress is not None:
-            self.progress.setValue(round(job.progress))
-        if job.message:
-            self.message.setText(job.message)
+        self.state.loading(texts.RUNNING_TITLE, job.message or self.state.sentence.text(), job.progress)
 
     def _on_check(self, check: logic.Check):
         row = self.rows[check.key]
@@ -203,11 +198,10 @@ class WizardPage(QWidget):
 
     def _finished(self, result):
         job = self.job
-        self.progress.hide()
         self.cancel.hide()
         self.start.setEnabled(True)
-        self.start.setText(texts.AGAIN)
-        self.message.setText('')
+        self.start.setText(' ' + texts.AGAIN)
+        self.start.setAccessibleName(texts.AGAIN)
         if job.state == DONE and result is not None:
             self.show_result(result)
             return
@@ -215,23 +209,24 @@ class WizardPage(QWidget):
             if not row.state.isHidden() and row.state.text() == texts.CHECKING:
                 row.show(logic.Check(row.key, logic.SKIPPED))
         if job.state == CANCELLED:
+            self.state.empty(texts.READY_TITLE, texts.INTRO)
             self.message.setText(texts.CANCELLED)
+            self.message.show()
         else:
-            self.problem.setText(texts.FAILED.format(detail=job.error))
-            self.problem.show()
+            self.state.error(*split_verdict(texts.FAILED.format(detail=job.error)))
 
     # ----- showing the verdict -----
 
     def show_result(self, result: logic.Result):
         self.result = result
         verdict = result.verdict
-        self.status.setText(status_label(verdict.status))
-        restyle(self.status, 'verdict', verdict.status.value)
-        self.verdict.setText(verdict.text)
+        self.state.clear()
+        self.header.set_verdict(verdict.status, *split_verdict(verdict.text))
+        self.header.show()
         self.advice.setText(result.advice)
-        for widget in (self.status, self.verdict, self.advice_heading, self.advice):
-            widget.show()
-        self.setAccessibleDescription(f'{status_label(verdict.status)}. {verdict.text} {result.advice}')
+        self.advice_heading.show()
+        self.advice.show()
+        self.setAccessibleDescription(f'{self.header.accessibleName()} {result.advice}')
         self.rows[logic.WIFI].set_visible(any(c.key == logic.WIFI for c in result.checks))
         for check in result.checks:
             self.rows[check.key].show(check)
