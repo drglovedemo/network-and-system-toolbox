@@ -32,3 +32,6 @@ REASONS = {
                     'administrador.'),
     'not_supported': 'Esta computadora no dice qué programas usan la red.',
 }
+
+# ----- the page's states (redesign) -----
+TRY_AGAIN = 'Inténtalo de nuevo'

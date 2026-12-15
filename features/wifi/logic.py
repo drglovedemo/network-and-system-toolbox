@@ -58,6 +58,7 @@ class Row:
     value: str                      # the main number ('62 %', '36', '866 Mbps')
     detail: str = ''                # dim words under or beside it
     verdict: Verdict | None = None  # None = no badge (a plain number)
+    number: float | None = None     # the signal % as a number, for its range strip (other rows: None)
 
 
 @dataclass(frozen=True)
@@ -228,7 +229,8 @@ def judge(details, scanned=None, system_name: str = '') -> Snapshot:
             words = {Status.GOOD: texts.SIGNAL_GOOD, Status.WARNING: texts.SIGNAL_WEAK_SHORT,
                      Status.CRITICAL: texts.SIGNAL_VERY_WEAK_SHORT}[status]
             rows.append(Row(SIGNAL, texts.PERCENT.format(signal=link.signal),
-                            ' · '.join(part for part in (detail, texts.SIGNAL_SCALE) if part), Verdict(status, words)))
+                            ' · '.join(part for part in (detail, texts.SIGNAL_SCALE) if part), Verdict(status, words),
+                            link.signal))
         if status == Status.CRITICAL:
             problems.append((Verdict(status, texts.VERY_WEAK.format(signal=link.signal)), texts.ADVICE_SIGNAL))
         elif status == Status.WARNING:

@@ -288,7 +288,7 @@ def test_the_page_says_what_it_will_contact_before_anything_is_sent(qtbot, make_
     monkeypatch.setattr(logic, 'fetch', lambda: pytest.fail('nothing may be asked before the button is clicked'))
     page = make_page(NO_VPN())
     assert 'Cloudflare (1.1.1.1)' in page.intro.text() and 'Nothing is saved' in page.intro.text()
-    assert page.job is None and page.verdict.isHidden()
+    assert page.job is None and page.header.isHidden() and not page.empty.isHidden() and page.report.isHidden()
 
 
 def test_the_page_checks_when_the_button_is_clicked(qtbot, make_page, monkeypatch):
@@ -297,8 +297,9 @@ def test_the_page_checks_when_the_button_is_clicked(qtbot, make_page, monkeypatc
     page.check_button.click()
     assert not page.check_button.isEnabled() and not page.cancel_button.isHidden()
     finish(qtbot, page)
-    assert page.check_button.isEnabled() and page.cancel_button.isHidden() and page.progress.isHidden()
-    assert 'DNS leak' in page.verdict.text() and not page.status.isHidden()
+    assert page.check_button.isEnabled() and page.cancel_button.isHidden() and page.loading.isHidden()
+    assert 'DNS leak' in page.header.summary.text() and page.header.status == Status.WARNING
+    assert not page.header.isHidden() and page.empty.isHidden() and not page.report.isHidden()
     shown = [w.text() for w in page.findChildren(type(page.verdict)) if w.text()]
     assert IP in shown and texts.VPN_ON in shown and texts.DNS_OUTSIDE in shown
 
@@ -312,7 +313,7 @@ def test_cancel_frees_the_page_and_shows_nothing(qtbot, make_page, monkeypatch):
     page.cancel_button.click()
     release.set()
     finish(qtbot, page)
-    assert page.job.state == 'cancelled' and page.verdict.isHidden() and page.problem.isHidden()
+    assert page.job.state == 'cancelled' and page.header.isHidden() and not page.empty.isHidden()
 
 
 def test_a_check_that_breaks_shows_a_plain_message(qtbot, make_page, monkeypatch):
@@ -322,7 +323,8 @@ def test_a_check_that_breaks_shows_a_plain_message(qtbot, make_page, monkeypatch
     page = make_page(NO_VPN())
     page.check_button.click()
     finish(qtbot, page)
-    assert not page.problem.isHidden() and page.check_button.isEnabled()
+    assert page.header.status == Status.CRITICAL and not page.header.isHidden() and page.check_button.isEnabled()
+    assert texts.TRY_AGAIN in page.check_button.text() and page.report.isHidden()
 
 
 def test_the_page_works_in_spanish(qtbot, make_page, monkeypatch, in_language):

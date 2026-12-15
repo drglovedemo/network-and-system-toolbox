@@ -49,4 +49,8 @@ HELP = {                        # said under the verdict, when there is somethin
     'not_supported': '',
 }
 
+# ----- the page's states (redesign) -----
+EMPTY_TITLE = 'Nothing scanned yet'
+TRY_AGAIN = 'Try again'
+
 language.register(__name__)

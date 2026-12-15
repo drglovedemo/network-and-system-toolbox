@@ -11,6 +11,7 @@ import pytest
 
 from core.errors import Cancelled
 from core.verdict import Status
+from core.widgets import RangeStrip, StatusBadge
 from features.dns import logic
 from tests.test_checks_dns import fake, system_with
 
@@ -206,14 +207,40 @@ def test_the_page_looks_up_a_name(qtbot, page):
     page.look_up()
     assert not page.look_up_button.isEnabled()                 # busy while the job runs
     finish(qtbot, page)
-    assert page.look_up_button.isEnabled() and not page.verdict.isHidden()
-    assert 'example.com' in page.verdict.text() and len(page._row_widgets) == 10
+    assert page.look_up_button.isEnabled() and not page.header.isHidden() and page.empty.isHidden()
+    assert 'example.com' in page.verdict.text() and badges(page) == 2       # IPv4 and IPv6
+    assert len(page.findChildren(RangeStrip)) == 2                          # each time against its healthy range
+
+
+def badges(page):
+    return sum(isinstance(widget, StatusBadge) for widget in page._row_widgets)
 
 
 def test_the_page_compares_servers(qtbot, page):
     page.compare()
     finish(qtbot, page)
-    assert page.verdict.text().startswith('DNS works') and len(page._row_widgets) == 5 * 4
+    assert page.verdict.text().startswith('DNS works') and badges(page) == 4
+    assert page.header.status == Status.GOOD and not page.report.isHidden()
+
+
+def test_the_page_explains_dns_before_the_first_question(qtbot, page, in_language):
+    assert not page.empty.isHidden() and page.header.isHidden() and page.report.isHidden()
+    assert 'example.com' in page.intro.text() and 'DNS' in page.intro.text()
+
+
+def test_a_lookup_that_breaks_says_so_and_offers_to_try_again(qtbot, page):
+    page.show_failure('boom')
+    assert page.header.status == Status.CRITICAL and not page.header.isHidden()
+    assert logic.texts.TRY_AGAIN in page.look_up_button.text()
+
+
+def test_the_verdict_is_cut_into_a_line_and_a_summary(in_language):
+    from features.dns.ui import split_verdict
+    assert split_verdict('First part. Second part.') == ('First part.', 'Second part.')
+    assert split_verdict('It failed. (Details: x. More.)') == ('It failed.', '(Details: x. More.)')
+    long = 'A rather long single sentence that goes on and on: and here are its details.'
+    assert split_verdict(long) == ('A rather long single sentence that goes on and on.', 'And here are its details.')
+    assert split_verdict('Short: kept whole.') == ('Short: kept whole.', '')
 
 
 def test_an_empty_name_is_explained_and_nothing_starts(qtbot, page):

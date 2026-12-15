@@ -89,4 +89,14 @@ ADVICE_CROWDED = 'In the router’s settings, try channel {channel}: fewer netwo
 ADVICE_CROWDED_ANY = ('The other channels around you are just as busy. Being closer to the router helps most, '
                       'because a strong signal gets through the crowd faster.')
 
+# ----- the page's states and its report table (redesign) -----
+READING = 'Reading your Wi-Fi link…'
+TRY_AGAIN = 'Try again'
+HEAD_STATUS = 'Status'
+HEAD_READING = 'Reading'
+HEAD_RESULT = 'Result'
+HEAD_RANGE = 'Healthy range'
+HEAD_DETAILS = 'Details'
+HEALTHY_SIGNAL = '{signal} % or more'
+
 language.register(__name__)

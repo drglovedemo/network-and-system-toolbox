@@ -84,3 +84,13 @@ ADVICE_CROWDED_2_4_ANY = ('Si tu router y esta computadora tienen 5 GHz, úsalo:
 ADVICE_CROWDED = 'En la configuración del router, prueba el canal {channel}: lo usan menos redes.'
 ADVICE_CROWDED_ANY = ('Los demás canales a tu alrededor están igual de ocupados. Lo que más ayuda es estar cerca del '
                       'router, porque una señal fuerte pasa más rápido entre tanto tráfico.')
+
+# ----- the page's states and its report table (redesign) -----
+READING = 'Leyendo tu conexión Wi-Fi…'
+TRY_AGAIN = 'Inténtalo de nuevo'
+HEAD_STATUS = 'Estado'
+HEAD_READING = 'Lectura'
+HEAD_RESULT = 'Resultado'
+HEAD_RANGE = 'Rango ideal'
+HEAD_DETAILS = 'Detalles'
+HEALTHY_SIGNAL = '{signal} % o más'

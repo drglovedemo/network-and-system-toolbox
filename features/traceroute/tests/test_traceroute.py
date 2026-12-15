@@ -409,10 +409,11 @@ def test_the_page_traces_and_shows_the_verdict_and_the_hops(qtbot, make_page):
     page.start_trace()
     assert not page.trace_button.isEnabled() and not page.cancel_button.isHidden()      # busy while the job runs
     finish(qtbot, page)
-    assert page.trace_button.isEnabled() and page.cancel_button.isHidden() and page.progress.isHidden()
-    assert not page.verdict.isHidden() and '4 hops' in page.verdict.text()
-    assert page.intro.isHidden() and page.problem.isHidden()
-    texts_shown = [w.text() for w in page.findChildren(type(page.verdict)) if w.text()]
+    assert page.trace_button.isEnabled() and page.cancel_button.isHidden() and page.loading.isHidden()
+    assert not page.header.isHidden() and page.header.status == Status.GOOD
+    assert '4 hops' in page.verdict.text() + page.header.summary.text()
+    assert page.empty.isHidden() and page.problem.isHidden() and not page.table.isHidden()
+    texts_shown = [page.table.item(r, c).text() for r in range(page.table.rowCount()) for c in range(4)]
     assert ROUTER in texts_shown and SITE in texts_shown and texts.NOTES['site'] in texts_shown
 
 
@@ -429,7 +430,7 @@ def test_a_name_that_does_not_exist_is_a_verdict_not_a_crash(qtbot, make_page, m
     page.name.setText('nowhere.example')
     page.start_trace()
     finish(qtbot, page)
-    assert 'does not exist' in page.verdict.text() and not page.verdict.isHidden()
+    assert 'does not exist' in page.verdict.text() and not page.header.isHidden()
 
 
 def test_cancel_stops_a_trace_and_frees_the_page(qtbot, make_page):
@@ -446,7 +447,8 @@ def test_cancel_stops_a_trace_and_frees_the_page(qtbot, make_page):
     page.cancel_button.click()
     try:
         finish(qtbot, page)
-        assert page.job.state == 'cancelled' and page.verdict.isHidden() and page.problem.isHidden()
+        assert page.job.state == 'cancelled' and page.header.isHidden() and page.problem.isHidden()
+        assert not page.empty.isHidden()                    # nothing was found: back to the start
     finally:
         release.set()
 
@@ -459,7 +461,8 @@ def test_a_trace_that_breaks_shows_a_plain_message(qtbot, make_page, monkeypatch
     page.name.setText(SITE)
     page.start_trace()
     finish(qtbot, page)
-    assert not page.problem.isHidden() and page.trace_button.isEnabled()
+    assert page.header.status == Status.CRITICAL and not page.header.isHidden() and page.trace_button.isEnabled()
+    assert texts.TRY_AGAIN in page.trace_button.text()
 
 
 def test_the_page_works_in_spanish(qtbot, make_page, in_language):

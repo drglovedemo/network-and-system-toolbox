@@ -8,7 +8,9 @@ from core.platform import (BAND_2_4, BAND_5, BAND_6, NO_WIFI, NOT_SUPPORTED, WIF
                            WifiLink, WifiNetwork)
 from core.platform.common import BasePlatform
 from core.verdict import Status
+from core.widgets import RangeStrip
 from features.wifi import logic, texts
+from features.wifi.ui import split_verdict
 
 
 def link(signal=80, rssi=-60, rate=866.7, channel=36, band=BAND_5):
@@ -233,8 +235,10 @@ def test_the_page_reads_only_once_shown_and_never_scans_by_itself(qtbot, make_pa
     assert system.reads == 0
     shown(qtbot, page)
     assert system.reads >= 1 and system.scans == 0
-    assert page.verdict.text() == texts.GOOD_SIGNAL.format(signal=80)
-    assert page.hint.isVisibleTo(page) and not page.table.isVisibleTo(page)
+    assert page.snapshot.verdict.text == texts.GOOD_SIGNAL.format(signal=80)
+    assert page.verdict.text() == split_verdict(texts.GOOD_SIGNAL.format(signal=80))[0]
+    assert page.hint.isVisibleTo(page) and not page.table.isVisibleTo(page) and page.loading.isHidden()
+    assert len(page.findChildren(RangeStrip)) == 1                     # the signal against its healthy range
     page.hide()
     assert not page.ticker.running
 
@@ -250,7 +254,8 @@ def test_scan_fills_the_channel_table(qtbot, make_page, in_language):
     cells = [[page.table.item(r, c).text() for c in range(page.table.columnCount())] for r in range(page.table.rowCount())]
     assert [texts.BAND.format(band=BAND_2_4), '6', '1', logic.strength_words(-70), ''] in cells
     assert [texts.BAND.format(band=BAND_5), '36', '4', logic.strength_words(-70), texts.YOUR_CHANNEL] in cells
-    assert page.verdict.text().startswith(texts.CROWDED.format(count=3, channel=36, band='5 GHz')[:20])
+    assert page.snapshot.verdict.text.startswith(texts.CROWDED.format(count=3, channel=36, band='5 GHz')[:20])
+    assert page.header.status == Status.WARNING
     assert page.advice.isVisibleTo(page)
 
 
@@ -270,8 +275,8 @@ def test_a_reading_that_breaks_shows_a_plain_message(qtbot, make_page):
             raise OSError('boom')
     page = make_page(Broken(None))
     page.show()
-    qtbot.waitUntil(lambda: page.problem.isVisibleTo(page), timeout=5000)
-    assert page.problem.text().startswith(texts.READ_FAILED.split('(')[0])
+    qtbot.waitUntil(lambda: page.header.status == Status.CRITICAL, timeout=5000)
+    assert texts.READ_FAILED.startswith(page.verdict.text()) and page.header.isVisibleTo(page)
 
 
 @pytest.mark.parametrize('seconds, interval', [(0.01, 5.0), (1.0, 5.0), (2.0, 10.0), (3.0, 15.0), (20.0, 30.0)])
@@ -351,7 +356,7 @@ def test_the_page_drops_a_scan_when_the_link_moves(qtbot, make_page, in_language
     assert page.scanned is not None
     page.apply_reading(link(channel=149))                            # roamed to another channel
     assert page.scanned is None and page.message.text() == texts.SCAN_OUTDATED
-    assert page.verdict.text() == texts.GOOD_SIGNAL.format(signal=80)
+    assert page.snapshot.verdict.text == texts.GOOD_SIGNAL.format(signal=80)
     assert not page.table.isVisibleTo(page)
 
 

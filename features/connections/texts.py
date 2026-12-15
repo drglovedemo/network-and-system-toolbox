@@ -36,4 +36,7 @@ REASONS = {
     'not_supported': 'This computer does not say which programs use the network.',
 }
 
+# ----- the page's states (redesign) -----
+TRY_AGAIN = 'Try again'
+
 language.register(__name__)

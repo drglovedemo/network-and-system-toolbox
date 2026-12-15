@@ -46,3 +46,7 @@ HELP = {
                       'Escanear de nuevo.'),
     'not_supported': '',
 }
+
+# ----- the page's states (redesign) -----
+EMPTY_TITLE = 'Todavía no hay nada escaneado'
+TRY_AGAIN = 'Inténtalo de nuevo'

@@ -71,3 +71,7 @@ SLOW_GRADUAL = 'El retraso se va sumando a lo largo del camino, así que ningún
 JUMP_AT = 'La mayor parte del retraso se suma en el salto {number} ({address}), donde sube {rise} ms.'
 BEYOND_ROUTER = 'Eso está más allá de tu router: tu proveedor de internet o una red más adelante en el camino.'
 HOME_FINE = 'Tu red de casa está bien ({ms} ms hasta el router).'
+
+# ----- the page's states (redesign) -----
+EMPTY_TITLE = 'Todavía no has trazado ninguna ruta'
+TRY_AGAIN = 'Inténtalo de nuevo'

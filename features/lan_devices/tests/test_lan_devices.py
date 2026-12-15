@@ -271,7 +271,8 @@ def test_nothing_is_scanned_until_scan_is_clicked(qtbot, make_page):
     system = Home()
     page = make_page(system)
     page.show()
-    assert page.job is None and system.greeted == [] and page.table.rowCount() == 0 and page.verdict.isHidden()
+    assert page.job is None and system.greeted == [] and page.table.rowCount() == 0 and page.header.isHidden()
+    assert not page.empty.isHidden() and texts.EMPTY_TITLE and page.intro.text() == texts.INTRO
 
 
 def test_scan_fills_the_table_and_the_verdict(qtbot, make_page, in_language):
@@ -279,7 +280,8 @@ def test_scan_fills_the_table_and_the_verdict(qtbot, make_page, in_language):
     page.show()
     page.scan_button.click()
     finished(qtbot, page)
-    assert page.table.rowCount() == 6 and not page.verdict.isHidden() and page.progress.isHidden()
+    assert page.table.rowCount() == 6 and not page.header.isHidden() and page.loading.isHidden()
+    assert page.header.status == Status.GOOD and page.empty.isHidden() and not page.table.isHidden()
     assert page.cancel_button.isHidden() and '{' not in page.verdict.text() + page.note.text()
     assert cells(page)[0][1] == '192.168.0.1' and cells(page)[0][3] == texts.ROLES['router']
 
@@ -298,7 +300,8 @@ def test_a_limited_scan_shows_the_badge_and_reason(qtbot, make_page):
     page.show()
     page.scan_button.click()
     finished(qtbot, page)
-    assert 'Limited' in page.status.text() and 'Mac' in page.verdict.text() and page.table.rowCount() == 0
+    assert page.header.status == Status.LIMITED and 'Mac' in page.note.text() and page.table.rowCount() == 0
+    assert page.table.isHidden()
     assert 'Local Network' in page.note.text() and not page.note.isHidden()
 
 
@@ -310,7 +313,8 @@ def test_a_scan_that_breaks_shows_a_plain_message(qtbot, make_page, monkeypatch)
     page.show()
     page.scan_button.click()
     finished(qtbot, page)
-    assert not page.problem.isHidden() and page.scan_button.isEnabled()
+    assert page.header.status == Status.CRITICAL and not page.header.isHidden() and page.scan_button.isEnabled()
+    assert texts.TRY_AGAIN in page.scan_button.text()
 
 
 def test_cancel_on_the_page_ends_without_a_result(qtbot, make_page, monkeypatch):
@@ -325,7 +329,7 @@ def test_cancel_on_the_page_ends_without_a_result(qtbot, make_page, monkeypatch)
     assert not page.cancel_button.isHidden()
     page.cancel_button.click()
     finished(qtbot, page)
-    assert page.verdict.isHidden() and page.problem.isHidden()
+    assert page.header.isHidden() and not page.empty.isHidden() and page.loading.isHidden()
 
 
 def test_a_long_limited_verdict_keeps_its_full_height_in_a_short_window(qtbot, make_page):
