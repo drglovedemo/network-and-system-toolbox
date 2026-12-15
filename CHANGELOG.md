@@ -10,16 +10,21 @@ Newest first, one entry per version.
 
 ## v.0.9.0 - 15 December 2026
 
+v.0.7.0 and v.0.8.0 were never published as downloads: if you update from v.0.6.1, their entries below are new to you
+too (Wi-Fi, Home devices, Disk health, Battery).
+
 Milestone M9: two new tools, plus fixes from the review of the earlier tools.
 
 - **Storage:** pick a drive or a folder and scan it to see what takes the space, biggest first, with how much of the
   folder each part takes. Open a folder to go deeper, Up to go back, and "Show in File Explorer" (Finder on a Mac) to see the
   item in your file manager. It only reads sizes and never deletes, moves or renames anything. Folders it may not read
-  are counted and named in a grey "Limited" note. Cancel stops a long scan.
+  are counted and named in a grey "Limited" note. Cancel stops a long scan. OneDrive files that are only in the cloud
+  count as taking no space (they take none on this drive).
 - **Startup apps:** what starts with your computer (whether each one is on or off; on Windows also its publisher) and
   which programs are running in the background right now, with their processor and memory use. It only reads; the
   page says where to turn things off (Task Manager, Task Scheduler or System Settings). A Mac lists login items only to
-  administrators, so that part is marked "Limited".
+  administrators, so that part is marked "Limited". Apps from the Microsoft Store are not listed yet (Task Manager shows
+  them); the page says so.
 - **Slow internet:** when only the connection could be checked, the result no longer shows the advice where the verdict
   should be.
 - **Wi-Fi:** your own router's extra networks no longer count as a crowded channel; Wi-Fi switched off on Windows now

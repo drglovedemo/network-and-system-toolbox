@@ -132,7 +132,7 @@ def test_background_programs_are_grouped_by_name_and_sorted_by_memory():
     assert [(r.name, r.copies, r.cpu, r.memory) for r in rows] == [
         ('browser.exe', 2, 3.0, 2 * GB), ('editor.exe', 1, 5.5, 3 * GB // 2), ('tiny.exe', 1, 0.0, 10),
         (texts.UNKNOWN_PROGRAM, 1, None, None)]
-    assert text == '4 programs are running in the background, using 3.5 GB of memory in total.'
+    assert text == '4 programs are running in the background.'                 # no summed memory: shared memory counts many times
 
 
 def test_only_the_top_programs_are_listed_and_it_says_so():

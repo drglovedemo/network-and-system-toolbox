@@ -115,10 +115,9 @@ def read_running(system, top: int = TOP_RUNNING):
         memories = [p.memory for _, p in members if p.memory is not None]
         rows.append(RunRow(members[0][0], len(members), sum(cpus) if cpus else None, sum(memories) if memories else None))
     rows.sort(key=lambda row: (-(row.memory or 0), row.name.lower()))
-    total = sum(row.memory or 0 for row in rows)
     if not rows:
         return (), texts.RUNNING_NONE
-    text = texts.RUNNING.format(count=len(rows), memory=format_bytes(total))
+    text = texts.RUNNING.format(count=len(rows))
     shown = rows[:top]
     if len(rows) > len(shown):
         text += ' ' + texts.RUNNING_SHOWN.format(shown=len(shown))

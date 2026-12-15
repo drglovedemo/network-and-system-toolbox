@@ -6,7 +6,8 @@ This file is how the code is built today. For goals, scope and roadmap, see PROJ
 Battery; M7 Wi-Fi and Home devices; M6 Traceroute, Public IP and leak check and Connections) plus packaged installation,
 offline diagnostics and optional GitHub updates. [Build and release checks](docs/RELEASE.md) include manual Mac
 first-open checks; [docs/MAC-CHECKLIST.md](docs/MAC-CHECKLIST.md) lists what to try on a real Mac. M5 (v.0.5.0) was
-published and then withdrawn for a missing licence; v.0.6.1 is the first download that includes the licence.
+published and then withdrawn for a missing licence; v.0.6.1 is the first download that includes the licence. v.0.7.0
+and v.0.8.0 were tagged but never published: v.0.9.0 is the next published release.
 
 ## 1. What the app is
 

@@ -819,7 +819,8 @@ class WindowsPlatform(BasePlatform):
     def _automatic_services(self):
         """How many Windows services start by themselves (a count only; a few services refuse a normal user and are not
         counted), None when Windows will not list them at all."""
-        errors = (AttributeError, OSError, NotImplementedError, getattr(self.ps, 'AccessDenied', OSError))
+        errors = (AttributeError, OSError, NotImplementedError, getattr(self.ps, 'AccessDenied', OSError),
+                  getattr(self.ps, 'NoSuchProcess', OSError))   # a service removed while it is read
         count = 0
         try:
             for service in self.ps.win_service_iter():

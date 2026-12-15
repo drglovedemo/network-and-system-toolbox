@@ -232,6 +232,14 @@ def test_the_space_on_disk_is_used_where_the_system_gives_it(tmp_path):
     assert run(top, scandir=listing).root.size == 8 * 512 + 300
 
 
+@pytest.mark.parametrize('attribute', [0x400000, 0x40000, 0x1000])
+def test_a_cloud_only_file_takes_no_space(attribute):
+    """Windows: a OneDrive placeholder reports the cloud copy's size but takes nothing on this drive."""
+    here = types.SimpleNamespace(st_size=5_000_000, st_file_attributes=0x20)
+    cloud = types.SimpleNamespace(st_size=5_000_000, st_file_attributes=0x20 | attribute)
+    assert logic._file_size(here) == 5_000_000 and logic._file_size(cloud) == 0
+
+
 def test_the_page_says_which_kind_of_size_it_counted(tmp_path, in_language):
     result = run(make_tree(tmp_path / 'r'))
     text = logic.details_for(result, result.root)

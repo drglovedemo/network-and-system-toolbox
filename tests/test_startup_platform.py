@@ -236,6 +236,13 @@ def test_a_service_that_refuses_is_skipped_not_fatal(tmp_path, fake_ps):
     assert system.startup_items().services == 1
 
 
+def test_a_service_removed_while_it_is_read_is_skipped_not_fatal(tmp_path, fake_ps):
+    def gone():
+        raise NoSuchProcess()
+    system = windows(tmp_path, fake_ps, services=[service('automatic'), types.SimpleNamespace(start_type=gone)])
+    assert system.startup_items().services == 1
+
+
 def test_services_that_cannot_be_listed_are_none(tmp_path, fake_ps):
     system = windows(tmp_path, fake_ps)
     system.ps.win_service_iter = lambda: (_ for _ in ()).throw(AccessDenied())

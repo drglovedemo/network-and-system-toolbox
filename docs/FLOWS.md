@@ -168,7 +168,7 @@ the other flows; if the two disagree, the code and ARCHITECTURE.md win.
   purpose; another drive mounted inside (a different `st_dev`) is not entered. Mac: scanning `/` accepts the Data
   volume's device (`platform.same_drive_devices`) and skips `/System/Volumes/Data` (`platform.duplicate_paths`), so
   nothing is counted twice ("skipped" in the details). Sizes: the space a file really takes where the system says it
-  (`st_blocks`, Mac), else its size (Windows); the details line says which; hard links are not told apart. Memory: one
+  (`st_blocks`, Mac), else its size (Windows; a cloud-only OneDrive file counts 0); the details line says which; hard links are not told apart. Memory: one
   `Node` per folder; only the 100 biggest files per folder are kept by name, the rest become one "N smaller files" row.
   Folders it may not read → `Scan.unreadable` → a grey "Limited" badge and a note, never an error. Verdict: a whole drive's
   root says how full it is (≥ 90 % warning, ≥ 95 % critical; its own constants, the same numbers as the Overview), a
@@ -185,7 +185,8 @@ the other flows; if the two disagree, the code and ARCHITECTURE.md win.
   information (`version.dll`). Mac: the launchd property lists in `~/Library/LaunchAgents`, `/Library/LaunchAgents` and
   `/Library/LaunchDaemons` with `RunAtLoad` or `KeepAlive`; on or off from `launchctl print-disabled` (system and the
   person's own), else the list's own `Disabled`; a damaged list → hidden (`STARTUP_FILE_DAMAGED`). The login items
-  added in System Settings are listed only to administrators, so a Mac page always shows a "Limited" note
+  added in System Settings are listed only to administrators (Windows: Microsoft Store apps' startup tasks are not
+  read yet; the info line says so), so a Mac page always shows a "Limited" note
   (`STARTUP_LOGIN_ITEMS`; never read through System Events, which would ask for permission). Background programs:
   psutil, processor use measured over 0.6 s in the job, memory in use; a program that refuses is said in the text; the
   table shows the 25 using the most memory, grouped by name ("×N"). Verdict: Good, leading with what was found ("N

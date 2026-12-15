@@ -114,7 +114,12 @@ def format_count(count: int) -> str:
 
 # ---------- scanning ----------
 
+CLOUD_ONLY = 0x400000 | 0x40000 | 0x1000   # Windows: recall on data access / on open, offline (OneDrive placeholders)
+
+
 def _file_size(stat) -> int:
+    if getattr(stat, 'st_file_attributes', 0) & CLOUD_ONLY:
+        return 0                            # a cloud-only file takes no space on this drive (its size is the cloud copy's)
     blocks = getattr(stat, 'st_blocks', None)
     if blocks is not None:
         return int(blocks) * 512

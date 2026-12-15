@@ -38,7 +38,8 @@ SERVICES = Plural('Windows also starts 1 background service by itself. It is cou
                   'part of Windows.',
                   'Windows also starts {count} background services by itself. They are counted, not listed: most '
                   'services are part of Windows.')
-WINDOWS_TASKS = 'The scheduled tasks Windows itself uses are not listed.'
+WINDOWS_TASKS = ('The scheduled tasks Windows itself uses are not listed. Apps from the Microsoft Store are not listed '
+                 'yet: Task Manager shows them.')
 MAC_SYSTEM = 'The Mac’s own startup jobs are not listed.'
 REASONS = {
     'needs_admin': ('Some startup items are not shown: this computer only lets administrators read them, and the app '
@@ -53,8 +54,7 @@ REASONS = {
 }
 
 # ----- the background programs -----
-RUNNING = Plural('1 program is running in the background, using {memory} of memory.',
-                 '{count} programs are running in the background, using {memory} of memory in total.')
+RUNNING = Plural('1 program is running in the background.', '{count} programs are running in the background.')
 RUNNING_SHOWN = 'The {shown} that use the most memory are listed.'
 RUNNING_NONE = 'This computer does not say which programs are running.'
 RUNNING_HIDDEN = 'Some system programs did not report how much they use, so they are not fully counted.'

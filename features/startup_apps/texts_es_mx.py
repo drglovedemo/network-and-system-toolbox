@@ -35,7 +35,8 @@ SERVICES = Plural('Windows también inicia 1 servicio en segundo plano por sí m
                   'mayoría de los servicios son parte de Windows.',
                   'Windows también inicia {count} servicios en segundo plano por sí mismo. Solo se cuentan, no se '
                   'listan: la mayoría de los servicios son parte de Windows.')
-WINDOWS_TASKS = 'Las tareas programadas del propio Windows no se listan.'
+WINDOWS_TASKS = ('Las tareas programadas del propio Windows no se listan. Las apps de Microsoft Store todavía no se '
+                 'listan: el Administrador de tareas las muestra.')
 MAC_SYSTEM = 'Las tareas de inicio propias de la Mac no se listan.'
 REASONS = {
     'needs_admin': ('Algunos elementos de inicio no se muestran: esta computadora solo deja que los lean los '
@@ -50,8 +51,7 @@ REASONS = {
     'not_supported': 'Esta computadora no dice qué se inicia con ella.',
 }
 
-RUNNING = Plural('1 programa se está ejecutando en segundo plano y usa {memory} de memoria.',
-                 '{count} programas se están ejecutando en segundo plano y usan {memory} de memoria en total.')
+RUNNING = Plural('1 programa se está ejecutando en segundo plano.', '{count} programas se están ejecutando en segundo plano.')
 RUNNING_SHOWN = 'Se listan los {shown} que más memoria usan.'
 RUNNING_NONE = 'Esta computadora no dice qué programas se están ejecutando.'
 RUNNING_HIDDEN = 'Algunos programas del sistema no informan cuánto usan, así que no se cuentan por completo.'

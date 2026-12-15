@@ -49,7 +49,7 @@ language. Version **v.0.9.0** has fourteen tools (see [PROJECT-PLAN.md](PROJECT-
 - **Startup apps:** what starts with your computer (whether it is turned on or off; on Windows also its publisher) and which
   programs are running in the background right now, with their processor and memory use. It only reads: turn things
   off in Task Manager (Windows) or System Settings (Mac). A Mac lists the login items only to administrators, so the
-  page says that part is "Limited".
+  page says that part is "Limited". Apps from the Microsoft Store are not listed yet (Task Manager shows them).
 
 The app only reads; it never changes system or network settings and never runs as administrator. Things it can't
 see without administrator rights show a grey "Limited" badge with the reason.
