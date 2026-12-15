@@ -79,8 +79,8 @@ class HistoryChart(QChartView):
 
     @staticmethod
     def _style_axis(axis):
-        font = QFont(QApplication.font())
-        font.setPointSizeF(font.pointSizeF() * 0.9 if font.pointSizeF() > 0 else 9)
+        from core.widgets import chart_font     # 12 px from the tokens (0.9 x the app font gave 9 px on a Mac)
+        font = chart_font()
         axis.setLabelsFont(font)
         axis.setTitleFont(font)
         axis.setLabelsColor(QColor(PALETTE['dim']))

@@ -6,6 +6,12 @@ from . import language
 # ----- core.verdict: the status scale (always shown with its symbol and colour) -----
 STATUS_WORDS = {'good': 'Good', 'warning': 'Warning', 'critical': 'Critical', 'limited': 'Limited'}
 
+# ----- core.widgets: the range strip and the Limited note -----
+HEALTHY = 'healthy'             # over the healthy end of a range strip
+LIMITED_NOTE = 'Limited:'       # starts the Limited note under a table (bold, in the Limited colour)
+RANGE_TIP = '{value}. Healthy: {healthy}. Scale: {low} to {high}.'
+CHECKING = 'Checking…'       # the loading state's title when the page gives none (core.widgets.PageState)
+
 # ----- core.errors -----
 CANCELLED = 'Canceled'
 DISK_FULL = 'The drive is full, so the app could not save. Free up some space and try again.'

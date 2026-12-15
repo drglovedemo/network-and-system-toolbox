@@ -6,6 +6,7 @@ from core.language import Plural
 # ----- window and sidebar -----
 WINDOW_TITLE = 'Health Multitool {version}'
 SETTINGS = 'Settings'
+GROUPS = {'network': 'Network', 'computer': 'This computer'}     # sidebar group headings
 TOOL_BROKEN_TITLE = 'The “{name}” tool could not start'
 TOOL_BROKEN = 'The rest of the app keeps working. If this keeps happening, report it and include the details below.'
 SETTINGS_DAMAGED = ('Your settings file was damaged, so the standard settings are used. The old file was kept as '
@@ -15,6 +16,9 @@ CRASH_TITLE = 'Something went wrong'
 CRASH = 'Something unexpected went wrong. The app keeps running.\n\n{detail}'
 
 # ----- Settings page -----
+APPEARANCE = 'Appearance'
+APPEARANCE_CHOICES = {'system': 'System', 'light': 'Light', 'dark': 'Dark'}
+APPEARANCE_HINT = 'Follows your Windows or macOS setting.'
 LANGUAGE = 'Language'
 LANGUAGE_HINT = 'The app shows the new language after a restart.'
 RESTART_NOW = 'Restart now'

@@ -21,6 +21,21 @@ def isolated_data(tmp_path, monkeypatch):
     settings.reset()
     platform.use(None)
     language.use(language.ENGLISH)
+    _back_to_light()
+
+
+def _back_to_light():
+    """A test that switched to dark (or started the theme manager with its own settings) leaves the next test light."""
+    from core import theme
+    if 'core.appearance' in __import__('sys').modules:
+        from core import appearance
+        appearance.manager().settings = None
+    if theme.MODE != 'light':
+        theme.set_mode('light')
+        from PySide6.QtWidgets import QApplication
+        app = QApplication.instance()
+        if app is not None and app.styleSheet():
+            app.setStyleSheet(theme.build_qss())
 
 
 @pytest.fixture(params=['en', 'es-MX'])

@@ -1,4 +1,5 @@
-"""Settings: language, helper programs (with Run setup again) and Advanced → Run tests."""
+"""Settings: appearance (System / Light / Dark, applies at once), language, each tool's own settings, helper programs
+(with Run setup again) and Advanced → Run tests."""
 from __future__ import annotations
 
 import sys
@@ -7,10 +8,10 @@ from PySide6.QtCore import QProcess, Qt, Signal
 from PySide6.QtWidgets import (QApplication, QComboBox, QHBoxLayout, QPlainTextEdit, QProgressBar,
                                QScrollArea, QVBoxLayout, QWidget)
 
-from core import VERSION_TEXT, language, paths, programs
+from core import VERSION_TEXT, appearance, language, paths, programs
 from core.jobs import CANCELLED, DONE
 from core.install_widget import programs_grid
-from core.widgets import button, label
+from core.widgets import button, label, page_margins
 from core.updates import texts as update_texts
 
 from . import selftest, texts
@@ -36,12 +37,29 @@ class SettingsPage(QWidget):
         body = QWidget()
         body.setObjectName('Page')
         layout = QVBoxLayout(body)
-        layout.setContentsMargins(28, 24, 28, 24)
+        page_margins(layout)
         layout.setSpacing(8)
         scroll.setWidget(body)
         outer.addWidget(scroll)
 
         layout.addWidget(label(texts.SETTINGS, 'title'))
+
+        # ----- appearance (switches the whole app at once, no restart) -----
+        layout.addWidget(label(texts.APPEARANCE, 'section'))
+        self.appearance = QComboBox()
+        self.appearance.setAccessibleName(texts.APPEARANCE)
+        for key in appearance.CHOICES:
+            self.appearance.addItem(texts.APPEARANCE_CHOICES[key], key)
+        self.appearance.setCurrentIndex(max(0, self.appearance.findData(ctx.theme.choice())))
+        self.appearance.currentIndexChanged.connect(self._appearance_changed)
+        self.appearance_hint = label(texts.APPEARANCE_HINT, 'dim', wrap=True)
+        self.appearance_hint.setVisible(ctx.theme.choice() == 'system')
+        appearance_row = QHBoxLayout()
+        appearance_row.addWidget(self.appearance)
+        appearance_row.addStretch(1)
+        layout.addLayout(appearance_row)
+        layout.addWidget(self.appearance_hint)
+        ctx.theme.choice_changed.connect(self._sync_appearance)     # e.g. Run setup again chose another mode
 
         # ----- language -----
         layout.addWidget(label(texts.LANGUAGE, 'section'))
@@ -130,6 +148,19 @@ class SettingsPage(QWidget):
             return
         layout.addWidget(label(getattr(section, 'heading', tool.title), 'section'))
         layout.addWidget(section)
+
+    # ----- appearance -----
+
+    def _sync_appearance(self, choice: str):
+        self.appearance.blockSignals(True)
+        self.appearance.setCurrentIndex(max(0, self.appearance.findData(choice)))
+        self.appearance.blockSignals(False)
+        self.appearance_hint.setVisible(choice == 'system')
+
+    def _appearance_changed(self):
+        choice = self.appearance.currentData()
+        self.appearance_hint.setVisible(choice == 'system')
+        self.ctx.theme.set_choice(choice)
 
     # ----- language -----
 

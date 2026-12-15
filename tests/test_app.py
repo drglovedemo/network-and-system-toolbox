@@ -122,7 +122,7 @@ def test_language_choice_in_settings_is_saved_and_asks_for_restart(qtbot, ctx):
     assert language.current() == language.ENGLISH          # widgets keep their language until a restart
 
 
-def test_setup_window_language_step_then_programs(qtbot, ctx):
+def test_setup_window_language_then_appearance_then_programs(qtbot, ctx):
     ctx.settings.set(language.SETTING, None)
     setup = SetupWindow(ctx)
     qtbot.addWidget(setup)
@@ -131,9 +131,67 @@ def test_setup_window_language_step_then_programs(qtbot, ctx):
     setup.choose_language()
     assert ctx.settings.get(language.SETTING) == language.SPANISH
     assert language.current() == language.SPANISH
-    assert setup.stack.currentWidget() is setup.programs_step
+    assert setup.stack.currentWidget() is setup.appearance_step          # step 2 of 3, in the chosen language
+    assert setup.chosen_appearance() == 'system'                         # the default
+    setup.show_programs()
+    assert setup.stack.currentWidget() is setup.programs_step            # step 3 of 3
     setup.finish()
     assert ctx.settings.get('setup_done') is True
+
+
+def test_setup_appearance_cards_apply_live_and_back_keeps_the_choice(qtbot, ctx, in_language):
+    from app.setup import texts as setup_texts
+    from core import appearance, theme
+    setup = SetupWindow(ctx)
+    qtbot.addWidget(setup)
+    setup.choose_language()
+    cards = {card.key: card for card in setup.cards.buttons()}
+    assert set(cards) == set(appearance.CHOICES) and cards['system'].isChecked()
+    assert setup_texts.APPEARANCE_SYSTEM['unknown'] in cards['system'].accessibleName()    # offscreen: OS unknown
+    cards['dark'].click()
+    assert theme.MODE == 'dark' and ctx.settings.get(appearance.SETTING) == 'dark'
+    assert cards['dark'].check.isVisibleTo(cards['dark']) and not cards['system'].check.isVisibleTo(cards['system'])
+    setup.show_programs()
+    setup.stack.setCurrentWidget(setup.appearance_step)                 # Back from step 3
+    assert setup.chosen_appearance() == 'dark'
+    cards['light'].click()
+    assert theme.MODE == 'light'
+    setup.stack.setCurrentWidget(setup.language_step)                   # Back to step 1, then on again
+    old_programs = setup.programs_step
+    setup.choose_language()
+    assert setup.chosen_appearance() == 'light' and setup.programs_step is not old_programs     # rebuilt
+
+
+def test_setup_system_card_names_the_os_and_follows_it(qtbot, ctx):
+    from app.setup import texts as setup_texts
+    ctx.theme.os_mode = 'dark'
+    setup = SetupWindow(ctx)
+    qtbot.addWidget(setup)
+    assert setup._system_text() == setup_texts.APPEARANCE_SYSTEM['windows'].format(mode='Dark')
+    setup.choose_language()
+    ctx.theme.os_mode = 'light'                                  # Windows switched while setup is open
+    ctx.theme.os_changed.emit()
+    assert setup.system_card.words.text() == setup_texts.APPEARANCE_SYSTEM['windows'].format(mode='Light')
+    ctx.theme.os_mode = None
+
+
+def test_setup_steps_fit_or_scroll_at_the_smallest_size(qtbot, ctx, in_language):
+    from PySide6.QtWidgets import QPushButton, QScrollArea
+    setup = SetupWindow(ctx)
+    qtbot.addWidget(setup)
+    setup.resize(setup.minimumSize())
+    setup.show()
+    setup.choose_language()
+    for step in (setup.language_step, setup.appearance_step, setup.programs_step):
+        setup.stack.setCurrentWidget(step)
+        qtbot.wait(10)
+        scroll = step.findChild(QScrollArea)
+        body = scroll.widget()
+        assert body.minimumSizeHint().height() <= body.height() or scroll.verticalScrollBar().maximum() > 0
+        for widget in step.findChildren(QPushButton):           # the footer buttons are always whole
+            if widget.parent() is step:
+                assert widget.rect().height() >= 28 and widget.isVisible()
+    setup.close()
 
 
 # ----- Run tests -----
