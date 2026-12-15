@@ -50,6 +50,12 @@ def code_dir() -> Path:
     return Path(bundled) if bundled else Path(__file__).resolve().parent.parent
 
 
+def assets_dir() -> Path:
+    """Read-only files that ship with the code: the IBM Plex fonts (``fonts/``) and the Lucide icons (``icons/``), each
+    folder with its licence text. Inside the packaged app they sit at the same place under the bundle folder."""
+    return code_dir() / 'core' / 'assets'
+
+
 def packaged() -> bool:
     """True inside a packaged app, which runs its own offline checks."""
     return bool(getattr(sys, 'frozen', False))

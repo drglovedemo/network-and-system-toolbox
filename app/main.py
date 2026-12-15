@@ -1,4 +1,5 @@
-"""Start-up: the Qt app, the language, the look, the setup window on first start, then the main window.
+"""Start-up: the Qt app, the language, the look (fonts, light / dark: ``core.appearance``), the setup window on first
+start, then the main window.
 Nothing slow happens before the window appears; live readings start once the Overview is shown.
 """
 from __future__ import annotations
@@ -9,7 +10,7 @@ import traceback
 from PySide6.QtCore import QLibraryInfo, QLocale, QTranslator
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from core import APP_NAME, language, platform, settings, theme
+from core import APP_NAME, appearance, language, platform, settings, theme
 from core.context import Context
 from core.errors import explain
 from core.jobs import JobManager
@@ -48,14 +49,13 @@ def main() -> int:
     platform.current().set_app_identity('HealthMultitool.App')      # before any window: its own taskbar icon
     app = QApplication.instance() or QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
-    app.setStyle('Fusion')
-    app.setStyleSheet(theme.QSS)
     app.setWindowIcon(theme.app_icon())
     install_crash_handler()
 
     store = settings.current()
+    appearance.manager().start(app, store)      # fonts, style, the saved mode; follows the OS while on System
     use_language(app, store)
-    ctx = Context(settings=store, jobs=JobManager(app), platform=platform.current())
+    ctx = Context(settings=store, jobs=JobManager(app), platform=platform.current(), theme=appearance.manager())
 
     if language.saved(store) is None or not store.get('setup_done'):
         run_setup(None, ctx)                # first start: language step, then helper programs

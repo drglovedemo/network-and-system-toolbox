@@ -3,6 +3,7 @@ from core.language import Plural
 
 WINDOW_TITLE = 'Health Multitool {version}'
 SETTINGS = 'Configuración'
+GROUPS = {'network': 'Red', 'computer': 'Esta computadora'}
 TOOL_BROKEN_TITLE = 'La herramienta “{name}” no pudo iniciar'
 TOOL_BROKEN = 'El resto de la app sigue funcionando. Si esto se repite, envía los detalles de abajo.'
 SETTINGS_DAMAGED = ('Tu archivo de configuración estaba dañado, así que se usa la configuración estándar. El archivo '
@@ -12,6 +13,9 @@ SETTINGS_UNREADABLE = ('No se pudo leer tu archivo de configuración, así que p
 CRASH_TITLE = 'Algo salió mal'
 CRASH = 'Algo inesperado salió mal. La app sigue funcionando.\n\n{detail}'
 
+APPEARANCE = 'Apariencia'
+APPEARANCE_CHOICES = {'system': 'Sistema', 'light': 'Claro', 'dark': 'Oscuro'}
+APPEARANCE_HINT = 'Sigue la configuración de Windows o macOS.'
 LANGUAGE = 'Idioma'
 LANGUAGE_HINT = 'La app muestra el nuevo idioma después de reiniciarla.'
 RESTART_NOW = 'Reiniciar ahora'

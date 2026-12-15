@@ -2,6 +2,10 @@
 
 STATUS_WORDS = {'good': 'Bien', 'warning': 'Atención', 'critical': 'Crítico', 'limited': 'Limitado'}
 
+HEALTHY = 'sano'
+LIMITED_NOTE = 'Limitado:'
+RANGE_TIP = '{value}. Sano: {healthy}. Escala: de {low} a {high}.'
+
 CANCELLED = 'Cancelado'
 DISK_FULL = 'La unidad está llena, así que la app no pudo guardar. Libera espacio e inténtalo de nuevo.'
 ACCESS = 'La app no tuvo permiso para abrir un archivo o una carpeta que necesita.'

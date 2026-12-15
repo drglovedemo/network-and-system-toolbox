@@ -1,8 +1,8 @@
 """Render the redesign style tile (PROPOSAL) to docs/design/style-tile[-dark][-es].png (light/dark, English/Spanish).
 
 Builds one real screen of the app in the proposed "lab report" direction (the Overview page with the sidebar), plus a
-specimen strip (type, button states, badges, palette), using only ``core/theme_next.py`` and the bundled assets in
-``docs/design/assets``. Everything is drawn offscreen: no window ever appears. All data is made up.
+specimen strip (type, button states, badges, palette), using only ``core/theme.py`` and the bundled assets in
+``core/assets``. Everything is drawn offscreen: no window ever appears. All data is made up.
 
     .venv python tools/style_tile.py            (both modes, both languages: four pictures)
     .venv python tools/style_tile.py dark es    (any mix of light / dark and en / es)
@@ -27,10 +27,8 @@ from PySide6.QtGui import QBrush, QColor, QFont, QIcon, QPainter, QPainterPath, 
 from PySide6.QtWidgets import (QApplication, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton,  # noqa: E402
                                QProgressBar, QSizePolicy, QVBoxLayout, QWidget)
 
-from core import theme_next as T  # noqa: E402
+from core import theme as T  # noqa: E402
 
-ASSETS = ROOT / 'docs' / 'design' / 'assets'
-ICONS = ASSETS / 'icons'
 OUT = ROOT / 'docs' / 'design'
 C, S = T.COLOURS, T.STATUS
 WINDOW = QSize(1200, 960)
@@ -170,7 +168,7 @@ def ratio() -> float:
 
 def icon_label(name: str, colour: str, size: int = T.SIZE['icon']) -> QLabel:
     widget = QLabel()
-    widget.setPixmap(T.icon_pixmap(ICONS, name, colour, size, ratio()))
+    widget.setPixmap(T.icon_pixmap(name, colour, size, ratio()))
     widget.setFixedSize(size, size)
     return widget
 
@@ -201,7 +199,7 @@ def button(text: str, role: str | None = None, icon: str | None = None, demo: st
         widget.setProperty('demo', demo)
     if icon:
         on = C['on_accent'] if role == 'primary' else C['ink']
-        widget.setIcon(QIcon(T.icon_pixmap(ICONS, icon, on, T.SIZE['icon'], ratio())))
+        widget.setIcon(QIcon(T.icon_pixmap(icon, on, T.SIZE['icon'], ratio())))
         widget.setIconSize(QSize(T.SIZE['icon'], T.SIZE['icon']))
         widget.setText(' ' + text)
     widget.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -302,9 +300,9 @@ def nav_button(icon: str, title: str, checked: bool = False) -> QPushButton:
     widget.setCheckable(True)
     widget.setChecked(checked)
     qicon = QIcon()
-    qicon.addPixmap(T.icon_pixmap(ICONS, icon, C['rail_text'], T.SIZE['icon'], ratio()), QIcon.Mode.Normal,
+    qicon.addPixmap(T.icon_pixmap(icon, C['rail_text'], T.SIZE['icon'], ratio()), QIcon.Mode.Normal,
                     QIcon.State.Off)
-    qicon.addPixmap(T.icon_pixmap(ICONS, icon, C['rail_strong'], T.SIZE['icon'], ratio()), QIcon.Mode.Normal,
+    qicon.addPixmap(T.icon_pixmap(icon, C['rail_strong'], T.SIZE['icon'], ratio()), QIcon.Mode.Normal,
                     QIcon.State.On)
     widget.setIcon(qicon)
     widget.setIconSize(QSize(T.SIZE['icon'], T.SIZE['icon']))
@@ -960,7 +958,7 @@ def render(lang: str, mode: str = 'light') -> Path:
 
 def main(argv: list[str]) -> int:
     app = QApplication(sys.argv[:1])
-    missing = T.load_fonts(ASSETS / 'fonts')
+    missing = T.load_fonts()
     if missing:
         print('Fonts that did not load:', ', '.join(missing))
         return 1

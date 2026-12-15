@@ -1,8 +1,8 @@
-# DESIGN.md: Health Multitool (redesign proposal, DRAFT)
+# DESIGN.md: Health Multitool (redesign, approved; ships in v.0.10.0)
 
-**Status: draft, waiting for the owner's style-tile approval.** Nothing here is built yet. The live look is still the one
-in ARCHITECTURE.md section 7 and `core/theme.py`. Values live in the proposed tokens file `core/theme_next.py`; this
-file explains the choices. The tiles: `docs/design/style-tile.png` (light) and `style-tile-dark.png` (dark), each with
+**Status: approved by the owner ("Yes, build it").** The shared groundwork is built (tokens, light/dark switching,
+fonts and icons, shared widgets, sidebar, Appearance in Settings and setup); the tool pages move to it page by page.
+Values live in the one tokens file `core/theme.py`; this file explains the choices. The tiles: `docs/design/style-tile.png` (light) and `style-tile-dark.png` (dark), each with
 a Spanish twin (`-es`), plus `style-tile-setup.png` (the new appearance step of the setup window), all made by
 `tools/style_tile.py`. The owner asked for both modes, chosen at first start and in Settings → Appearance.
 
@@ -61,7 +61,7 @@ a Spanish twin (`-es`), plus `style-tile-setup.png` (the new appearance step of 
 Kept: verdict large top-left, colour + shape + word, the 100 ms three-step hover fade, no shadows/gradients/glow,
 dense tables, QtCharts, drawn app icon (recoloured).
 
-## Tokens (mirror of `core/theme_next.py`; values live there)
+## Tokens (mirror of `core/theme.py`; values live there)
 Both modes have identical keys (`PALETTES['light']`, `PALETTES['dark']`; a test checks this and every contrast pair in
 both, via `contrast_failures(mode)`). Light values first, dark values in the next list.
 - **Palette roles (light):** paper `#F6F5F1` (page), sheet `#FFFFFF` (buttons, inputs), rule `#DEDBD3`, rule-strong
@@ -110,7 +110,7 @@ both, via `contrast_failures(mode)`). Light values first, dark values in the nex
   `appearance`, values `system` / `light` / `dark`; an unknown value counts as `system`).
 - **How System is detected:** `QGuiApplication.styleHints().colorScheme()` (Qt 6.5+), which reads the Windows
   "app mode" setting and the macOS appearance. `Qt.ColorScheme.Unknown` (or any failure) → light
-  (`theme_next.resolve_mode()` already does this). Linux is not a target.
+  (`theme.resolve_mode()`). Linux is not a target.
 - **Forced Light/Dark and the title bar:** call `styleHints().setColorScheme(Qt.ColorScheme.Light / Dark)` (Qt 6.8+;
   `Unknown` for System) so Windows and macOS draw the window title bar and native dialogs in the same mode.
 - **Decision: switch live, no restart** (owner, via the mastermind). Choosing a mode, or the OS flipping while on
@@ -168,9 +168,9 @@ clicking Dark, the setup window itself has switched: the live preview).
 ## Assets proposed (all GPL-3.0-or-later compatible)
 | Asset | Version | Licence | Source | In the repo now |
 |---|---|---|---|---|
-| IBM Plex Sans Regular, Medium, SemiBold (TTF, unmodified) | release `@ibm/plex-sans@1.3.6` | SIL OFL 1.1 (Reserved Font Name "Plex": never subset or rename) | github.com/IBM/plex/releases | yes, `docs/design/assets/fonts/` (for the tile) |
+| IBM Plex Sans Regular, Medium, SemiBold (TTF, unmodified) | release `@ibm/plex-sans@1.3.6` | SIL OFL 1.1 (Reserved Font Name "Plex": never subset or rename) | github.com/IBM/plex/releases | yes, `core/assets/fonts/` (packaged) |
 | IBM Plex Mono Regular (TTF, unmodified) | release `@ibm/plex-mono@2.5.0` | SIL OFL 1.1 | github.com/IBM/plex/releases | yes, same folder |
-| Lucide icons (22 SVGs) | `lucide-static` 1.91.0 | ISC (parts MIT, from Feather) | lucide.dev, npm `lucide-static` | yes, `docs/design/assets/icons/` |
+| Lucide icons (22 SVGs) | `lucide-static` 1.91.0 | ISC (parts MIT, from Feather) | lucide.dev, npm `lucide-static` | yes, `core/assets/icons/` (packaged) |
 The licence texts sit beside the files (`OFL.txt`, `LICENSE`). The implementation must add both to
 THIRD-PARTY-NOTICES.md and ship them in the packaged app (`license` skill). Note: the fonts are full, unmodified
 files on purpose; a subset (e.g. Fontsource's) would be a modified version under the Plex reserved name.
@@ -232,16 +232,17 @@ Every screen also: both modes, longest Spanish text, keyboard path, window at it
 - Don't: shadows, gradients, glow, glass, cards around sections, side bars on boxes, dials, scores, emoji/glyph icons,
   green or amber as decoration, a second accent colour.
 
-## Implementation order (for the later session; details in the hand-over note)
-1. Move fonts/icons to `core/assets/` (paths via `core/paths.py`), add to packaging and THIRD-PARTY-NOTICES.md.
-2. Replace `core/theme.py` with `theme_next.py` (keep names the pages use: `PALETTE`/`STATUS_COLOURS` aliases or update
-   callers); load fonts at start-up; proxy style for the focus ring; token test (same keys in both modes,
-   `contrast_failures('light')` and `('dark')` empty); Appearance setting + live switch (`theme_changed`).
-3. `core/widgets.py`: StatusBadge (icon + word), RangeStrip, icon helper; then the shell (`app/window.py`: icons,
-   groups, selected row); then pages one by one, Overview first; Spanish texts for any new words (group names).
-4. Screenshot every page in both languages offscreen, critique, owner look.
+## Implementation order
+1. Done (redesign foundation): fonts/icons in `core/assets/` (packaged, THIRD-PARTY-NOTICES.md); `core/theme.py` is the
+   tokens file (old `PALETTE` / `STATUS_COLOURS` names kept for the old pages); `core/appearance.py` (live switch,
+   focus ring); `core/widgets.py` (StatusBadge, VerdictHeader, RangeStrip, LimitedNote, Icon, themed_icon,
+   style_chart); grouped sidebar; Appearance in Settings and setup step 2; `tests/test_theme.py`.
+2. Next: the pages one by one, Overview first (verdict header, report table with range strips, Limited note, charts
+   restyled on `theme_changed`); drop the old glyph labels (`verdict.label`) and the `PALETTE` names when no page uses
+   them.
+3. Screenshot every page in both modes and languages offscreen, critique, owner look.
 
 ## Approvals
-- Style tile approved by owner: **pending**; "looks AI-made?" answer: pending; closest reference: pending.
+- Style tile approved by owner: **yes** (via the mastermind: "Yes, build it"); "looks AI-made?" answer: pending; closest reference: pending.
 - Self-critique (after the owner's fix round): light 24/30, dark 25/30 (see the hand-over note); polish gate not
   run (nothing built).

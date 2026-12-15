@@ -16,7 +16,10 @@ mac = sys.platform == 'darwin'
 icon = str(work / ('app.icns' if mac else 'app.ico'))
 datas = [(str(manifest), '.'), (str(work / 'updater.bin'), '.')]
 datas += [(str(root / name), '.') for name in LICENSE_FILES]
-hidden = ['PySide6.QtCharts']
+# The bundled IBM Plex fonts and Lucide icons, each folder with its licence text (OFL.txt, LICENSE): core.paths.assets_dir.
+for folder in ('fonts', 'icons'):
+    datas.append((str(root / 'core' / 'assets' / folder), f'core/assets/{folder}'))
+hidden = ['PySide6.QtCharts', 'PySide6.QtSvg']
 for name in tools:
     # Loose discovery markers for registry.discover, compiled modules for all lazy imports.
     folder = Path('features') / name

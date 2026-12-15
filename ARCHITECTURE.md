@@ -47,20 +47,24 @@ packaging/updater.py            small independent helper that waits for confirma
 .github/workflows/              tests.yml (source), packages.yml (native builds and verified artifacts)
 conftest.py, pytest.ini         test setup: temporary data folder per test, hidden windows, a fake psutil
 app/
-  main.py                       start-up: Qt app, style, language, crash handler, setup window on first start, window
-  window.py                     MainWindow (sidebar + pages, built on first open) and ErrorPage (a tool that broke)
-  registry.py                   finds features/<name>/feature.py; a tool that fails to import is listed with its error
-  settings_page.py              Settings: language (+ Restart now), each tool's own section (feature.settings_section),
+  main.py                       start-up: Qt app, appearance (fonts, style, mode), language, crash handler, setup window on
+                                first start, window
+  window.py                     MainWindow (grouped sidebar with icons + pages, built on first open), AppMark, ErrorPage
+  registry.py                   finds features/<name>/feature.py; a tool that fails to import is listed with its error;
+                                sidebar group + icon per tool (feature GROUP / ICON, else the GROUPS / ICONS maps)
+  settings_page.py              Settings: appearance (System / Light / Dark, live), language (+ Restart now), each tool's own section (feature.settings_section),
                                 helper programs (+ Run setup again), Run tests
   selftest.py                   source pytest or packaged diagnostics as a job
   diagnostics.py                check tool inventory, translations, chart series and in-memory SQLite
   package_check.py              isolated frozen setup, both languages, all pages and Run tests button
   update_box.py                 Settings check, install, progress and cancel controls
-  setup/window.py               setup window: language step, then helper programs found / not found
+  setup/window.py               setup window, 3 steps: language, appearance (cards with a drawn preview, applies live),
+                                helper programs found / not found
   texts.py (+ _es_mx), setup/texts.py (+ _es_mx)    owner-facing texts
 core/
   __init__.py                   APP_NAME, __version__, VERSION_TEXT (single version source)
-  paths.py                      EVERY data path: data_dir, settings_file, history_db, programs_dir (+ code_dir, packaged)
+  paths.py                      EVERY data path: data_dir, settings_file, history_db, programs_dir (+ code_dir, assets_dir,
+                                packaged)
   settings.py                   settings.json (damaged file kept aside as settings.broken-<date>.json, defaults used)
   history.py                    History: SQLite at paths.history_db(); tables latency (M2), speedtest (M3), disk_health and
                                 battery (M8): add / read; prune() covers every table (TABLES); no Qt
@@ -85,11 +89,16 @@ core/
                                 paths.programs_dir(); Cancel; leaves nothing behind on failure; no Qt
   install_widget.py             InstallBox (Install button + progress + Cancel) and programs_grid(), used by the setup window,
                                 Settings and the Speed test page
-  theme.py                      THE palette, the style sheet (tables included: QTableView / QHeaderView), the drawn app icon
-                                (.ico writer)
-  widgets.py                    label/button/line helpers, StatusBadge, Meter, the 100 ms hover fade, scrolling_page()
-                                (a page that scrolls as a whole in a short window: Wi-Fi, Home devices, Connections)
-  context.py                    Context(settings, jobs, platform): what every tool page gets
+  theme.py                      THE tokens file: light + dark palettes (same keys), active COLOURS / STATUS (set_mode),
+                                type, spacing, sizes, radius, contrast rules, fonts + icons (load_fonts, paint_icon), the
+                                style sheet (build_qss), the drawn app icon (.ico writer); old PALETTE / STATUS_COLOURS names
+  appearance.py                 ThemeManager: System / Light / Dark (setting `appearance`), follows the OS, applies live
+                                (theme_changed signal), AppStyle (Fusion + the focus ring outside buttons)
+  assets/fonts/, assets/icons/  IBM Plex Sans/Mono TTFs + OFL.txt; Lucide SVGs + LICENSE (packaged)
+  widgets.py                    label/button/rule helpers, Icon + themed_icon (tinted at paint time), StatusBadge (shape +
+                                word), VerdictHeader, RangeStrip, LimitedNote, Meter, FocusRing, the 100 ms hover fade,
+                                scrolling_page(), tidy_table(), style_chart()
+  context.py                    Context(settings, jobs, platform, theme): what every tool page gets
   language.py                   English / Spanish (Mexico) switching (copied from Audio Multitool)
   texts.py (+ _es_mx)           status words, error texts, helper program descriptions
   updates/                      releases.py (GitHub), archive.py (safe ZIP), stage.py (prepare and confirm),
@@ -223,9 +232,12 @@ features/traceroute/            Traceroute (ORDER 50)
   texts.py (+ _es_mx), tests/test_traceroute.py
 tests/                          test_package, test_releases, test_core, test_jobs, test_platform, test_network_platform, test_probes, test_routes, test_history, test_install,
                                 test_connections_platform, test_wifi_platform, test_lan_platform (M7), test_disk_platform,
-                                test_battery_platform (M8), test_verdict,
+                                test_battery_platform (M8), test_verdict, test_theme (tokens, fonts, icons, live light /
+                                dark switch, every page in both modes),
                                 test_language, test_app, test_checks_ping / _dns / _speed / _wifi (core.checks;
                                 the tools' tests import the fakes and samples from these)
+DESIGN.md                       the design spec (redesign v.0.10.0): brief, tokens, components, Appearance setting
+docs/design/                    the approved style tiles (PNG), made by tools/style_tile.py (offscreen, made-up data)
 docs/FLOWS.md                   the longer tools step by step (speed test, installs, wizard, traceroute, public IP,
                                 connections, disk health, battery)
 docs/RELEASE.md                 build and release checks
@@ -353,31 +365,27 @@ table (`History.prune`, `TABLES`). The environment variable
 
 ## 7. Design
 
-Research: `~/.claude/design-notes.md` ("Signs of AI-made design", "Dark desktop tools", "Status and health
-dashboards", "Step-by-step checks / troubleshooters"). Direction: **calm diagnostic instrument**, same family as Audio Multitool, dense and table-first.
-All colours live in `core/theme.py` (`PALETTE`, `STATUS_COLOURS`).
+`DESIGN.md` is the spec (brief, references, tokens, components, the Appearance setting); `core/theme.py` holds every
+value. Direction: a calm **lab report**: verdict at the top, every reading next to its healthy range (the range strip),
+flags only where something is off. Light mode = warm report paper + deep petrol sidebar; dark = graphite + petrol
+sidebar; one petrol accent. IBM Plex Sans (Plex Mono for addresses and paths), Lucide icons (one stroke weight),
+sizes in px. Status = tinted badge + shape (circle, triangle, octagon, dashed circle) + word, never colour alone.
 
-| Role | Colour | Contrast on bg |
-|---|---|---|
-| Background | `#121417` cool graphite | — |
-| Surface (panels, sidebar) | `#1b1e22` | — |
-| Line (separators only) | `#2c3036` | decorative |
-| Text | `#e6e8eb` off-white | 15.0:1 |
-| Dim text, control outlines | `#9aa1aa` | 7.1:1 |
-| Accent (main button, selection, sidebar marker) | `#6f9fd8` muted steel blue | 6.7:1 |
-| Status good | `#5fb878` + ✓ + word | 7.6:1 |
-| Status warning | `#e0a83a` + ! + word | 8.6:1 |
-| Status critical | `#e5675a` + ✕ + word | 5.6:1 |
-| Status limited / unknown | `#8a919a` + – + word | 5.8:1 |
-
-One reason: graphite + one cool, muted accent reads calm and clinical; status colours are kept apart from the accent
-so they always mean status. Rules: never colour alone (`StatusBadge` = colour + symbol + word); verdict large at top
-left; no gradients, glow, glass, shadows, speedometer dials, emoji icons or made-up health scores; native fonts (Segoe
-UI on Windows, the system font on a Mac, sizes × 4/3 there); usage bars are neutral grey (status is the badge's job);
-Audio Multitool's button rule (rounded, 100 ms hover fade in three steps via `hin`/`hout`, pressed/focus/disabled
-looks). The app icon is a pulse line drawn in code (no image files). The wizard is a checklist in the same table
-style: a badge (or a dim "Waiting" / "Checking…" / "Not checked") | the step | what was found, with its numbers dim
-below; no spinners or step graphics, the one progress bar shows activity; steps after the cause are neutral, never red.
+- **Appearance:** System (default) / Light / Dark in Settings and in setup step 2; `core.appearance.ThemeManager`
+  switches live (no restart), follows the OS while on System, and asks Windows / macOS to draw the title bar in the
+  same mode. Unknown OS scheme → light.
+- **Hard rule: never cache a colour.** Widgets get colours from the style sheet through role properties (`role=`,
+  `status=`, `nav=`, `choice=`); custom painting reads `theme.COLOURS` / `theme.STATUS` in `paintEvent`; button icons
+  use `themed_icon()` (tinted while painting); anything Qt bakes (QtCharts pens) is rebuilt in a page `restyle()`
+  connected to `ctx.theme.theme_changed`. `tests/test_theme.py` compares widgets after a switch with a fresh build.
+- **Shell:** sidebar 228 px, Overview and Slow internet on top, groups Network and This computer, 28 px rows, Settings
+  at the bottom; selected = accent tint + 3 px marker + white semibold text in both modes. Fits a 720 px window.
+- **Buttons:** one primary per page; secondary steps fill AND edge on hover and press (100 ms fade in three steps via
+  `hin` / `hout`); keyboard focus = a 2 px ring 2 px outside the button (`FocusRing` + `AppStyle`).
+- No gradients, glow, glass, shadows, dials, emoji or glyph icons, made-up scores, cards around sections.
+- The app icon is a pulse line drawn in code (light-mode colours for the desktop icon). The tool pages move to the new
+  components page by page in v.0.10.0 (old pages still use the legacy names and look partly old until then).
+- `tools/style_tile.py` renders the approved style tiles (`docs/design/`) offscreen.
 
 ## 8. Language
 

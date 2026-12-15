@@ -7,7 +7,7 @@ import traceback
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication
 
-from core import VERSION_TEXT, language, paths, platform, settings, theme
+from core import VERSION_TEXT, appearance, language, paths, platform, settings, theme
 from core.context import Context
 from core.jobs import DONE, JobManager
 
@@ -23,13 +23,14 @@ def main():
         return 2
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
-    app.setStyle('Fusion')
-    app.setStyleSheet(theme.QSS)
     app.setWindowIcon(theme.app_icon())
     try:
         if not ssl.create_default_context().get_ca_certs():
             raise RuntimeError('No HTTPS trust roots')
         store = settings.current()
+        appearance.manager().start(app, store)
+        if appearance.manager().font_problems or not theme.icons_dir().joinpath('activity.svg').is_file():
+            raise RuntimeError('Bundled fonts or icons are missing')
         ctx = Context(settings=store, jobs=JobManager(app), platform=platform.current())
         setup = SetupWindow(ctx)
         setup.choose_language()

@@ -17,6 +17,10 @@ from core.platform import bundle
 from core.updates import archive, transaction
 
 ROOT = Path(__file__).resolve().parent
+# Bundled design assets that must be inside every package (each with its licence text beside it).
+BUNDLED_ASSETS = ('core/assets/fonts/IBMPlexSans-Regular.ttf', 'core/assets/fonts/IBMPlexSans-Medium.ttf',
+                  'core/assets/fonts/IBMPlexSans-SemiBold.ttf', 'core/assets/fonts/IBMPlexMono-Regular.ttf',
+                  'core/assets/fonts/OFL.txt', 'core/assets/icons/LICENSE', 'core/assets/icons/activity.svg')
 
 
 def write_zip(source, destination):
@@ -76,6 +80,9 @@ def build():
     with tempfile.TemporaryDirectory(prefix='hm-build-') as temp:
         root = archive.unpack(filename, Path(temp), layout, VERSION_TEXT, CancelToken())
         for name in LICENSE_FILES:
+            if not (root / layout.resources / name).is_file():
+                raise RuntimeError(f'{name} is missing from the package.')
+        for name in BUNDLED_ASSETS:                 # fonts, icons and their licence texts
             if not (root / layout.resources / name).is_file():
                 raise RuntimeError(f'{name} is missing from the package.')
         if layout == bundle.MAC:
