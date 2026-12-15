@@ -96,7 +96,7 @@ core/
                                 (theme_changed signal), AppStyle (Fusion + the focus ring outside buttons)
   assets/fonts/, assets/icons/  IBM Plex Sans/Mono TTFs + OFL.txt; Lucide SVGs + LICENSE (packaged)
   widgets.py                    label/button/rule helpers, Icon + themed_icon (tinted at paint time), StatusBadge (shape +
-                                word), VerdictHeader, RangeStrip, LimitedNote, Meter, FocusRing, the 100 ms hover fade,
+                                word), VerdictHeader, RangeStrip, LimitedNote, PageState, split_verdict, Meter, FocusRing, the 100 ms hover fade,
                                 scrolling_page(), tidy_table(), style_chart()
   context.py                    Context(settings, jobs, platform, theme): what every tool page gets
   language.py                   English / Spanish (Mexico) switching (copied from Audio Multitool)
@@ -153,7 +153,7 @@ features/startup_apps/          Startup apps (130, M9): read() = Snapshot (verdi
                                 page: Refresh, filter, startup table and background table
 tests/                          app, language, versions, version_tag, package, releases, core, jobs, history, install,
                                 verdict, theme (tokens, fonts, icons, live light / dark switch, every page in both
-                                modes); platform tests: test_platform, _network_, _probes, _routes, _connections_,
+                                modes), widgets (verdict header, page states, verdict split); platform tests: test_platform, _network_, _probes, _routes, _connections_,
                                 _wifi_, _lan_ (M7), _disk_, _battery_ (M8), _storage_, _startup_ (M9);
                                 test_checks_ping / _dns / _speed / _wifi (core.checks; the tools' tests import their fakes)
 DESIGN.md                       the design spec (redesign v.0.10.0): brief, tokens, components, Appearance setting

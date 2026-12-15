@@ -8,12 +8,15 @@ work here (DESIGN.md hard rule "never cache colours").
 - ``VerdictHeader``: the page verdict (status shape, sentence, summary, meta) with room for the page's buttons
 - ``RangeStrip``: the signature move: where a reading sits against its healthy range
 - ``LimitedNote``: the inline "Limited:" line under a table (no box)
+- ``PageState``: a page's empty / loading / error state; ``split_verdict(text)``: first sentence + the rest
 - ``Meter``: a thin neutral usage bar (old pages; the range strip replaces it page by page)
 - ``scrolling_page(page)``, ``tidy_table(view)``, ``style_chart(chart)``
 Every button fades its hover colour in and out over 100 ms (owner's button rule) via ``HoverFade``; keyboard focus
 shows a ring outside the button (``FocusRing``; only after a key press, ``InputTracker``).
 """
 from __future__ import annotations
+
+import re
 
 import shiboken6
 from PySide6.QtCore import QEvent, QMargins, QObject, QPoint, QRect, QRectF, QSize, Qt, QTimer
@@ -448,7 +451,7 @@ class VerdictHeader(QWidget):
         for widget in (self.sentence, self.summary, self.meta):
             text.addWidget(widget)
         text.addStretch(1)
-        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)   # wrapped lines get their height
         self.summary.hide()
         self.meta.hide()
         grid.addLayout(text, 1)
@@ -571,6 +574,95 @@ class LimitedNote(QWidget):
     def set_text(self, text: str) -> None:
         self.message.setText(text)
         self.setAccessibleName(f'{texts.LIMITED_NOTE} {text}')
+
+
+_SENTENCE_END = re.compile(r'[.!?…]+["”’»)\]]*(?=\s+\S)')
+
+
+def split_verdict(text: str) -> tuple[str, str]:
+    """A long verdict -> (headline, summary) for ``VerdictHeader``: the first sentence, then the rest. Splits only at
+    a sentence end followed by a space (., !, ?, …, with closing quotes or brackets), so "1.5 GB", "v.0.9.0" or a
+    Spanish "¿…?" / "¡…!" in the middle never break wrongly; no sentence end = all headline."""
+    text = ' '.join((text or '').split())
+    found = _SENTENCE_END.search(text)
+    if found is None:
+        return text, ''
+    return text[:found.end()], text[found.end():].strip()
+
+
+class PageState(QWidget):
+    """The empty, loading and error states of a page, as on the style tile: a title, one sentence, and at most one
+    primary action. Loading = title (default "Checking…") + a thin accent progress bar (busy when no percent is
+    known) + a muted detail line ("Reading 3 of 8 checks"), no spinner. Error = the critical shape before the title.
+
+    ``state.loading(title='', detail='', percent=None)``, ``state.empty(title, sentence, action=None)``,
+    ``state.error(title, sentence, action=None)``, ``state.clear()`` (hides it). ``action`` is a button the page made
+    (``button(text, 'primary', on_click=...)``); the page keeps it."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.kind = ''
+        self.action = None
+        col = QVBoxLayout(self)
+        col.setContentsMargins(0, 0, 0, 0)
+        col.setSpacing(theme.SPACE[3])
+        head = QHBoxLayout()
+        head.setSpacing(theme.SPACE[3])
+        self.icon = Icon(theme.STATUS['critical']['icon'], 'status.critical', theme.SIZE['icon_verdict'])
+        head.addWidget(self.icon, 0, Qt.AlignmentFlag.AlignTop)
+        self.title = label('', 'title', wrap=True)
+        head.addWidget(self.title, 1)
+        col.addLayout(head)
+        self.progress = QProgressBar()
+        self.progress.setProperty('role', 'progress')
+        self.progress.setTextVisible(False)
+        self.progress.setMaximumWidth(420)
+        col.addWidget(self.progress)
+        self.sentence = label('', wrap=True)
+        col.addWidget(self.sentence)
+        self.actions = QHBoxLayout()
+        self.actions.setContentsMargins(0, theme.SPACE[1], 0, 0)
+        self.actions.addStretch(1)
+        col.addLayout(self.actions)
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
+        self.clear()
+
+    def _show(self, kind: str, title: str, sentence: str, action, role: str = '') -> None:
+        self.kind = kind
+        self.icon.setVisible(kind == 'error')
+        self.title.setText(title)
+        restyle(self.sentence, 'role', role or None)
+        self.sentence.setText(sentence)
+        self.sentence.setVisible(bool(sentence))
+        self.progress.setVisible(kind == 'loading')
+        if self.action is not None and self.action is not action and shiboken6.isValid(self.action):
+            self.actions.removeWidget(self.action)
+            self.action.hide()
+        self.action = action
+        if action is not None:
+            self.actions.insertWidget(0, action)
+            action.show()
+        self.setAccessibleName(f'{title} {sentence}'.strip())
+        self.show()
+
+    def loading(self, title: str = '', detail: str = '', percent: float | None = None) -> None:
+        if percent is None:
+            self.progress.setRange(0, 0)                        # busy: no percent known
+        else:
+            self.progress.setRange(0, 100)
+            self.progress.setValue(max(0, min(100, round(percent))))
+        self._show('loading', title or texts.CHECKING, detail, None, 'small')
+
+    def empty(self, title: str, sentence: str = '', action=None) -> None:
+        self._show('empty', title, sentence, action)
+
+    def error(self, title: str, sentence: str = '', action=None) -> None:
+        self._show('error', title, sentence, action)
+
+    def clear(self) -> None:
+        self.kind = ''
+        self.progress.setRange(0, 100)                          # a hidden busy bar would keep animating
+        self.hide()
 
 
 class Meter(QProgressBar):
