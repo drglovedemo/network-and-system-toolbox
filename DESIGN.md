@@ -2,8 +2,9 @@
 
 **Status: draft, waiting for the owner's style-tile approval.** Nothing here is built yet. The live look is still the one
 in ARCHITECTURE.md section 7 and `core/theme.py`. Values live in the proposed tokens file `core/theme_next.py`; this
-file explains the choices. The tile: `docs/design/style-tile.png` (English) and `style-tile-es.png` (Spanish), made by
-`tools/style_tile.py`.
+file explains the choices. The tiles: `docs/design/style-tile.png` (light) and `style-tile-dark.png` (dark), each with
+a Spanish twin (`-es`), plus `style-tile-setup.png` (the new appearance step of the setup window), all made by
+`tools/style_tile.py`. The owner asked for both modes, chosen at first start and in Settings → Appearance.
 
 ## Brief
 - **Mode:** Operate (a working tool: scanability and standard controls lead).
@@ -15,9 +16,9 @@ file explains the choices. The tile: `docs/design/style-tile.png` (English) and 
   tool (Task Manager, a speed-test site) shows numbers; this one says whether the number is fine and why.
 - **Real content and ranges:** verdict sentences 25-60 characters (Spanish about 20 % longer); 4-12 rows per page;
   values from "12 %" to "9 GB free of 476 GB"; reasons up to about 110 characters; addresses and hostnames in mono.
-- **Open questions only the owner can answer:** (1) Is a light "paper" ground right for when you use it, or do you
-  mostly use it at night next to dark apps? (2) Is grouping the sidebar into Network / This computer OK (15 tools after
-  M9)? (3) Keep the family look with Audio Multitool, or let this app have its own?
+- **Open questions only the owner can answer:** (1) Light vs dark is now the user's choice (default: follow the
+  system); does each mode feel like the same app? (2) Is grouping the sidebar into Network / This computer OK (15
+  tools after M9)? (3) Keep the family look with Audio Multitool, or let this app have its own?
 
 ## Direction
 - **Concept (one sentence):** the app reads like a clear lab report from a calm doctor: a verdict at the top, every
@@ -51,7 +52,7 @@ file explains the choices. The tile: `docs/design/style-tile.png` (English) and 
 ## What changes compared with today (v.0.6.1) and why
 | Today | Proposed | Why |
 |---|---|---|
-| Dark graphite ground, grey panels, one steel-blue accent | Light warm-paper page, deep ink-petrol sidebar, petrol accent | The design skill: light/dark comes from the use scene and the mood ("doctor's report"), and "a grey screen with one accent is the category default, not restraint". The rail gives the shell a committed colour. |
+| Dark graphite only, grey panels, one steel-blue accent | Light and dark modes (Settings → Appearance, default follows the system); light = warm-paper page + deep petrol rail; dark = graphite page + petrol rail; petrol accent in both | Owner: people who download it prefer either. The design skill: "a grey screen with one accent is the category default, not restraint"; the coloured rail gives the shell a committed colour in both modes. |
 | Segoe UI / system font, sizes in pt × 4/3 on Mac | IBM Plex Sans (+ Plex Mono for data), sizes in px | Default system fonts are the top "AI-made" tell; Plex is an engineered, instrument-like face with tabular figures; px removes the Mac scaling hack. |
 | Status = colour + unicode glyph + word, outlined | Status = tinted badge + Lucide shape (circle, triangle, octagon, dashed circle) + word | Shapes differ per state (colour-blind safe); no emoji/glyph icons. |
 | Neutral grey usage bars | Range strips against the healthy range | The signature move: shows how far off a reading is. |
@@ -61,7 +62,9 @@ Kept: verdict large top-left, colour + shape + word, the 100 ms three-step hover
 dense tables, QtCharts, drawn app icon (recoloured).
 
 ## Tokens (mirror of `core/theme_next.py`; values live there)
-- **Palette roles:** paper `#F6F5F1` (page), sheet `#FFFFFF` (buttons, inputs), rule `#DEDBD3`, rule-strong
+Both modes have identical keys (`PALETTES['light']`, `PALETTES['dark']`; a test checks this and every contrast pair in
+both, via `contrast_failures(mode)`). Light values first, dark values in the next list.
+- **Palette roles (light):** paper `#F6F5F1` (page), sheet `#FFFFFF` (buttons, inputs), rule `#DEDBD3`, rule-strong
   `#C3BFB5`, outline `#8C887F` (control edges, 3.2:1), ink `#1B2329` (14.6:1), ink-muted `#59636A` (5.6:1), ink-faint
   `#9AA0A4` (disabled only), rail `#1E2D35`, rail-text `#C5D0D5` (9.0:1), rail-muted `#8FA0A8` (5.2:1), accent
   `#1F5E73` (white on it 7.2:1), accent-hover `#184C5E`, accent-pressed `#123B49`, focus = accent.
@@ -69,6 +72,17 @@ dense tables, QtCharts, drawn app icon (recoloured).
   `#8A5300`/`#F6EAD2` triangle-alert; critical `#A3302A`/`#F7E0DC` octagon-x; limited `#56616A`/`#E6E8E9`
   circle-dashed. Status colours mean status only. The range strip's healthy band `#CADDCF` is the one borrowed use:
   it literally marks the "good" range.
+- **Palette roles (dark):** paper `#161A1D` (graphite, from today's palette), sheet `#1F2428`, rule `#2C3237`,
+  rule-strong `#3A4148`, outline `#6E777F` (3.8:1), ink `#E6E8EA` (14.3:1), ink-muted `#A3ABB2` (7.5:1), ink-faint
+  `#5E666D`, hover `#2A3136`, pressed `#323A40`, rail `#16303A` (deep petrol, so the shell keeps its colour), rail-text
+  `#B9C5CB` (7.9:1), rail-muted `#8A9CA5` (4.9:1), accent `#5FA8BF` (light petrol; dark text `#0D1A1F` on it, 6.6:1),
+  accent-hover `#7DBBCE` (lighter on hover in dark), accent-pressed `#4B92A8`, range band `#2A4632`.
+- **Status (dark, text on tint 5.3-6.7:1; on paper 6.3-8.9:1):** good `#6CC487`/`#1C3324`; warning
+  `#E5B04A`/`#3A2E14`; critical `#F0786B`/`#3F1F1C`; limited `#A7B0B8`/`#2A3036`. Same shapes and words as light.
+- **Differences on purpose:** in dark the primary button has dark text on a light petrol fill (white on mid-petrol
+  failed contrast); hover goes lighter, not darker; the selected sidebar row is a darker cut-out of the page instead
+  of a lighter one (same "paper tab" move, inverted). Nothing else changes between modes: same type, sizes, icons,
+  layout. No glow, gradients or shadows in either.
 - **Type:** IBM Plex Sans 400/500/600; IBM Plex Mono 400 for addresses, hostnames, paths and logs only. Scale (px):
   verdict 26/600, title 18/600, section 15/600, body 14/400, table 13/400, small 12/400, label 12/500. Tabular figures
   (`QFont.setFeature('tnum')`) for every number that changes.
@@ -77,6 +91,68 @@ dense tables, QtCharts, drawn app icon (recoloured).
 - **Radius:** controls 5, badges 4, nav tab 7. **Shadows:** none. **Motion:** hover fade 100 ms in 3 steps (owner's
   rule); verdict change 180 ms cross-fade, ease-out, the one authored moment; nothing else animates.
 - **Icons:** Lucide, one stroke weight (1.75), drawn in the role colour from SVG at runtime.
+
+## Light and dark: the Appearance setting
+- **Settings → Appearance** (a three-option choice, same control style as the language choice):
+
+  | Key | English | Spanish (Mexico) |
+  |---|---|---|
+  | title | Appearance | Apariencia |
+  | system (default) | System | Sistema |
+  | light | Light | Claro |
+  | dark | Dark | Oscuro |
+  | hint under the choice | Follows your Windows or macOS setting. | Sigue la configuración de Windows o macOS. |
+
+  The hint shows only while System is selected. The setting is stored with the others (`core/settings.py`, key
+  `appearance`, values `system` / `light` / `dark`; an unknown value counts as `system`).
+- **How System is detected:** `QGuiApplication.styleHints().colorScheme()` (Qt 6.5+), which reads the Windows
+  "app mode" setting and the macOS appearance. `Qt.ColorScheme.Unknown` (or any failure) → light
+  (`theme_next.resolve_mode()` already does this). Linux is not a target.
+- **Forced Light/Dark and the title bar:** call `styleHints().setColorScheme(Qt.ColorScheme.Light / Dark)` (Qt 6.8+;
+  `Unknown` for System) so Windows and macOS draw the window title bar and native dialogs in the same mode.
+- **Recommendation: switch live, no restart.** Choosing a mode (or the OS flipping while on System, via
+  `styleHints().colorSchemeChanged`) calls `set_mode()`, re-applies `build_qss()` to the app, and emits one
+  `theme_changed` signal. Cost: medium, about one extra step in the shell work, and it must be a rule from day one:
+  nothing may keep a colour it read earlier. Style sheets restyle themselves; the few things that bake colours
+  (icon pixmaps in badges, buttons and the sidebar, the drawn app mark, QtCharts series and axes) re-draw on
+  `theme_changed`, and custom painters (`RangeStrip`, legend keys) read `COLOURS` inside `paintEvent`. Why not
+  restart like the language: on System the OS can flip at sunset while the app is open, and a restart prompt for
+  that would feel broken. If the implementation runs out of budget, the fallback is "applies on next start" with a
+  one-line notice, exactly like the language; then the OS-flip case is only picked up at the next start.
+- **How pages ask for colours:** only through roles: QSS properties (`role=`, `status=`) for widgets, and
+  `theme.COLOURS[...]` / `theme.STATUS[...]` read at paint or refresh time for custom drawing. Never a hex literal,
+  never a colour copied into a module-level constant, never a QColor cached across a theme change.
+
+## Setup window: the appearance step (first start)
+Picture: `docs/design/style-tile-setup.png` (left: as it opens, System chosen, Windows in light; right: after
+clicking Dark, the setup window itself has switched: the live preview).
+- **Where:** a new step 2, right after the language step and before the helper programs (which becomes step 3). After
+  the language step, so these labels are already in the chosen language (the language step stays bilingual).
+  Settings → Appearance changes it later (same three choices).
+- **Layout:** title, three choice cards in a row, one small note, then "Step 2 of 3" with Back / Continue (primary).
+  Each card: a drawn mini preview (pure painting from the two palettes: rail, verdict line, button, four rows; System
+  is drawn half light, half dark), the name, one line of text. Selected card = accent border + tint + a check icon
+  (not colour alone). Cards are checkable buttons (keyboard: Tab to the group, arrows/space to choose).
+- **Default:** System. **Live preview:** choosing a card applies the mode to the setup window at once (the same
+  `ThemeManager.apply()` the Settings page uses); nothing outside the app changes, so it is safe; Back/Continue keep
+  the choice; closing the window early keeps System.
+- **Texts** (setup `texts.py` / `texts_es_mx.py`):
+
+  | Key | English | Spanish (Mexico) |
+  |---|---|---|
+  | APPEARANCE_HEADING | Choose how it looks | Elige cómo se ve |
+  | system | System | Sistema |
+  | system text (Windows) | Follows your Windows setting (now {mode}). | Sigue la configuración de Windows (ahora: {mode}). |
+  | system text (Mac) | Follows your macOS setting (now {mode}). | Sigue la configuración de macOS (ahora: {mode}). |
+  | system text (unknown) | Your system's setting can't be read, so Light is used. | No se puede leer la configuración del sistema; se usa Claro. |
+  | light | Light | Claro |
+  | light text | Light pages, dark sidebar. | Páginas claras, barra lateral oscura. |
+  | dark | Dark | Oscuro |
+  | dark text | Dark pages and sidebar. | Páginas y barra lateral oscuras. |
+  | note | You can change this later in Settings. | Puedes cambiarlo después en Configuración. |
+  | STEP | Step {n} of {total} | Paso {n} de {total} |
+  | BACK / CONTINUE | Back / Continue | Atrás / Continuar |
+  `{mode}` is the word "Light"/"Dark" ("claro"/"oscuro"). The existing step texts stay as they are.
 
 ## Assets proposed (all GPL-3.0-or-later compatible)
 | Asset | Version | Licence | Source | In the repo now |
@@ -97,8 +173,8 @@ files on purpose; a subset (e.g. Fontsource's) would be a modified version under
 | Speed test | run + history | helper missing (Limited), running, result, history empty / many |
 | DNS, Traceroute, Public IP, Connections, Wi-Fi, Home devices | one tool each | idle, running, result, empty, error, limited |
 | Disk health, Battery, Storage, Startup apps (M8, M9) | one tool each | as above, plus "no battery" |
-| Settings (+ Advanced → Run tests), setup window, error page | | default, focus, disabled, running tests, failed tests |
-Every screen also: longest Spanish text, keyboard path, window at its 720 × 480 minimum.
+| Settings (+ Advanced → Run tests, Appearance), setup window, error page | | default, focus, disabled, running tests, failed tests, mode switched live |
+Every screen also: both modes, longest Spanish text, keyboard path, window at its 720 × 480 minimum.
 
 ## Components
 - **Verdict block:** status shape icon (26 px) + verdict sentence (verdict type) + summary (body) + meta (small:
@@ -133,11 +209,12 @@ Every screen also: longest Spanish text, keyboard path, window at its 720 × 480
 ## Implementation order (for the later session; details in the hand-over note)
 1. Move fonts/icons to `core/assets/` (paths via `core/paths.py`), add to packaging and THIRD-PARTY-NOTICES.md.
 2. Replace `core/theme.py` with `theme_next.py` (keep names the pages use: `PALETTE`/`STATUS_COLOURS` aliases or update
-   callers); load fonts at start-up; proxy style for the focus ring; token contrast test from `CONTRAST_RULES`.
+   callers); load fonts at start-up; proxy style for the focus ring; token test (same keys in both modes,
+   `contrast_failures('light')` and `('dark')` empty); Appearance setting + live switch (`theme_changed`).
 3. `core/widgets.py`: StatusBadge (icon + word), RangeStrip, icon helper; then the shell (`app/window.py`: icons,
    groups, paper tab); then pages one by one, Overview first; Spanish texts for any new words (group names).
 4. Screenshot every page in both languages offscreen, critique, owner look.
 
 ## Approvals
 - Style tile approved by owner: **pending**; "looks AI-made?" answer: pending; closest reference: pending.
-- Self-critique of the tile: 23/30 (see the hand-over note); polish gate not run (nothing implemented).
+- Self-critique: light tile 23/30, dark tile 24/30 (see the hand-over note); polish gate not run (nothing built).

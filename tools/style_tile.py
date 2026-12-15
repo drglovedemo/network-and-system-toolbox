@@ -1,11 +1,11 @@
-"""Render the redesign style tile (PROPOSAL) to docs/design/style-tile.png and style-tile-es.png.
+"""Render the redesign style tile (PROPOSAL) to docs/design/style-tile[-dark][-es].png (light/dark, English/Spanish).
 
 Builds one real screen of the app in the proposed "lab report" direction (the Overview page with the sidebar), plus a
 specimen strip (type, button states, badges, palette), using only ``core/theme_next.py`` and the bundled assets in
 ``docs/design/assets``. Everything is drawn offscreen: no window ever appears. All data is made up.
 
-    .venv python tools/style_tile.py            (both languages)
-    .venv python tools/style_tile.py en         (one language)
+    .venv python tools/style_tile.py            (both modes, both languages: four pictures)
+    .venv python tools/style_tile.py dark es    (any mix of light / dark and en / es)
 """
 from __future__ import annotations
 
@@ -71,7 +71,9 @@ TEXTS = {
         'note_button': 'Install helpers',
         'chart': 'Latency, last 10 minutes',
         'legend': ('Latency', 'Lost ping', 'Healthy (under 80 ms)'),
-        'spec_title': 'Style tile (proposal): lab-report direction · IBM Plex Sans + Plex Mono · Lucide icons',
+        'spec_title': 'Style tile (proposal): lab-report direction, {mode} mode · IBM Plex Sans + Plex Mono · '
+                      'Lucide icons',
+        'modes': {'light': 'light', 'dark': 'dark'},
         'spec_heads': ('Type', 'Buttons', 'Status', 'Palette'),
         'type_rows': [('Verdict 26/600', 'verdict', 'Drive almost full.'),
                       ('Section 15/600', 'section', 'Latency, last 10 minutes'),
@@ -120,7 +122,8 @@ TEXTS = {
         'note_button': 'Instalar auxiliares',
         'chart': 'Latencia, últimos 10 minutos',
         'legend': ('Latencia', 'Ping perdido', 'Sano (menos de 80 ms)'),
-        'spec_title': 'Style tile (propuesta): dirección de reporte de laboratorio · IBM Plex Sans + Plex Mono · '
+        'modes': {'light': 'claro', 'dark': 'oscuro'},
+        'spec_title': 'Style tile (propuesta): reporte de laboratorio, modo {mode} · IBM Plex Sans + Plex Mono · '
                       'íconos Lucide',
         'spec_heads': ('Tipografía', 'Botones', 'Estado', 'Paleta'),
         'type_rows': [('Veredicto 26/600', 'verdict', 'Unidad casi llena.'),
@@ -556,7 +559,7 @@ def specimen(t: dict, qss: str) -> QFrame:
     outer = QVBoxLayout(sheet)
     outer.setContentsMargins(T.SPACE[5], T.SPACE[4], T.SPACE[5], T.SPACE[5])
     outer.setSpacing(T.SPACE[4])
-    outer.addWidget(label(t['spec_title'], 'head'))
+    outer.addWidget(label(t['spec_title'].format(mode=t['modes'][T.MODE]), 'head'))
     row = QHBoxLayout()
     row.setSpacing(T.SPACE[6])
     outer.addLayout(row)
@@ -616,9 +619,159 @@ def specimen(t: dict, qss: str) -> QFrame:
     return sheet
 
 
+# ---------------------------------------------------------------- the setup window's appearance step
+
+SETUP = {
+    'title': 'Set up Health Multitool',
+    'heading': 'Choose how it looks',
+    'choices': [('system', 'System', 'Follows your Windows setting (now Light).'),
+                ('light', 'Light', 'Light pages, dark sidebar.'),
+                ('dark', 'Dark', 'Dark pages and sidebar.')],
+    'later': 'You can change this later in Settings.',
+    'step': 'Step 2 of 3',
+    'back': 'Back', 'continue': 'Continue',
+}
+
+
+class MiniPreview(QWidget):
+    """A tiny drawing of the app in a mode (System = half light, half dark). Pure painting, no screenshot."""
+
+    def __init__(self, kind: str):
+        super().__init__()
+        self.kind = kind
+        self.setFixedSize(132, 76)
+
+    def _draw(self, p: QPainter, mode: str, clip: QRectF):
+        c, s = T.PALETTES[mode]['colours'], T.PALETTES[mode]['status']
+        p.save()
+        p.setClipRect(clip)
+        w, h = self.width(), self.height()
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(c['paper']))
+        p.drawRect(QRectF(0, 0, w, h))
+        p.setBrush(QColor(c['rail']))
+        p.drawRect(QRectF(0, 0, 30, h))
+        p.setBrush(QColor(c['paper']))
+        p.drawRoundedRect(QRectF(5, 14, 30, 7), 2, 2)          # the selected "paper tab"
+        p.setBrush(QColor(c['ink']))
+        p.drawRoundedRect(QRectF(40, 10, 58, 6), 2, 2)         # the verdict line
+        p.setBrush(QColor(c['accent']))
+        p.drawRoundedRect(QRectF(104, 9, 22, 8), 2, 2)         # the primary button
+        for row, key in enumerate(('critical', 'good', 'good', 'limited')):
+            y = 26 + row * 11
+            p.setBrush(QColor(s[key]['tint']))
+            p.drawRoundedRect(QRectF(40, y, 16, 6), 2, 2)
+            p.setBrush(QColor(c['ink_muted']))
+            p.drawRect(QRectF(62, y + 2, 40, 2))
+            p.setBrush(QColor(c['rule']))
+            p.drawRect(QRectF(40, y + 8.5, 86, 1))
+        p.restore()
+
+    def paintEvent(self, _event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        w, h = self.width(), self.height()
+        if self.kind == 'system':
+            self._draw(p, 'light', QRectF(0, 0, w / 2, h))
+            self._draw(p, 'dark', QRectF(w / 2, 0, w / 2, h))
+        else:
+            self._draw(p, self.kind, QRectF(0, 0, w, h))
+        p.setPen(QPen(QColor(C['rule_strong']), 1))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRoundedRect(QRectF(0.5, 0.5, w - 1, h - 1), 3, 3)
+        p.end()
+
+
+def appearance_card(key: str, name: str, text: str, checked: bool) -> QPushButton:
+    card = QPushButton()
+    card.setProperty('choice', True)
+    card.setCheckable(True)
+    card.setChecked(checked)
+    card.setAccessibleName(f'{name}. {text}')
+    col = QVBoxLayout(card)
+    col.setContentsMargins(T.SPACE[3], T.SPACE[3], T.SPACE[3], T.SPACE[3])
+    col.setSpacing(T.SPACE[2])
+    col.addWidget(MiniPreview(key), 0, Qt.AlignmentFlag.AlignHCenter)
+    top = QHBoxLayout()
+    top.setSpacing(T.SPACE[2])
+    title = label(name, 'section')
+    top.addWidget(title, 1)
+    if checked:                                             # selected = border + tint + a check shape, not colour alone
+        top.addWidget(icon_label('circle-check', C['accent']))
+    col.addLayout(top)
+    words = label(text, 'small', wrap=True)
+    col.addWidget(words)
+    col.addStretch(1)
+    for child in card.findChildren(QWidget):                # clicks go to the card
+        child.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+    card.setFixedSize(164, 182)
+    return card
+
+
+def setup_step(selected: str) -> QFrame:
+    t = SETUP
+    window = QFrame()
+    window.setObjectName('Window')
+    window.setStyleSheet(f'QFrame#Window {{ background: {C["paper"]}; border: 1px solid {C["outline"]}; }}')
+    window.setFixedSize(600, 372)
+    col = QVBoxLayout(window)
+    col.setContentsMargins(28, 24, 28, 20)
+    col.setSpacing(T.SPACE[4])
+    col.addWidget(label(t['heading'], 'title'))
+    row = QHBoxLayout()
+    row.setSpacing(T.SPACE[3])
+    for key, name, text in t['choices']:
+        row.addWidget(appearance_card(key, name, text, key == selected))
+    row.addStretch(1)
+    col.addLayout(row)
+    col.addWidget(label(t['later'], 'small'))
+    col.addStretch(1)
+    foot = QHBoxLayout()
+    foot.addWidget(label(t['step'], 'small'))
+    foot.addStretch(1)
+    foot.addWidget(button(t['back']))
+    foot.addWidget(button(t['continue'], 'primary'))
+    col.addLayout(foot)
+    return window
+
+
+def grab_setup(mode: str, selected: str):
+    T.set_mode(mode)
+    QApplication.instance().setStyleSheet(T.build_qss())
+    widget = setup_step(selected)
+    widget.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+    widget.show()
+    widget.setFocus()
+    for _ in range(3):
+        QApplication.processEvents()
+    picture = widget.grab()
+    widget.close()
+    return picture
+
+
+def render_setup() -> Path:
+    """Two setup windows side by side: as it opens (System chosen, the OS is light) and after clicking Dark (the
+    window itself re-styles at once: the live preview)."""
+    left, right = grab_setup('light', 'system'), grab_setup('dark', 'dark')
+    r = ratio()
+    gap = 24
+    out = QPixmap(round((left.width() / r + right.width() / r + 3 * gap) * r), round((left.height() / r + 2 * gap) * r))
+    out.setDevicePixelRatio(r)
+    out.fill(QColor(T.LIGHT_COLOURS['canvas']))
+    p = QPainter(out)
+    p.drawPixmap(QPointF(gap, gap), left)
+    p.drawPixmap(QPointF(2 * gap + left.width() / r, gap), right)
+    p.end()
+    path = OUT / 'style-tile-setup.png'
+    if not out.save(str(path)):
+        raise SystemExit(f'Could not save {path}')
+    return path
+
+
 # ---------------------------------------------------------------- render
 
-def render(lang: str) -> Path:
+def render(lang: str, mode: str = 'light') -> Path:
+    T.set_mode(mode)                                        # refills C / S in place; everything below reads them
     t = TEXTS[lang]
     qss = T.build_qss()
     QApplication.instance().setStyleSheet(qss)
@@ -637,7 +790,8 @@ def render(lang: str) -> Path:
     canvas.adjustSize()
     for _ in range(3):
         QApplication.processEvents()
-    path = OUT / ('style-tile.png' if lang == 'en' else f'style-tile-{lang}.png')
+    name = 'style-tile' + ('-dark' if mode == 'dark' else '') + ('' if lang == 'en' else f'-{lang}')
+    path = OUT / f'{name}.png'
     if not canvas.grab().save(str(path)):
         raise SystemExit(f'Could not save {path}')
     canvas.close()
@@ -651,8 +805,15 @@ def main(argv: list[str]) -> int:
         print('Fonts that did not load:', ', '.join(missing))
         return 1
     app.setFont(T.ui_font('body'))
-    for lang in (argv or list(TEXTS)):
-        print('Saved', render(lang).relative_to(ROOT))
+    if argv == ['setup'] or not argv:
+        print('Saved', render_setup().relative_to(ROOT))
+        if argv:
+            return 0
+    modes = [a for a in argv if a in T.PALETTES] or list(T.PALETTES)
+    langs = [a for a in argv if a in TEXTS] or list(TEXTS)
+    for mode in modes:
+        for lang in langs:
+            print('Saved', render(lang, mode).relative_to(ROOT))
     return 0
 
 

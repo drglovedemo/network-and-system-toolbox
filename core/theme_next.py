@@ -6,13 +6,18 @@ When the owner approves the tile, the implementation session replaces ``core/the
 
 Rules that stay from today: one palette in one place, status always colour + shape + word, the owner's 100 ms hover
 fade for buttons, no gradients, glow, glass or shadows. Sizes are in px (not pt), so the Mac needs no x 4/3 scaling.
+
+Two modes, one structure: ``PALETTES['light']`` and ``PALETTES['dark']`` have identical keys. ``COLOURS`` and
+``STATUS`` are the ACTIVE palette; ``set_mode()`` refills them in place, so code must read them when it styles or
+paints (``COLOURS['ink']`` inside paintEvent / refresh), never copy a value into a constant at import time.
+``resolve_mode(choice, os_scheme)`` turns the Settings choice (system / light / dark) into light or dark.
 """
 from __future__ import annotations
 
 from pathlib import Path
 
 # ---------- colour roles (light "report paper" ground, deep ink rail; one petrol accent) ----------
-COLOURS = {
+LIGHT_COLOURS = {
     'paper': '#F6F5F1',         # page ground: report paper, a hair warm so white controls read as raised
     'sheet': '#FFFFFF',         # buttons, inputs, the specimen sheet
     'rule': '#DEDBD3',          # separators between rows (decorative, not a control edge)
@@ -41,12 +46,86 @@ COLOURS = {
 
 # Status: text/icon colour + a light tint behind the badge. Each pairing is 5.1-5.5:1. Status colours only ever
 # mean status; the accent is never green or amber. Shapes differ too: circle, triangle, octagon, dashed circle.
-STATUS = {
+LIGHT_STATUS = {
     'good': {'fg': '#2D6A3E', 'tint': '#E2EEE4', 'icon': 'circle-check'},
     'warning': {'fg': '#8A5300', 'tint': '#F6EAD2', 'icon': 'triangle-alert'},
     'critical': {'fg': '#A3302A', 'tint': '#F7E0DC', 'icon': 'octagon-x'},
     'limited': {'fg': '#56616A', 'tint': '#E6E8E9', 'icon': 'circle-dashed'},
 }
+
+# Dark: the same report, read at night. Graphite ground (from today's palette), a darker petrol rail so the shell keeps
+# its colour, a lighter petrol accent with dark text on it (the old app's primary-button rule). Contrast on paper:
+# ink 14.3, ink_muted 7.5, outline 3.8, accent 6.5; dark text on the accent 6.6; status on its tint 5.3-6.7.
+DARK_COLOURS = {
+    'paper': '#161A1D',         # graphite page
+    'sheet': '#1F2428',         # buttons, inputs (one step up from the page)
+    'rule': '#2C3237',
+    'rule_strong': '#3A4148',
+    'outline': '#6E777F',       # control edges, 3.8:1 on paper
+    'ink': '#E6E8EA',           # 14.3:1
+    'ink_muted': '#A3ABB2',     # 7.5:1 on paper, 6.7:1 on sheet
+    'ink_faint': '#5E666D',     # disabled only
+    'hover': '#2A3136',
+    'pressed': '#323A40',
+    'rail': '#16303A',          # deep petrol, clearly not the page: the shell keeps its colour; the selected tool
+                                # is cut from the (darker) page, so the paper-tab move still reads
+    'rail_hover': '#1F3B46',
+    'rail_text': '#B9C5CB',     # 7.9:1
+    'rail_muted': '#8A9CA5',    # 4.9:1
+    'rail_strong': '#FFFFFF',
+    'accent': '#5FA8BF',        # light petrol; dark text on it 6.6:1; as text on paper 6.5:1
+    'accent_hover': '#7DBBCE',  # hover gets LIGHTER on dark (dark text on it 8.3:1)
+    'accent_pressed': '#4B92A8',
+    'accent_tint': '#1D3640',
+    'on_accent': '#0D1A1F',
+    'focus': '#5FA8BF',         # 6.5:1 on paper; the ring sits outside the button with a gap, so it reads on primary too
+    'range_track': '#2A3035',
+    'range_band': '#2A4632',    # the healthy band, a dark green that stays quiet next to the status colours
+    'canvas': '#0B0D0F',        # only around the style tile
+}
+DARK_STATUS = {
+    'good': {'fg': '#6CC487', 'tint': '#1C3324', 'icon': 'circle-check'},
+    'warning': {'fg': '#E5B04A', 'tint': '#3A2E14', 'icon': 'triangle-alert'},
+    'critical': {'fg': '#F0786B', 'tint': '#3F1F1C', 'icon': 'octagon-x'},
+    'limited': {'fg': '#A7B0B8', 'tint': '#2A3036', 'icon': 'circle-dashed'},
+}
+
+PALETTES = {'light': {'colours': LIGHT_COLOURS, 'status': LIGHT_STATUS},
+            'dark': {'colours': DARK_COLOURS, 'status': DARK_STATUS}}
+APPEARANCE_CHOICES = ('system', 'light', 'dark')     # Settings -> Appearance; 'system' is the default
+FALLBACK_MODE = 'light'                               # when the OS scheme is unknown
+
+# The ACTIVE palette (refilled in place by set_mode; start light).
+COLOURS: dict = dict(LIGHT_COLOURS)
+STATUS: dict = {k: dict(v) for k, v in LIGHT_STATUS.items()}
+MODE = 'light'
+
+
+def resolve_mode(choice: str, os_scheme: str | None) -> str:
+    """Settings choice + what the OS says ('light', 'dark' or None/'unknown') -> 'light' or 'dark'.
+    An unknown choice counts as 'system'; an unknown OS scheme falls back to light."""
+    if choice in ('light', 'dark'):
+        return choice
+    return os_scheme if os_scheme in ('light', 'dark') else FALLBACK_MODE
+
+
+def os_scheme(app=None) -> str | None:
+    """What Windows / macOS currently use, through Qt (6.5+). None when Qt can't tell (then: light)."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QGuiApplication
+    hints = (app or QGuiApplication.instance()).styleHints()
+    return {Qt.ColorScheme.Light: 'light', Qt.ColorScheme.Dark: 'dark'}.get(hints.colorScheme())
+
+
+def set_mode(mode: str) -> None:
+    """Make 'light' or 'dark' the active palette. Refills COLOURS / STATUS in place (same dict objects)."""
+    global MODE
+    palette = PALETTES[mode]
+    COLOURS.clear()
+    COLOURS.update(palette['colours'])
+    STATUS.clear()
+    STATUS.update({k: dict(v) for k, v in palette['status'].items()})
+    MODE = mode
 
 # ---------- type (IBM Plex Sans for everything; IBM Plex Mono only for addresses, hostnames and paths) ----------
 FONT_UI = 'IBM Plex Sans'
@@ -106,7 +185,19 @@ def contrast(a: str, b: str) -> float:
 CONTRAST_RULES = [
     ('ink', 'paper', 4.5), ('ink_muted', 'paper', 4.5), ('ink_muted', 'sheet', 4.5), ('outline', 'paper', 3.0),
     ('on_accent', 'accent', 4.5), ('accent', 'paper', 4.5), ('rail_text', 'rail', 4.5), ('rail_muted', 'rail', 4.5),
+    ('focus', 'paper', 3.0), ('ink', 'sheet', 4.5),
 ] + [(f'status.{k}', f'tint.{k}', 4.5) for k in STATUS] + [(f'status.{k}', 'paper', 4.5) for k in STATUS]
+
+
+def contrast_failures(mode: str) -> list[str]:
+    """Every CONTRAST_RULES pair that is too weak in the given mode (empty list = all fine). For the test."""
+    before = MODE
+    set_mode(mode)
+    try:
+        return [f'{mode}: {a} on {b} is {contrast(colour(a), colour(b)):.2f}, needs {need}'
+                for a, b, need in CONTRAST_RULES if contrast(colour(a), colour(b)) < need]
+    finally:
+        set_mode(before)
 
 
 def colour(name: str) -> str:
@@ -171,7 +262,10 @@ def _hover_steps(c: dict) -> str:
     return '\n'.join(rules)
 
 
-def build_qss(c: dict = COLOURS, s: dict = STATUS) -> str:
+def build_qss(c: dict | None = None, s: dict | None = None) -> str:
+    """The style sheet for the active palette (or the given one). Call again after set_mode()."""
+    c = COLOURS if c is None else c
+    s = STATUS if s is None else s
     t = TYPE
     status_rules = '\n'.join(
         f'QFrame[status="{k}"] {{ background: {v["tint"]}; border-radius: {RADIUS["badge"]}px; }}\n'
@@ -222,6 +316,9 @@ QPushButton[role="primary"]:hover {{ background: {c['accent_hover']}; border-col
 QPushButton[role="primary"]:pressed {{ background: {c['accent_pressed']}; border-color: {c['accent_pressed']}; }}
 QPushButton[role="primary"]:disabled {{ background: {c['pressed']}; color: {c['ink_faint']};
     border: 1px solid {c['pressed']}; }}
+QPushButton[choice="true"] {{ text-align: left; padding: 10px 14px; min-height: 40px; max-height: 400px;
+    border-radius: {RADIUS['control'] + 2}px; font-weight: 400; }}
+QPushButton[choice="true"]:checked {{ background: {c['accent_tint']}; border: 2px solid {c['accent']}; }}
 {_hover_steps(c)}
 
 QLineEdit, QComboBox {{ background: {c['sheet']}; border: 1px solid {c['outline']}; border-radius: {RADIUS['control']}px;
