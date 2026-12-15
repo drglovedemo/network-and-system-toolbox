@@ -319,10 +319,12 @@ def test_focus_ring_follows_keyboard_focus_and_survives_its_window_closing(app, 
     assert widgets._live_ring().widget() is None                 # a click shows no ring
     QApplication.sendEvent(second, QFocusEvent(QEvent.Type.FocusIn, Qt.FocusReason.TabFocusReason))
     holder.deleteLater()                                         # the ring lives in this window and goes with it
-    QApplication.processEvents()
-    QApplication.sendEvent(QApplication.instance(), QEvent(QEvent.Type.DeferredDelete))
+    QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)
+    assert widgets._live_ring() is None
+    box = QWidget()                                              # the ring only follows buttons inside a window
+    qtbot.addWidget(box)
     other = widgets.button('Three')
-    qtbot.addWidget(other)
+    QHBoxLayout(box).addWidget(other)
     QApplication.sendEvent(other, QFocusEvent(QEvent.Type.FocusOut, Qt.FocusReason.TabFocusReason))   # no crash
     QApplication.sendEvent(other, QFocusEvent(QEvent.Type.FocusIn, Qt.FocusReason.TabFocusReason))
     assert widgets._live_ring().widget() is other

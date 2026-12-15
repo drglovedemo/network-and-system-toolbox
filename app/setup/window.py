@@ -173,9 +173,10 @@ class SetupWindow(QDialog):
             if old is not None:
                 self.stack.removeWidget(old)
                 old.deleteLater()
-        self.programs_step = None
-        self.appearance_step = self._appearance_step()              # built now, in the chosen language
+        self.appearance_step = self._appearance_step()              # both built now, in the chosen language
+        self.programs_step = self._programs_step()                  # (finding programs only looks for files)
         self.stack.addWidget(self.appearance_step)
+        self.stack.addWidget(self.programs_step)
         self.stack.setCurrentWidget(self.appearance_step)
 
     # ----- step 2: appearance -----
@@ -225,9 +226,6 @@ class SetupWindow(QDialog):
         self.ctx.theme.set_choice(key)
 
     def show_programs(self):
-        if self.programs_step is None:
-            self.programs_step = self._programs_step()
-            self.stack.addWidget(self.programs_step)
         self.stack.setCurrentWidget(self.programs_step)
 
     # ----- step 3: helper programs -----

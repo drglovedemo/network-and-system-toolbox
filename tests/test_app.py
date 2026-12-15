@@ -157,8 +157,9 @@ def test_setup_appearance_cards_apply_live_and_back_keeps_the_choice(qtbot, ctx,
     cards['light'].click()
     assert theme.MODE == 'light'
     setup.stack.setCurrentWidget(setup.language_step)                   # Back to step 1, then on again
+    old_programs = setup.programs_step
     setup.choose_language()
-    assert setup.chosen_appearance() == 'light' and setup.programs_step is None
+    assert setup.chosen_appearance() == 'light' and setup.programs_step is not old_programs     # rebuilt
 
 
 def test_setup_system_card_names_the_os_and_its_mode(qtbot, ctx):
