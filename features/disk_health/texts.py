@@ -5,11 +5,14 @@ from core.language import Plural
 TITLE = 'Disk health'
 
 # ----- the page -----
-INTRO = ('Asks each drive how healthy it is: its own warnings, temperature, wear and bad sectors. It only reads, never '
-         'wakes a sleeping drive, and keeps each check in the history (one year).')
 CHECK = 'Check again'
 WORKING = 'Asking the drives…'
 FAILED = 'The drives could not be read. ({detail})'
+FAILED_TITLE = 'The drives could not be read.'
+FAILED_WHAT = 'Try again; if it keeps happening, restart the computer. ({detail})'
+TRY_AGAIN = 'Try again'
+HEADERS = {'status': 'Status', 'check': 'Check', 'result': 'Result', 'healthy': 'Healthy range',
+           'where': 'Where it sits'}
 NOT_SAVED = 'This check was not saved in the history. ({detail})'
 CHECKED_AT = 'Checked: {time}.'
 
@@ -51,6 +54,8 @@ WHAT = {'reallocated': 'reallocated sectors', 'pending': 'sectors waiting to be 
 # Only the system's own flag could be read (a "Limited" badge with the reason).
 LIMITED_HEALTHY = 'The system says {drive} is healthy. {reason}'
 LIMITED_UNKNOWN = '{drive}: {reason}'
+LIMITED_HEALTHY_SHORT = 'The system says {drive} is healthy.'
+LIMITED_PART = '{drive} could only be checked in part.'
 REASONS = {
     'needs_admin': ('More detail (bad sectors, wear) needs administrator rights, and the app never asks for them.'),
     'drive_no_details': 'The drive, or the USB case it is in, does not pass health numbers on.',
@@ -60,6 +65,20 @@ REASONS = {
     'asleep': 'The drive was asleep and was not woken up to read it.',
     'not_supported': 'This computer does not say how healthy its drives are.',
 }
+
+# ----- the report rows of each drive -----
+CHECKS = {'own': 'Drive’s own check', 'temperature': 'Temperature', 'used': 'Lifespan used', 'spare': 'Spare space',
+          'sectors': 'Bad sectors', 'errors': 'Data errors'}
+OWN_RESULTS = {'critical': 'Reports a problem', 'warning': 'Gives a warning', 'good': 'No warnings',
+               'flag_ok': 'OK by the system’s flag', 'unknown': 'Not available'}
+HEALTHY_OWN = 'no warnings'
+HEALTHY_UNDER = 'under {value}'
+HEALTHY_FROM = 'at least {value}'
+HEALTHY_NONE = 'none'
+NO_LIMIT = 'the drive gives no limit'
+PERCENT = '{value} %'
+SCALE_USED = '100 % used'
+SCALE_SPARE = '100 %'
 
 # ----- the numbers under each drive -----
 TEMPERATURE = '{value} °C'

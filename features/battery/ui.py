@@ -1,53 +1,29 @@
-"""The Battery page: a Refresh button, the verdict large at the top left (with a note when something is missing), then
-one row per number (name, value, bar, badge; a dim line under it), like the Overview. Reading runs as a background job
-(``ctx.jobs``) each time the page is shown and on Refresh, so the charge is fresh. Nothing is changed; the first
-reading of each day is saved in the history.
+"""The Battery page: the verdict large at the top left with Refresh (the one primary button) at the top right, then a
+report table: health against its healthy range (with a range strip), charge cycles, charge now and time left (plain
+numbers, not judged), each with its detail line; an inline "Limited:" note when the health could not be read. Reading
+runs as a background job (``ctx.jobs``) each time the page is shown and on Refresh, so the charge is fresh. Nothing is
+changed; the first reading of each day is saved in the history.
+
+States (``core.widgets.PageState``): loading (title + thin bar, first reading only), result, no battery (the plain
+empty state: a desktop has nothing to check; a calm fact, not a problem), error (critical shape + what to do + "Try
+again"). Nothing keeps a colour: badges and the strip paint with the active mode, so a light/dark switch needs no
+slot.
 """
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QProgressBar, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QProgressBar, QSizePolicy, QVBoxLayout, QWidget
 
+from core import theme
 from core.jobs import DONE
-from core.verdict import Status, label as status_label
-from core.widgets import Meter, StatusBadge, button, label, line, restyle
+from core.verdict import Status, word as status_word
+from core.widgets import (LimitedNote, PageState, ReportTable, VerdictHeader, button, scrolling_page,
+                          split_verdict)
 
 from . import logic, texts
 
 TOOL = 'battery'
-KEYS = ('health', 'cycles', 'charge', 'time')
-
-
-class _RowWidgets:
-    def __init__(self, grid: QGridLayout, row: int, key: str):
-        self.name = label(texts.NAMES[key], 'dim')
-        self.value = label(role='value', wrap=True, selectable=True)
-        self.meter = Meter()
-        self.meter.setAccessibleName(texts.NAMES[key])
-        self.badge = StatusBadge()
-        self.detail = label(role='dim', wrap=True, selectable=True)
-        grid.addWidget(self.name, row, 0, Qt.AlignmentFlag.AlignTop)
-        grid.addWidget(self.value, row, 1, Qt.AlignmentFlag.AlignTop)
-        grid.addWidget(self.meter, row, 2, Qt.AlignmentFlag.AlignVCenter)
-        grid.addWidget(self.badge, row, 3, Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
-        grid.addWidget(self.detail, row + 1, 1, 1, 3)
-        self.widgets = (self.name, self.value, self.meter, self.badge, self.detail)
-        self.set_visible(False)
-
-    def set_visible(self, visible: bool):
-        for widget in self.widgets:
-            widget.setVisible(visible)
-
-    def show(self, row: logic.Row):
-        self.set_visible(True)
-        self.value.setText(row.value)
-        self.meter.set_percent(row.percent)
-        self.meter.setVisible(row.percent is not None)
-        if row.status is not None:
-            self.badge.set_status(row.status, '' if row.status == Status.GOOD else row.detail)
-        self.badge.setVisible(row.status is not None)
-        self.detail.setText(row.detail)
-        self.detail.setVisible(bool(row.detail))
+BAR_WIDTH = 420                     # px: the thin bar under the verdict while a later reading runs
 
 
 class BatteryPage(QWidget):
@@ -58,53 +34,42 @@ class BatteryPage(QWidget):
         self.ctx = ctx
         self.job = None
         self.report: logic.Report | None = None
+        self.failed = False
+        self.rows: dict = {}             # key → the row's widgets (logic.Row.key → core.widgets.ReportRow)
 
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(28, 24, 28, 24)
-        outer.setSpacing(12)
-        outer.addWidget(label(texts.INTRO, 'dim', wrap=True))
+        outer = scrolling_page(self)
+        self.state = PageState()        # loading (first reading), no battery (empty), error
+        self.try_button = button(texts.TRY_AGAIN, 'primary', on_click=self.refresh)
+        outer.addWidget(self.state)
 
-        controls = QHBoxLayout()
-        controls.setSpacing(10)
+        self.header = VerdictHeader()
         self.refresh_button = button(texts.REFRESH, 'primary', on_click=self.refresh)
-        self.progress = QProgressBar()
-        self.progress.setProperty('role', 'progress')
-        self.progress.setRange(0, 0)
-        self.progress.setTextVisible(False)
-        self.progress.setFixedWidth(120)
-        self.progress.hide()
-        controls.addWidget(self.refresh_button)
-        controls.addWidget(self.progress)
-        controls.addStretch(1)
-        outer.addLayout(controls)
+        self.header.add_action(self.refresh_button)
+        self.header.hide()
+        outer.addWidget(self.header)
+        self.busy = QProgressBar()
+        self.busy.setProperty('role', 'progress')
+        self.busy.setRange(0, 0)
+        self.busy.setTextVisible(False)
+        self.busy.setMaximumWidth(BAR_WIDTH)
+        self.busy.hide()
+        outer.addWidget(self.busy)
 
-        head = QHBoxLayout()
-        head.setSpacing(14)
-        self.status = label(status_label(Status.GOOD), 'verdict')
-        self.status.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
-        self.verdict = label(role='verdict', wrap=True, selectable=True)
-        head.addWidget(self.status, 0, Qt.AlignmentFlag.AlignTop)
-        head.addWidget(self.verdict, 1)
-        outer.addLayout(head)
-        self.problem = label(role='error', wrap=True, selectable=True)
-        self.problem.hide()
-        outer.addWidget(self.problem)
-        self.note = label(role='dim', wrap=True, selectable=True)
-        outer.addWidget(self.note)
-        self.status.hide()
-        self.verdict.hide()
-        self.note.hide()
-        outer.addWidget(line())
-
-        body = QWidget()
-        self.grid = QGridLayout(body)
-        self.grid.setContentsMargins(0, 4, 0, 0)
-        self.grid.setHorizontalSpacing(18)
-        self.grid.setVerticalSpacing(6)
-        self.grid.setColumnStretch(1, 1)
-        self.rows = {key: _RowWidgets(self.grid, 2 * number, key) for number, key in enumerate(KEYS)}
-        self.grid.setRowStretch(2 * len(KEYS), 1)
-        outer.addWidget(body, 1)
+        self.body = QWidget()
+        col = QVBoxLayout(self.body)
+        col.setContentsMargins(0, theme.SPACE[3], 0, 0)
+        col.setSpacing(theme.SPACE[2])
+        self.table = ReportTable(list(texts.HEADERS.values()))
+        # The shared table picks its columns from its own width; its width must not follow its content, or hiding a
+        # column changes the width again and the two chase each other (stack overflow). TODO: drop when core fixes it.
+        self.table.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        col.addWidget(self.table)
+        self.limited = LimitedNote()
+        self.limited.hide()
+        col.addWidget(self.limited)
+        self.body.hide()
+        outer.addWidget(self.body)
+        outer.addStretch(1)
 
     # ----- reading -----
 
@@ -115,9 +80,7 @@ class BatteryPage(QWidget):
     def refresh(self):
         if self.job is not None and self.job.active:
             return
-        self.problem.hide()
-        self.refresh_button.setEnabled(False)
-        self.progress.show()
+        self._busy(True)
         system, settings = self.ctx.platform, self.ctx.settings
 
         def work(job):
@@ -125,7 +88,7 @@ class BatteryPage(QWidget):
             return logic.read(system, keep_days=days)
         self.job = self.ctx.jobs.submit(texts.WORKING, TOOL, work, start=False)
         self.job.finished.connect(self._finished)
-        self.job.failed.connect(lambda message: self.show_problem(texts.FAILED.format(detail=message)))
+        self.job.failed.connect(self.show_problem)
         self.job.start()
 
     def stop(self):
@@ -133,34 +96,52 @@ class BatteryPage(QWidget):
         if self.job is not None:
             self.job.cancel()
 
+    def _busy(self, busy: bool):
+        shown = self.report is not None and not self.report.no_battery
+        self.refresh_button.setEnabled(not busy)
+        self.try_button.setEnabled(not busy)
+        if busy and not shown and self.state.kind != 'empty':
+            self.state.loading(texts.WORKING)
+        self.busy.setVisible(busy and shown)
+
     # ----- window thread -----
 
     def _finished(self, report):
-        self.refresh_button.setEnabled(True)
-        self.progress.hide()
+        self._busy(False)
         if self.job is not None and self.job.state == DONE and report is not None:
             self.show_report(report)
+        elif self.state.kind == 'loading':
+            self.state.clear()
 
-    def show_problem(self, message: str):
-        self.refresh_button.setEnabled(True)
-        self.progress.hide()
-        self.problem.setText(message)
-        self.problem.show()
+    def show_problem(self, detail: str):
+        """The error state: critical shape, what went wrong, what to do, and "Try again"."""
+        self._busy(False)
+        self.failed, self.report = True, None
+        self.state.error(texts.FAILED_TITLE, texts.FAILED_WHAT.format(detail=detail), self.try_button)
+        self.header.hide()
+        self.body.hide()
+        self.setAccessibleDescription(f'{status_word(Status.CRITICAL)}. {texts.FAILED_TITLE}')
 
     def show_report(self, report: logic.Report):
-        self.problem.hide()
-        self.report = report
-        self.status.setText(status_label(report.verdict.status))
-        restyle(self.status, 'verdict', report.verdict.status.value)
-        self.status.show()
-        self.verdict.setText(report.verdict.text)
-        self.verdict.show()
-        self.note.setText(report.note)
-        self.note.setVisible(bool(report.note))
-        self.setAccessibleDescription(f'{status_label(report.verdict.status)}. {report.verdict.text} {report.note}')
-        shown = {row.key: row for row in report.rows}
-        for key, widgets in self.rows.items():
-            if key in shown:
-                widgets.show(shown[key])
-            else:
-                widgets.set_visible(False)
+        self.report, self.failed = report, False
+        meta = ' '.join(p for p in (report.checked, report.not_saved) if p)
+        if report.no_battery:
+            self.header.hide()
+            self.body.hide()
+            self.state.empty(texts.NO_BATTERY, texts.NO_BATTERY_NOTE)
+            self.setAccessibleDescription(f'{texts.NO_BATTERY} {texts.NO_BATTERY_NOTE}')
+            return
+        self.state.clear()
+        headline, rest = split_verdict(report.verdict.text)
+        if not report.rows and report.note:                   # nothing to list: the reason goes under the verdict
+            rest = f'{rest} {report.note}'.strip()
+        self.header.set_verdict(report.verdict.status, headline, rest, meta)
+        self.header.show()
+        self.table.clear()
+        self.rows = {row.key: self.table.add_row(row.status, row.name, row.value, row.healthy, (row.detail,),
+                                                 row.scale, '' if row.status == Status.GOOD else row.detail)
+                     for row in report.rows}
+        self.limited.set_text(report.note if report.rows else '')
+        self.limited.setVisible(bool(report.rows and report.note))
+        self.body.setVisible(bool(report.rows))
+        self.setAccessibleDescription(f'{status_word(report.verdict.status)}. {report.verdict.text} {report.note}')

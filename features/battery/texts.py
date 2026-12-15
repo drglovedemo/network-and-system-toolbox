@@ -5,11 +5,16 @@ from core.language import Plural
 TITLE = 'Battery'
 
 # ----- the page -----
-INTRO = ('Shows how much of its original charge the battery still holds, its charge cycles, the charge now and the '
-         'time left. It only reads; it changes nothing and saves nothing.')
 REFRESH = 'Refresh'
 WORKING = 'Reading the battery…'
 FAILED = 'The battery could not be read. ({detail})'
+FAILED_TITLE = 'The battery could not be read.'
+FAILED_WHAT = 'Try again; if it keeps happening, restart the computer. ({detail})'
+TRY_AGAIN = 'Try again'
+CHECKED_AT = 'Checked: {time}.'
+HEADERS = {'status': 'Status', 'check': 'Check', 'result': 'Result', 'healthy': 'Healthy range',
+           'where': 'Where it sits'}
+AT_LEAST = 'at least {percent} %'
 
 # ----- the verdict -----
 NO_BATTERY = 'This computer has no battery.'

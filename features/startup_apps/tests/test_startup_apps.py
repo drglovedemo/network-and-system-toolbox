@@ -3,6 +3,7 @@ languages and the page. Programs are made up (Example Corp); nothing real is rea
 from __future__ import annotations
 
 import pytest
+from PySide6.QtCore import Qt
 
 from core.platform import (NEEDS_ADMIN, NOT_SUPPORTED, START_ANY_SIGN_IN, START_BOOT, START_SIGN_IN, START_TASK_SIGN_IN,
                            STARTUP_FILE_DAMAGED, STARTUP_LOGIN_ITEMS, STARTUP_TASKS, BackgroundList, BackgroundProgram,
@@ -212,30 +213,102 @@ def test_the_first_show_fills_both_tables_in_both_languages(qtbot, make_page, in
     page = make_page(Computer(StartupList((CHAT, UPDATER, LEGACY)), RUNNING))
     page.show()
     finished(qtbot, page)
-    assert not page.verdict.isHidden() and page.progress.isHidden()
+    assert page.header.isVisible() and page.state.isHidden() and page.progress.isHidden()
+    assert page.header.status is Status.GOOD and page.header.sentence.text().startswith('3 program')
+    assert page.header.summary.text().endswith(texts.WINDOWS_TASKS) and page.refresh_button.text() == texts.REFRESH
+    assert page.header.sentence.text().endswith('.') and 'Task Manager' not in page.header.sentence.text()
     start = cells(page.starts)
     assert [row[0] for row in start] == ['Example Legacy', 'Example Updater', 'Example Chat']
     assert start[1][1] == 'Example Corp' and start[1][4] == 'C:\\Program Files\\Example\\updater.exe'
     assert start[1][2] == texts.KINDS['sign_in'] and start[2][3] == texts.STATES['off']
     assert cells(page.running) == [['browser.exe (×2)', pct('3.5'), '3.0 GB'], ['small.exe', pct('0.0'), '300 MB']]
     assert page.running_text.text().startswith('2 programs' if in_language == 'en' else '2 programas')
+    assert page.limited.isHidden() and page.empty.isHidden()
     first = page.job
     page.hide()
     page.show()
     assert page.job is first                                           # showing it again does not read again
 
 
-def test_the_path_cell_is_dim_and_shows_the_command_in_its_tooltip(qtbot, make_page):
-    from core.theme import PALETTE
+def test_loading_shows_a_title_and_a_bar_until_the_result_arrives(qtbot, make_page):
+    import threading
+    gate = threading.Event()
+
+    class Slow(Computer):
+        def startup_items(self):
+            gate.wait(5)
+            return super().startup_items()
+
+    page = make_page(Slow(StartupList((UPDATER,)), RUNNING))
+    page.show()
+    assert page.state.kind == 'loading' and page.state.title.text() == texts.WORKING and page.state.isVisible()
+    assert page.header.isHidden() and page.content.isHidden()
+    gate.set()
+    finished(qtbot, page)
+    assert page.state.isHidden() and page.progress.isHidden() and page.header.isVisible()
+    assert page.content.isVisible() and page.starts.rowCount() == 1
+    gate.clear()
+    page.refresh_button.click()                                        # a later read keeps the result on screen
+    assert page.progress.isVisible() and not page.refresh_button.isEnabled()
+    assert page.state.isHidden() and page.header.isVisible() and page.starts.rowCount() == 1
+    gate.set()
+    finished(qtbot, page)
+    assert page.progress.isHidden() and page.refresh_button.isEnabled()
+
+
+def test_the_path_and_turned_off_rows_are_muted_by_role_and_the_path_is_mono(qtbot, make_page):
+    from core import theme
+    from features.startup_apps import ui
+    page = make_page(Computer(StartupList((UPDATER, CHAT))))
+    page.show()
+    finished(qtbot, page)
+    on_path, on_name, off_name = page.starts.item(0, 4), page.starts.item(0, 0), page.starts.item(1, 0)
+    assert on_path.data(ui.MUTED_ROLE) and not on_name.data(ui.MUTED_ROLE) and off_name.data(ui.MUTED_ROLE)
+    assert on_path.toolTip() == UPDATER.command
+    assert on_name.data(Qt.ItemDataRole.ForegroundRole) is None                 # no colour kept on the item
+    delegate = page.starts.itemDelegate()
+
+    def option(item):
+        from PySide6.QtWidgets import QStyleOptionViewItem
+        opt = QStyleOptionViewItem()
+        opt.initFrom(page.starts)
+        delegate.initStyleOption(opt, page.starts.indexFromItem(item))
+        return opt
+
+    from PySide6.QtGui import QPalette
+    text = QPalette.ColorRole.Text
+    assert option(on_path).palette.color(text).name() == theme.COLOURS['ink_muted'].lower()
+    assert option(on_name).palette.color(text).name() != theme.COLOURS['ink_muted'].lower()
+    assert option(on_path).font.family() == theme.FONT_DATA and option(on_name).font.family() != theme.FONT_DATA
+
+
+@pytest.fixture
+def styled(qapp):
+    """The app's fonts, style and style sheet, as main.py starts them."""
+    from core import appearance
+    appearance.manager().start(qapp, None)
+    yield qapp
+    appearance.manager().settings = None
+
+
+def _inks(table, column):
+    """The colours painted in one cell of the first row."""
+    rect = table.visualRect(table.model().index(0, column))
+    image = table.viewport().grab(rect).toImage()
+    return {image.pixelColor(x, y).name() for x in range(image.width()) for y in range(image.height())}
+
+
+def test_the_muted_ink_really_shows_under_the_style_sheet(qtbot, make_page, styled):
+    from core import theme
     page = make_page(Computer(StartupList((UPDATER,))))
     page.show()
     finished(qtbot, page)
-    item = page.starts.item(0, 4)
-    assert item.foreground().color().name() == PALETTE['dim'] and item.toolTip() == UPDATER.command
-    assert page.starts.item(0, 0).foreground().color().name() != PALETTE['dim']
+    muted, ink = theme.COLOURS['ink_muted'].lower(), theme.COLOURS['ink'].lower()
+    assert muted in _inks(page.starts, 4) and ink not in _inks(page.starts, 4)        # the path
+    assert ink in _inks(page.starts, 0) and muted not in _inks(page.starts, 0)        # the name
 
 
-def test_check_again_reads_again_and_the_filter_narrows_the_table(qtbot, make_page):
+def test_refresh_reads_again_and_the_filter_narrows_the_table(qtbot, make_page):
     system = Computer(StartupList((UPDATER,)))
     page = make_page(system)
     page.show()
@@ -251,24 +324,46 @@ def test_check_again_reads_again_and_the_filter_narrows_the_table(qtbot, make_pa
     assert page.starts.rowCount() == 0 and not page.empty.isHidden()
 
 
-def test_a_limited_reading_shows_the_badge_and_the_note(qtbot, make_page):
+def test_nothing_starting_keeps_the_verdict_and_hides_the_empty_table(qtbot, make_page):
+    page = make_page(Computer(StartupList(()), RUNNING))
+    page.show()
+    finished(qtbot, page)
+    assert page.header.sentence.text() == texts.NOTHING
+    assert page.starts.isHidden() and page.filter.isHidden() and page.starts_heading.isHidden()
+    assert page.empty.isHidden() and page.running.isVisible() and page.running.rowCount() == 2
+
+
+def test_a_limited_reading_shows_the_note_under_the_table(qtbot, make_page):
     page = make_page(Computer(StartupList((UPDATER,), (Unavailable(STARTUP_LOGIN_ITEMS),))))
     page.show()
     finished(qtbot, page)
-    assert 'Good' in page.status.text()                                  # the headline is about what was found
-    assert not page.limited_badge.isHidden() and 'Limited' in page.limited_badge.text()
-    assert page.limited.text() == texts.REASONS[STARTUP_LOGIN_ITEMS]
+    assert page.header.status is Status.GOOD                              # the headline is about what was found
+    assert page.limited.isVisible() and page.limited.message.text() == texts.REASONS[STARTUP_LOGIN_ITEMS]
+    layout = page.content.layout()
+    assert layout.indexOf(page.limited) > layout.indexOf(page.starts)
+    assert layout.indexOf(page.limited) < layout.indexOf(page.running_heading)
 
 
-def test_a_reading_that_fails_shows_a_plain_message_and_the_page_keeps_working(qtbot, make_page):
+def test_a_reading_that_fails_shows_a_critical_verdict_and_try_again(qtbot, make_page, in_language):
     class Broken(Computer):
         def startup_items(self):
             raise RuntimeError('boom')
 
-    page = make_page(Broken(StartupList(())))
+    system = Broken(StartupList(()))
+    page = make_page(system)
     page.show()
     finished(qtbot, page)
-    assert not page.problem.isHidden() and 'could not be read' in page.problem.text() and page.refresh_button.isEnabled()
+    assert page.state.kind == 'error' and page.state.isVisible() and page.header.isHidden()
+    assert page.state.title.text() == texts.FAILED and texts.FAILED_DETAIL.split('{detail}')[1] in \
+        page.state.sentence.text()
+    assert page.state.action is page.try_button and page.try_button.text().strip() == texts.TRY_AGAIN
+    assert page.try_button.isEnabled() and page.content.isHidden() and page.progress.isHidden()
+    system.__class__ = Computer                                          # it works the next time
+    system.starts = StartupList((UPDATER,))
+    page.try_button.click()
+    finished(qtbot, page)
+    assert page.state.isHidden()
+    assert page.header.status is Status.GOOD and page.starts.rowCount() == 1 and page.content.isVisible()
 
 
 def test_memory_sorts_by_size_not_by_text(qtbot, make_page):
@@ -278,3 +373,52 @@ def test_memory_sorts_by_size_not_by_text(qtbot, make_page):
     finished(qtbot, page)
     page.running.sortItems(2)
     assert [row[0] for row in cells(page.running)] == ['a', 'b']
+    page.running.sortItems(2, Qt.SortOrder.DescendingOrder)
+    assert [row[0] for row in cells(page.running)] == ['b', 'a']
+
+
+def test_numbers_are_right_aligned(qtbot, make_page):
+    page = make_page(Computer(StartupList(()), RUNNING))
+    page.show()
+    finished(qtbot, page)
+    for column in (1, 2):
+        assert page.running.item(0, column).textAlignment() & Qt.AlignmentFlag.AlignRight
+    assert not page.running.item(0, 0).textAlignment() & Qt.AlignmentFlag.AlignRight
+
+
+# ----- the page follows a light/dark switch (no colour kept) -----
+
+def _switch(mode):
+    from PySide6.QtWidgets import QApplication
+    from core import appearance
+    appearance.manager().set_choice(mode)
+    QApplication.processEvents()
+
+
+def _shown(page, qtbot):
+    from PySide6.QtWidgets import QApplication
+    page._loaded = True                                                  # no background read: fixed data only
+    page.show_snapshot(SNAPSHOT)
+    page.resize(1000, 900)
+    QApplication.processEvents()
+    return page.grab().toImage()
+
+
+SNAPSHOT = logic.Snapshot(logic.Verdict(Status.GOOD, '3 programs start with your computer.'),
+                          texts.REASONS[STARTUP_LOGIN_ITEMS], texts.WINDOWS_TASKS,
+                          tuple(logic.start_row(item) for item in (UPDATER, CHAT, LEGACY)),
+                          (logic.RunRow('Example Updater', 1, 2.5, GB), logic.RunRow('Cloud Sync Helper', 3, 0.4, 2**28)),
+                          '2 programs are running in the background.')
+
+
+def test_a_light_page_switched_to_dark_looks_exactly_like_a_fresh_dark_page(qtbot, make_page, styled):
+    page = make_page(Computer(StartupList(())))
+    light = _shown(page, qtbot)
+    try:
+        _switch('dark')
+        fresh = make_page(Computer(StartupList(())))
+        assert _shown(page, qtbot) == _shown(fresh, qtbot), 'the page kept a light colour after switching to dark'
+        assert _shown(page, qtbot) != light
+    finally:
+        _switch('light')
+    assert _shown(page, qtbot) == light

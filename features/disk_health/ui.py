@@ -1,19 +1,60 @@
-"""The Disk health page: Check again (+ Cancel and a busy bar), the verdict for all drives at the top left, then one
-block per drive: its name, kind and badge, what it means in one sentence, and the numbers dim below. The check runs as
-a background job (``ctx.jobs``) when the page is first shown and on Check again; each check is saved in the history.
+"""The Disk health page: the verdict for all drives at the top left with "Check again" (the one primary button) at the
+top right, then one report per drive: its name and kind, a table of checks (the drive's own check, temperature,
+lifespan used, spare space, bad sectors, data errors; each against its healthy range, with a range strip where the
+reading has a scale), an inline "Limited:" note when only part of the drive could be read, and the numbers that are
+not judged. The check runs as a background job (``ctx.jobs``) when the page is first shown and on Check again; each
+check is saved in the history.
+
+States: loading (title + thin bar, first check only), result, error (critical shape + what to do + "Try again").
+Nothing here keeps a colour: badges and strips paint with the active mode, so a light/dark switch needs no slot.
 """
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QProgressBar, QScrollArea, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QProgressBar, QSizePolicy, QVBoxLayout, QWidget
 
+from core import theme
 from core.jobs import DONE
-from core.verdict import Status, label as status_label
-from core.widgets import StatusBadge, button, label, line, restyle
+from core.verdict import Status, word as status_word
+from core.widgets import (LimitedNote, PageState, ReportTable, VerdictHeader, button, label, scrolling_page,
+                          split_verdict, tabular)
 
 from . import logic, texts
 
 TOOL = 'disk_health'
+BAR_WIDTH = 420                     # px: the thin bar under the verdict while a later check runs
+
+
+class DriveBlock(QWidget):
+    """One drive: name + kind, its report table, the Limited note, the numbers that are not judged."""
+
+    def __init__(self, drive: logic.DriveReport, parent=None):
+        super().__init__(parent)
+        col = QVBoxLayout(self)
+        col.setContentsMargins(0, 0, 0, 0)
+        col.setSpacing(theme.SPACE[2])
+        head = QHBoxLayout()
+        head.setSpacing(theme.SPACE[3])
+        self.name = label(drive.name, 'section', selectable=True)
+        self.kind = label(drive.description, 'dim', selectable=True)
+        head.addWidget(self.name, 0, Qt.AlignmentFlag.AlignBottom)
+        head.addWidget(self.kind, 1, Qt.AlignmentFlag.AlignBottom)
+        col.addLayout(head)
+        self.table = ReportTable(list(texts.HEADERS.values()))
+        # The shared table picks its columns from its own width; its width must not follow its content, or hiding a
+        # column changes the width again and the two chase each other (stack overflow). TODO: drop when core fixes it.
+        self.table.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        for check in drive.checks:
+            self.table.add_row(check.status, check.name, check.result, check.healthy, check.reasons, check.scale,
+                               ' '.join(check.reasons))
+        col.addWidget(self.table)
+        self.limited = LimitedNote(drive.limited)
+        self.limited.setVisible(bool(drive.limited))
+        col.addWidget(self.limited)
+        facts = texts.SEPARATOR.join(p for p in (drive.facts, drive.saved) if p)
+        self.facts = tabular(label(facts, 'small', wrap=True, selectable=True))
+        self.facts.setVisible(bool(facts))
+        col.addWidget(self.facts)
 
 
 class DiskHealthPage(QWidget):
@@ -24,60 +65,34 @@ class DiskHealthPage(QWidget):
         self.ctx = ctx
         self.job = None
         self.snapshot: logic.Snapshot | None = None
+        self.failed = False
         self._loaded = False
 
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(28, 24, 28, 24)
-        outer.setSpacing(12)
-        outer.addWidget(label(texts.INTRO, 'dim', wrap=True))
+        outer = scrolling_page(self)
+        self.state = PageState()                # loading (the first check) and error
+        self.try_button = button(texts.TRY_AGAIN, 'primary', on_click=self.check)
+        outer.addWidget(self.state)
 
-        controls = QHBoxLayout()
-        controls.setSpacing(10)
+        self.header = VerdictHeader()
         self.check_button = button(texts.CHECK, 'primary', on_click=self.check)
-        self.progress = QProgressBar()
-        self.progress.setProperty('role', 'progress')
-        self.progress.setRange(0, 0)                        # "busy": how long the drives take is not known
-        self.progress.setTextVisible(False)
-        self.progress.setFixedWidth(160)
-        self.progress.hide()
-        self.message = label(role='dim')
-        controls.addWidget(self.check_button)
-        controls.addWidget(self.progress)
-        controls.addWidget(self.message, 1)
-        outer.addLayout(controls)
+        self.header.add_action(self.check_button)
+        self.header.hide()
+        outer.addWidget(self.header)
+        self.busy = QProgressBar()              # a later check: the result stays, a thin bar says it is busy
+        self.busy.setProperty('role', 'progress')
+        self.busy.setRange(0, 0)
+        self.busy.setTextVisible(False)
+        self.busy.setMaximumWidth(BAR_WIDTH)
+        self.busy.hide()
+        outer.addWidget(self.busy)
 
-        head = QHBoxLayout()
-        head.setSpacing(14)
-        self.status = label(status_label(Status.GOOD), 'verdict')
-        self.status.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
-        self.verdict = label(role='verdict', wrap=True, selectable=True)
-        head.addWidget(self.status, 0, Qt.AlignmentFlag.AlignTop)
-        head.addWidget(self.verdict, 1)
-        outer.addLayout(head)
-        self.problem = label(role='error', wrap=True, selectable=True)
-        self.problem.hide()
-        outer.addWidget(self.problem)
-        self.note = label(role='dim', wrap=True, selectable=True)
-        outer.addWidget(self.note)
-        self.status.hide()
-        self.verdict.hide()
-        self.note.hide()
-        outer.addWidget(line())
-
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        body = QWidget()
-        self.grid = QGridLayout(body)
-        self.grid.setContentsMargins(0, 4, 0, 0)
-        self.grid.setHorizontalSpacing(18)
-        self.grid.setVerticalSpacing(6)
-        self.grid.setColumnStretch(1, 1)
-        scroll.setWidget(body)
-        outer.addWidget(scroll, 1)
-        self._row_widgets: list[QWidget] = []
-        self._stretch_row = 0
+        self.drives = QWidget()
+        self.list = QVBoxLayout(self.drives)
+        self.list.setContentsMargins(0, theme.SPACE[3], 0, 0)
+        self.list.setSpacing(theme.SPACE[6])
+        outer.addWidget(self.drives)
+        outer.addStretch(1)
+        self.blocks: list[DriveBlock] = []
 
     # ----- reading -----
 
@@ -90,7 +105,6 @@ class DiskHealthPage(QWidget):
     def check(self):
         if self.job is not None and self.job.active:
             return
-        self.problem.hide()
         self._busy(True)
         system, settings = self.ctx.platform, self.ctx.settings
 
@@ -99,7 +113,7 @@ class DiskHealthPage(QWidget):
             return logic.read(system, keep_days=days, cancel=job.token)
         self.job = self.ctx.jobs.submit(texts.WORKING, TOOL, work, start=False)
         self.job.finished.connect(self._finished)
-        self.job.failed.connect(lambda message: self.show_problem(texts.FAILED.format(detail=message)))
+        self.job.failed.connect(self.show_problem)
         self.job.start()
 
     def stop(self):
@@ -108,9 +122,14 @@ class DiskHealthPage(QWidget):
             self.job.cancel()
 
     def _busy(self, busy: bool):
+        first = self.snapshot is None
         self.check_button.setEnabled(not busy)
-        self.progress.setVisible(busy)
-        self.message.setText(texts.WORKING if busy else '')
+        self.try_button.setEnabled(not busy)
+        if busy and first:
+            self.state.loading(texts.WORKING)
+        self.busy.setVisible(busy and not first)
+        if busy and not first:
+            self.header.set_meta(texts.WORKING)
 
     # ----- window thread -----
 
@@ -118,56 +137,35 @@ class DiskHealthPage(QWidget):
         self._busy(False)
         if self.job is not None and self.job.state == DONE and snapshot is not None:
             self.show_snapshot(snapshot)
+        elif self.snapshot is not None:
+            self.header.set_meta(self._meta(self.snapshot))
+        elif not self.failed:
+            self.state.clear()
 
-    def show_problem(self, message: str):
+    def show_problem(self, detail: str):
+        """The error state: critical shape, what went wrong, what to do, and "Try again"."""
         self._busy(False)
-        self.problem.setText(message)
-        self.problem.show()
+        self.failed, self.snapshot = True, None
+        self.state.error(texts.FAILED_TITLE, texts.FAILED_WHAT.format(detail=detail), self.try_button)
+        self.header.hide()
+        self.drives.hide()
+        self.setAccessibleDescription(f'{status_word(Status.CRITICAL)}. {texts.FAILED_TITLE}')
+
+    @staticmethod
+    def _meta(snapshot: logic.Snapshot) -> str:
+        return ' '.join(p for p in (snapshot.checked, snapshot.not_saved) if p)
 
     def show_snapshot(self, snapshot: logic.Snapshot):
-        self.problem.hide()
-        self.snapshot = snapshot
-        self.status.setText(status_label(snapshot.verdict.status))
-        restyle(self.status, 'verdict', snapshot.verdict.status.value)
-        self.status.show()
-        self.verdict.setText(snapshot.verdict.text)
-        self.verdict.show()
-        note = ' '.join(p for p in (snapshot.checked, snapshot.not_saved) if p)
-        self.note.setText(note)
-        self.note.setVisible(bool(note))
-        self.setAccessibleDescription(f'{status_label(snapshot.verdict.status)}. {snapshot.verdict.text}')
-        for widget in self._row_widgets:
-            self.grid.removeWidget(widget)
-            widget.deleteLater()
-        self._row_widgets = []
-        top = Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft
-        row = 0
-        for drive in snapshot.drives:
-            name = label(drive.name, selectable=True)
-            kind = label(drive.description, 'dim', selectable=True)
-            badge = StatusBadge(drive.verdict.status, '' if drive.verdict.status == Status.GOOD else drive.verdict.text)
-            self.grid.addWidget(name, row, 0, top)
-            self.grid.addWidget(kind, row, 1, top)
-            self.grid.addWidget(badge, row, 2, top)
-            added = [name, kind, badge]
-            sentences = [f.text for f in drive.findings] or [drive.verdict.text]
-            for text in sentences:
-                row += 1
-                finding = label(text, wrap=True, selectable=True)
-                self.grid.addWidget(finding, row, 0, 1, 3)
-                added.append(finding)
-            for extra in (drive.numbers, drive.saved):
-                if extra:
-                    row += 1
-                    dim = label(extra, 'dim', wrap=True, selectable=True)
-                    self.grid.addWidget(dim, row, 0, 1, 3)
-                    added.append(dim)
-            row += 1
-            gap = line()
-            self.grid.addWidget(gap, row, 0, 1, 3)
-            added.append(gap)
-            row += 1
-            self._row_widgets += added
-        self.grid.setRowStretch(self._stretch_row, 0)
-        self.grid.setRowStretch(row, 1)                     # the blocks stay at the top
-        self._stretch_row = row
+        self.snapshot, self.failed = snapshot, False
+        self.state.clear()
+        headline, rest = split_verdict(snapshot.verdict.text)
+        self.header.set_verdict(snapshot.verdict.status, headline, rest, self._meta(snapshot))
+        self.header.show()
+        self.setAccessibleDescription(f'{status_word(snapshot.verdict.status)}. {snapshot.verdict.text}')
+        for block in self.blocks:
+            self.list.removeWidget(block)
+            block.deleteLater()
+        self.blocks = [DriveBlock(drive) for drive in snapshot.drives]
+        for block in self.blocks:
+            self.list.addWidget(block)
+        self.drives.show()

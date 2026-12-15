@@ -267,15 +267,27 @@ def is_drive_root(path: str, disk) -> bool:
 
 # ---------- the verdict ----------
 
-def verdict_for(node: Node, disk=None, base: int = 1024, *, at_drive: bool = False) -> Verdict:
-    """The plain sentence for the place being shown. When ``at_drive`` (the whole drive was scanned and its root is
-    shown) the first part is how full the drive is; a warning from 90 %, critical from 95 %."""
+def drive_fill(disk) -> tuple[int, Status] | None:
+    """How full the drive is (rounded %) and what that means: a warning from ``WARNING_FULL`` %, critical from
+    ``CRITICAL_FULL`` %. None when the drive is unknown or says it has no size. The one source for the verdict and
+    the page's drive row."""
+    if disk is None or disk.total <= 0:
+        return None
+    percent = round(100 * (disk.total - disk.free) / disk.total)
+    status = (Status.CRITICAL if percent >= CRITICAL_FULL else Status.WARNING if percent >= WARNING_FULL
+              else Status.GOOD)
+    return percent, status
+
+
+def verdict_parts(node: Node, disk=None, base: int = 1024, *, at_drive: bool = False) -> tuple[Status, str, str]:
+    """The verdict in two parts: (status, first sentence, second sentence). The first says how full the drive is when
+    ``at_drive`` (the whole drive was scanned and its root is shown), else what the folder takes; the second names the
+    biggest folder (or file) here, or says there is nothing in it."""
     status = Status.GOOD
-    if at_drive and disk is not None and disk.total > 0:
-        percent = round(100 * (disk.total - disk.free) / disk.total)
+    fill = drive_fill(disk) if at_drive else None
+    if fill is not None:
+        percent, status = fill
         first = texts.DRIVE_FULL.format(drive=disk.name, percent=percent)
-        status = (Status.CRITICAL if percent >= CRITICAL_FULL else Status.WARNING if percent >= WARNING_FULL
-                  else Status.GOOD)
     else:
         first = texts.FOLDER_TAKES.format(name=node.name, size=format_bytes(node.size, base))
     rows = rows_of(node)
@@ -287,6 +299,12 @@ def verdict_for(node: Node, disk=None, base: int = 1024, *, at_drive: bool = Fal
         second = texts.BIGGEST_FILE.format(name=biggest_file.name, size=format_bytes(biggest_file.size, base))
     else:
         second = texts.NOTHING_HERE
+    return status, first, second
+
+
+def verdict_for(node: Node, disk=None, base: int = 1024, *, at_drive: bool = False) -> Verdict:
+    """The plain sentence for the place being shown (both parts of ``verdict_parts`` joined)."""
+    status, first, second = verdict_parts(node, disk, base, at_drive=at_drive)
     return Verdict(status, f'{first} {second}')
 
 

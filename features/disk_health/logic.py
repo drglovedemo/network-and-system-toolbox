@@ -20,7 +20,7 @@ from core.errors import HealthError
 from core.history import DiskHealthRow, History
 from core.platform import (DRIVE_HDD, DRIVE_NVME, DRIVE_SSD, NOT_SUPPORTED, OS_FAILING, OS_HEALTHY, OS_WARNING,
                            DriveHealth, Unavailable)
-from core.verdict import RANK, Status, Verdict, overall
+from core.verdict import RANK, Scale, Status, Verdict, overall
 
 from . import smartctl, texts
 
@@ -42,6 +42,21 @@ GROWING_FIELDS = ('reallocated', 'pending', 'uncorrectable', 'media_errors')
 
 
 @dataclass(frozen=True)
+class Check:
+    """One row of a drive's report: what was checked, the result, the healthy range in words, and why (non-good)."""
+    key: str                        # a key of ``texts.CHECKS``
+    status: Status
+    result: str
+    healthy: str
+    reasons: tuple = ()             # the finding sentences that belong to this row
+    scale: Scale | None = None      # None: no honest scale (a count, a flag): no strip
+
+    @property
+    def name(self) -> str:
+        return texts.CHECKS[self.key]
+
+
+@dataclass(frozen=True)
 class DriveReport:
     key: str                        # model + short hash of the serial: the drive's name in the history
     name: str                       # 'Drive C:' or the model
@@ -51,6 +66,9 @@ class DriveReport:
     numbers: str                    # '53 °C · on for 7,901 hours · …'
     saved: str = ''                 # '12 checks saved since 3 Dec 2026'
     row: DiskHealthRow | None = None
+    checks: tuple = ()              # the report rows (``Check``), in page order
+    facts: str = ''                 # the numbers that are not judged: '7,901 hours on · 113 unsafe shutdowns · …'
+    limited: str = ''               # why only part of the drive could be read ('' when read in full)
 
 
 @dataclass(frozen=True)
@@ -131,11 +149,19 @@ def temperature_limits(drive: DriveHealth) -> tuple[float, float]:
 
 def judge(drive: DriveHealth, previous: DiskHealthRow | None = None) -> list[Verdict]:
     """Every problem found on one drive (worst first); [] when nothing is wrong."""
-    name = drive_name(drive)
-    found: list[Verdict] = []
+    return [verdict for _, verdict in tagged_findings(drive, previous)]
 
-    def add(status, text, **fields):
-        found.append(Verdict(status, text.format(drive=name, **fields)))
+
+ROW_OF = {'reallocated': 'sectors', 'pending': 'sectors', 'uncorrectable': 'sectors', 'media_errors': 'errors'}
+
+
+def tagged_findings(drive: DriveHealth, previous: DiskHealthRow | None = None) -> list[tuple[str, Verdict]]:
+    """Every problem found on one drive as (report row key, Verdict), worst first."""
+    name = drive_name(drive)
+    found: list[tuple[str, Verdict]] = []
+
+    def add(status, text, key='own', **fields):
+        found.append((key, Verdict(status, text.format(drive=name, **fields))))
 
     if drive.os_status == OS_FAILING:
         add(Status.CRITICAL, texts.OS_FAILING)
@@ -147,39 +173,39 @@ def judge(drive: DriveHealth, previous: DiskHealthRow | None = None) -> list[Ver
     low_spare = (drive.available_spare is not None and drive.spare_threshold is not None
                  and drive.available_spare < drive.spare_threshold)
     if bits & CW_SPARE or low_spare:
-        add(Status.CRITICAL, texts.LOW_SPARE, spare=drive.available_spare if drive.available_spare is not None else '?')
+        add(Status.CRITICAL, texts.LOW_SPARE, 'spare', spare=drive.available_spare if drive.available_spare is not None else '?')
     if bits & CW_RELIABILITY:
         add(Status.CRITICAL, texts.DEGRADED)
     if bits & CW_READ_ONLY:
         add(Status.CRITICAL, texts.READ_ONLY)
     if drive.percentage_used is not None and drive.percentage_used >= USED_CRITICAL:
-        add(Status.CRITICAL, texts.WORN_OUT, percent=drive.percentage_used)
+        add(Status.CRITICAL, texts.WORN_OUT, 'used', percent=drive.percentage_used)
     if previous is not None:
         for field in GROWING_FIELDS:
             before, now = getattr(previous, field), getattr(drive, field)
             if before is not None and now is not None and now > before:
-                add(Status.CRITICAL, texts.GROWING, what=texts.WHAT[field], before=f'{before:,}', now=f'{now:,}',
+                add(Status.CRITICAL, texts.GROWING, ROW_OF[field], what=texts.WHAT[field], before=f'{before:,}', now=f'{now:,}',
                     date=day_text(previous.time))
     warning, critical = temperature_limits(drive)
     if drive.temperature is not None and drive.temperature >= critical:
-        add(Status.CRITICAL, texts.HOT, temperature=texts.TEMPERATURE.format(value=f'{drive.temperature:.0f}'))
+        add(Status.CRITICAL, texts.HOT, 'temperature', temperature=texts.TEMPERATURE.format(value=f'{drive.temperature:.0f}'))
     elif drive.temperature is not None and drive.temperature >= warning:
-        add(Status.WARNING, texts.WARM, temperature=texts.TEMPERATURE.format(value=f'{drive.temperature:.0f}'))
+        add(Status.WARNING, texts.WARM, 'temperature', temperature=texts.TEMPERATURE.format(value=f'{drive.temperature:.0f}'))
     if drive.os_status == OS_WARNING:
         add(Status.WARNING, texts.OS_WARNING)
     for field, text in (('reallocated', texts.REALLOCATED), ('pending', texts.PENDING),
                         ('uncorrectable', texts.UNREADABLE), ('media_errors', texts.MEDIA_ERRORS)):
         count = getattr(drive, field)
         if count:
-            found.append(Verdict(Status.WARNING, plural(text, count, drive=name)))
+            found.append((ROW_OF[field], Verdict(Status.WARNING, plural(text, count, drive=name))))
     if drive.percentage_used is not None and USED_WARNING <= drive.percentage_used < USED_CRITICAL:
-        add(Status.WARNING, texts.WEARING, percent=drive.percentage_used)
+        add(Status.WARNING, texts.WEARING, 'used', percent=drive.percentage_used)
     hot_now = drive.temperature is not None and drive.temperature >= warning
     if bits & CW_TEMPERATURE and not hot_now:          # already said when it is hot right now
         add(Status.WARNING, texts.WAS_HOT)
     if bits & CW_BACKUP:
         add(Status.WARNING, texts.BACKUP_FAILED)
-    return sorted(found, key=lambda v: -RANK[v.status])
+    return sorted(found, key=lambda pair: -RANK[pair[1].status])
 
 
 def verdict_for(drive: DriveHealth, findings: list[Verdict]) -> Verdict:
@@ -192,6 +218,80 @@ def verdict_for(drive: DriveHealth, findings: list[Verdict]) -> Verdict:
         text = texts.LIMITED_HEALTHY if drive.os_status == OS_HEALTHY else texts.LIMITED_UNKNOWN
         return Verdict(Status.LIMITED, text.format(drive=name, reason=reason))
     return Verdict(Status.GOOD, texts.GOOD.format(drive=name))
+
+
+# ----- the report rows -----
+
+def _worst(found: list[Verdict], default: Status) -> Status:
+    return max((v.status for v in found), key=lambda status: RANK[status], default=default)
+
+
+def checks(drive: DriveHealth, tagged: list[tuple[str, Verdict]]) -> tuple[Check, ...]:
+    """The drive's report rows: its own check first, then each reading it gave (temperature, lifespan used, spare,
+    bad sectors, data errors). A finding whose reading has no row of its own goes on the first row."""
+    rows: list[Check] = []
+
+    def found(key):
+        return [v for k, v in tagged if k == key]
+
+    def add(key, result, healthy, scale=None):
+        here = found(key)
+        rows.append(Check(key, _worst(here, Status.GOOD), result, healthy, tuple(v.text for v in here), scale))
+
+    if drive.temperature is not None:
+        warning, critical = temperature_limits(drive)
+        value = texts.TEMPERATURE.format(value=f'{drive.temperature:.0f}')
+        add('temperature', value, texts.HEALTHY_UNDER.format(value=texts.TEMPERATURE.format(value=f'{warning:.0f}')),
+            Scale(0, critical, 0, warning, texts.TEMPERATURE.format(value=0),
+                  texts.TEMPERATURE.format(value=f'{critical:.0f}'), drive.temperature, value))
+    if drive.percentage_used is not None:
+        value = texts.PERCENT.format(value=drive.percentage_used)
+        add('used', value, texts.HEALTHY_UNDER.format(value=texts.PERCENT.format(value=USED_WARNING)),
+            Scale(0, 100, 0, USED_WARNING, texts.PERCENT.format(value=0), texts.SCALE_USED, drive.percentage_used,
+                  value))
+    if drive.available_spare is not None:
+        value = texts.PERCENT.format(value=drive.available_spare)
+        threshold = drive.spare_threshold
+        if threshold is not None and 0 <= threshold < 100:
+            add('spare', value, texts.HEALTHY_FROM.format(value=texts.PERCENT.format(value=threshold)),
+                Scale(0, 100, threshold, 100, texts.PERCENT.format(value=0), texts.SCALE_SPARE, drive.available_spare,
+                      value))
+        else:
+            add('spare', value, texts.NO_LIMIT)
+    sectors = [getattr(drive, f) for f in ('reallocated', 'pending', 'uncorrectable')]
+    if any(count is not None for count in sectors):
+        add('sectors', f'{sum(c or 0 for c in sectors):,}', texts.HEALTHY_NONE)
+    if drive.media_errors is not None:
+        add('errors', f'{drive.media_errors:,}', texts.HEALTHY_NONE)
+    shown = {row.key for row in rows}
+    own = [v for k, v in tagged if k == 'own' or k not in shown]
+    if own:
+        status = _worst(own, Status.GOOD)
+        result = texts.OWN_RESULTS[status.value]
+    elif drive.missing is not None:
+        status = Status.LIMITED
+        result = texts.OWN_RESULTS['flag_ok' if drive.os_status == OS_HEALTHY else 'unknown']
+    else:
+        status, result = Status.GOOD, texts.OWN_RESULTS['good']
+    first = Check('own', status, result, texts.HEALTHY_OWN, tuple(v.text for v in own))
+    return (first, *rows)
+
+
+def facts(drive: DriveHealth) -> str:
+    """The numbers the page shows but does not judge, and who read them."""
+    parts = []
+    if drive.power_on_hours is not None:
+        parts.append(plural(texts.HOURS, drive.power_on_hours))
+    if drive.unsafe_shutdowns is not None:
+        parts.append(plural(texts.UNSAFE, drive.unsafe_shutdowns))
+    parts.append(texts.SOURCES.get(drive.source, drive.source))
+    return texts.SEPARATOR.join(parts)
+
+
+def limited_reason(drive: DriveHealth) -> str:
+    if drive.missing is None:
+        return ''
+    return texts.REASONS.get(drive.missing.reason, texts.REASONS[NOT_SUPPORTED])
 
 
 def numbers(drive: DriveHealth) -> str:
@@ -242,17 +342,29 @@ def read_drives(platform, cancel=None) -> list | Unavailable:
     return merge(native, extra)
 
 
+def _short(report: DriveReport) -> Verdict:
+    """A drive's verdict for the page's headline: a Limited one without its reason (the page shows the reason in the
+    drive's own "Limited:" note, so the headline stays short)."""
+    if report.verdict.status != Status.LIMITED:
+        return report.verdict
+    healthy = report.checks and report.checks[0].result == texts.OWN_RESULTS['flag_ok']
+    return Verdict(Status.LIMITED, (texts.LIMITED_HEALTHY_SHORT if healthy else texts.LIMITED_PART).format(
+        drive=report.name))
+
+
 def judge_all(drives: list, previous: dict | None = None, now: float | None = None) -> tuple[Verdict, list]:
     now = time.time() if now is None else now
     previous = previous or {}
     reports = []
     for drive in drives:
         key = drive_key(drive)
-        findings = judge(drive, previous.get(key))
+        tagged = tagged_findings(drive, previous.get(key))
+        findings = [v for _, v in tagged]
         verdict = verdict_for(drive, findings)
         reports.append(DriveReport(key, drive_name(drive), description(drive), verdict, tuple(findings),
-                                   numbers(drive), row=row_of(drive, key, verdict.status, now)))
-    every = [f for r in reports for f in (r.findings or (r.verdict,))]
+                                   numbers(drive), row=row_of(drive, key, verdict.status, now),
+                                   checks=checks(drive, tagged), facts=facts(drive), limited=limited_reason(drive)))
+    every = [f for r in reports for f in (r.findings or (_short(r),))]
     limited = sum(r.verdict.status == Status.LIMITED for r in reports)
     all_good = (texts.ALL_GOOD.format(count=len(reports)) if not limited
                 else texts.NO_PROBLEM_SOME_LIMITED.format(count=limited))

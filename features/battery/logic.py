@@ -11,11 +11,12 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass, replace
+from datetime import datetime
 
 from core.platform import BATTERY_SERVICE, BATTERY_WORN, NO_BATTERY, NOT_SUPPORTED, BatteryInfo, Unavailable
 from core.errors import HealthError
 from core.history import BatteryRow, History
-from core.verdict import RANK, Status, Verdict
+from core.verdict import RANK, Scale, Status, Verdict
 
 from . import texts
 
@@ -33,6 +34,12 @@ class Row:
     detail: str                 # the dim line under it
     percent: float | None = None            # for the bar (health and charge), None = no bar
     status: Status | None = None            # a badge (health only), None = no badge
+    healthy: str = ''                       # the healthy range in words ('' = not judged)
+    scale: Scale | None = None              # the range strip (health only), None = no strip
+
+    @property
+    def name(self) -> str:
+        return texts.NAMES[self.key]
 
 
 @dataclass(frozen=True)
@@ -40,6 +47,9 @@ class Report:
     verdict: Verdict
     note: str                   # why something is missing ('' when nothing is)
     rows: tuple[Row, ...]       # empty on a computer without a battery
+    checked: str = ''           # 'Checked: 14:32.'
+    not_saved: str = ''         # why today's reading was not saved in the history ('' = saved or nothing to save)
+    no_battery: bool = False    # a desktop: a calm fact, not a problem
 
 
 def health(info: BatteryInfo) -> float | None:
@@ -100,7 +110,12 @@ def _health_row(info: BatteryInfo, percent: float | None, status: Status) -> Row
     if info.condition in texts.SYSTEM_SAYS:
         lines.append(texts.SYSTEM_SAYS[info.condition])
     value = texts.PERCENT.format(percent=whole(percent)) if percent is not None else texts.NOT_REPORTED
-    return Row('health', value, ' '.join(lines), min(100.0, percent) if percent is not None else None, status)
+    scale = None
+    if percent is not None:
+        scale = Scale(0, 100, GOOD_FROM, 100, texts.PERCENT.format(percent=0), texts.PERCENT.format(percent=100),
+                      min(100.0, percent), value)
+    return Row('health', value, ' '.join(lines), min(100.0, percent) if percent is not None else None, status,
+               texts.AT_LEAST.format(percent=GOOD_FROM), scale)
 
 
 def _charge_rows(info: BatteryInfo) -> tuple[Row, ...]:
@@ -120,14 +135,16 @@ def _charge_rows(info: BatteryInfo) -> tuple[Row, ...]:
     return cycles, charge, time
 
 
-def judge(answer) -> Report:
-    """``platform.battery()``'s answer (a BatteryInfo or Unavailable) → verdict, note and rows."""
+def judge(answer, checked: str = '') -> Report:
+    """``platform.battery()``'s answer (a BatteryInfo or Unavailable) → verdict, note and rows. ``checked``: the
+    time of the reading in words ('14:32')."""
+    when = texts.CHECKED_AT.format(time=checked) if checked else ''
     if isinstance(answer, Unavailable):
         if answer.reason == NO_BATTERY:
-            return Report(Verdict(Status.LIMITED, texts.NO_BATTERY), texts.NO_BATTERY_NOTE, ())
+            return Report(Verdict(Status.LIMITED, texts.NO_BATTERY), texts.NO_BATTERY_NOTE, (), when, no_battery=True)
         reasons = texts.UNREADABLE_REASONS
         return Report(Verdict(Status.LIMITED, texts.UNREADABLE), reasons.get(answer.reason, reasons[NOT_SUPPORTED]),
-                      ())
+                      (), when)
     percent = health(answer)
     status = status_of(percent, answer.condition)
     note = ''
@@ -135,7 +152,7 @@ def judge(answer) -> Report:
         reason = answer.details.reason if answer.details else NOT_SUPPORTED
         note = texts.REASONS.get(reason, texts.REASONS[NOT_SUPPORTED])
     rows = (_health_row(answer, percent, status),) + _charge_rows(answer)
-    return Report(_verdict(answer, percent, status), note, rows)
+    return Report(_verdict(answer, percent, status), note, rows, when)
 
 
 def save_day(answer, history: History, keep_days: float, now: float) -> None:
@@ -155,11 +172,11 @@ def read(platform, history: History | None = None, keep_days: float = 365, now: 
     """Ask the computer (slow on a Mac: two programs run), judge the answer and keep the day's reading. Runs as a
     background job. A history that cannot be written never hides the battery: the note says so."""
     answer = platform.battery()
-    report = judge(answer)
+    now = time.time() if now is None else now
+    report = judge(answer, datetime.fromtimestamp(now).strftime('%H:%M'))
     try:
-        save_day(answer, history or History(), keep_days, time.time() if now is None else now)
+        save_day(answer, history or History(), keep_days, now)
     except HealthError as error:
-        missing = texts.NOT_SAVED.format(detail=error)
-        report = replace(report, note=f'{report.note} {missing}'.strip())
+        report = replace(report, not_saved=texts.NOT_SAVED.format(detail=error))
     return report
 

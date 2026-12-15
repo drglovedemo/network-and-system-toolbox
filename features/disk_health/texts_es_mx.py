@@ -3,11 +3,14 @@ from core.language import Plural
 
 TITLE = 'Salud de discos'
 
-INTRO = ('Le pregunta a cada disco en qué estado de salud está: sus propias alertas, temperatura, desgaste y sectores dañados. '
-         'Solo lee, nunca despierta un disco dormido y guarda cada revisión en el historial (un año).')
 CHECK = 'Revisar de nuevo'
 WORKING = 'Preguntando a los discos…'
 FAILED = 'No se pudieron leer los discos. ({detail})'
+FAILED_TITLE = 'No se pudieron leer los discos.'
+FAILED_WHAT = 'Inténtalo de nuevo; si sigue pasando, reinicia la computadora. ({detail})'
+TRY_AGAIN = 'Inténtalo de nuevo'
+HEADERS = {'status': 'Estado', 'check': 'Revisión', 'result': 'Resultado', 'healthy': 'Rango ideal',
+           'where': 'Dónde está'}
 NOT_SAVED = 'Esta revisión no se guardó en el historial. ({detail})'
 CHECKED_AT = 'Revisado: {time}.'
 
@@ -49,6 +52,8 @@ WHAT = {'reallocated': 'sectores reasignados', 'pending': 'sectores por reemplaz
 
 LIMITED_HEALTHY = 'El sistema dice que {drive} está en buen estado. {reason}'
 LIMITED_UNKNOWN = '{drive}: {reason}'
+LIMITED_HEALTHY_SHORT = 'El sistema dice que {drive} está en buen estado.'
+LIMITED_PART = '{drive} solo se pudo revisar en parte.'
 REASONS = {
     'needs_admin': ('Para ver más detalle (sectores dañados, desgaste) se necesitan permisos de administrador, y la '
                     'app nunca los pide.'),
@@ -79,3 +84,16 @@ NO_PROBLEM_SOME_LIMITED = Plural('No se encontró ningún problema, pero 1 disco
                                  'parte.')
 MORE = Plural('1 cosa más necesita revisión.', '{count} cosas más necesitan revisión.')
 NO_DRIVES = 'Ningún disco respondió.'
+
+CHECKS = {'own': 'Revisión propia del disco', 'temperature': 'Temperatura', 'used': 'Vida útil usada',
+          'spare': 'Espacio de reserva', 'sectors': 'Sectores dañados', 'errors': 'Errores de datos'}
+OWN_RESULTS = {'critical': 'Reporta un problema', 'warning': 'Da una alerta', 'good': 'Sin alertas',
+               'flag_ok': 'Bien según el sistema', 'unknown': 'No disponible'}
+HEALTHY_OWN = 'sin alertas'
+HEALTHY_UNDER = 'menos de {value}'
+HEALTHY_FROM = 'al menos {value}'
+HEALTHY_NONE = 'ninguno'
+NO_LIMIT = 'el disco no indica un límite'
+PERCENT = '{value} %'
+SCALE_USED = '100 % usada'
+SCALE_SPARE = '100 %'
