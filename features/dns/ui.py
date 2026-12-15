@@ -8,7 +8,7 @@ widgets (DESIGN.md), so a light / dark switch needs nothing here.
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QComboBox, QGridLayout, QHBoxLayout, QLineEdit, QSizePolicy, QWidget
+from PySide6.QtWidgets import QComboBox, QGridLayout, QHBoxLayout, QLineEdit, QWidget
 
 from core import theme
 from core.jobs import DONE
@@ -85,9 +85,6 @@ class DnsPage(QWidget):
 
     def _new_report(self, asked: str) -> ReportTable:
         table = ReportTable((texts.HEAD_STATUS, asked, texts.HEAD_TIME, texts.HEAD_RANGE, texts.HEAD_WHERE))
-        # The page decides the width, not the table's columns: core ReportTable hides columns by its own width, and a
-        # minimum width that follows those columns can flip it back and forth for ever (reported to the groundwork).
-        table.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         return table
 
     # ----- starting work -----

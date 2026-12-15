@@ -349,6 +349,35 @@ def _hover_steps(c: dict) -> str:
     return '\n'.join(rules)
 
 
+CHEVRON = ('<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" '
+           'stroke="{colour}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">'
+           '<path d="m6 9 6 6 6-6"/></svg>')       # Lucide's chevron-down shape (ISC), drawn in one colour
+
+
+def arrow_file(colour: str) -> str:
+    """A drop-down arrow in ``colour`` for the style sheet (Qt's style sheets cannot tint an image), written once to
+    the cache folder; '' when it can't be written (Qt then draws its own arrow)."""
+    name = colour.lstrip('#').lower()
+    target = paths.cache_dir() / f'chevron-down-{name}.svg'
+    try:
+        if not target.is_file():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(CHEVRON.format(colour='#' + name), encoding='utf-8')
+    except OSError:
+        return ''
+    return target.as_posix()
+
+
+def _arrow_rules(c: dict) -> str:
+    normal, faint = arrow_file(c['ink_muted']), arrow_file(c['ink_faint'])
+    if not normal:
+        return ''
+    rules = f"QComboBox::down-arrow {{ image: url('{normal}'); width: 12px; height: 12px; }}\n"
+    if faint:
+        rules += f"QComboBox::down-arrow:disabled {{ image: url('{faint}'); }}\n"
+    return rules
+
+
 def build_qss(c: dict | None = None, s: dict | None = None) -> str:
     """The style sheet for the active palette (or the given one). ``core.appearance`` sets it again after a switch."""
     c = COLOURS if c is None else c
@@ -369,7 +398,8 @@ QMessageBox {{ background: {c['paper']}; }}
 
 QLabel[role="verdict"] {{ font-size: {t['verdict'][0]}px; font-weight: {t['verdict'][1]}; }}
 QLabel[role="title"] {{ font-size: {t['title'][0]}px; font-weight: {t['title'][1]}; }}
-QLabel[role="section"] {{ font-size: {t['section'][0]}px; font-weight: {t['section'][1]}; padding-top: 8px; }}
+QLabel[role="section"] {{ font-size: {t['section'][0]}px; font-weight: {t['section'][1]}; padding-top: 8px;
+    qproperty-indent: 0; }}
 QLabel[role="dim"] {{ color: {c['ink_muted']}; }}
 QLabel[role="small"] {{ color: {c['ink_muted']}; font-size: {t['small'][0]}px; }}
 QLabel[role="head"] {{ color: {c['ink_muted']}; font-size: {t['small'][0]}px; font-weight: 500; }}
@@ -422,7 +452,9 @@ QLineEdit, QComboBox {{ background: {c['sheet']}; border: 1px solid {c['outline'
 QLineEdit:hover, QComboBox:hover {{ border-color: {c['outline_hover']}; }}
 QLineEdit:focus, QComboBox:focus {{ border: 2px solid {c['focus']}; padding: 0 9px; }}
 QLineEdit:disabled, QComboBox:disabled {{ color: {c['ink_faint']}; border-color: {c['rule_strong']}; }}
-QComboBox QAbstractItemView {{ background: {c['sheet']}; border: 1px solid {c['rule_strong']}; outline: none;
+QComboBox::drop-down {{ subcontrol-origin: padding; subcontrol-position: center right; width: 28px; border: none;
+    background: transparent; }}
+{_arrow_rules(c)}QComboBox QAbstractItemView {{ background: {c['sheet']}; border: 1px solid {c['rule_strong']}; outline: none;
     selection-background-color: {c['accent_tint']}; selection-color: {c['ink']}; }}
 
 QTableView {{ background: transparent; border: none; gridline-color: {c['rule']}; outline: none;

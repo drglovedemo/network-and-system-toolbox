@@ -11,7 +11,7 @@ from __future__ import annotations
 import time
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QSizePolicy, QWidget
+from PySide6.QtWidgets import QWidget
 
 from core import theme
 from core.jobs import Ticker
@@ -53,8 +53,6 @@ class OverviewPage(QWidget):
         outer.addWidget(self.problem)
         outer.addSpacing(theme.SPACE[2])
         self.table = ReportTable(texts.TABLE_HEAD.values())
-        # Until core's fix: the table's own width changes must not resize it again (endless resize loop).
-        self.table.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.table.hide()
         outer.addWidget(self.table)
         self.limited = LimitedNote()

@@ -97,9 +97,6 @@ class DriveReport(QWidget):
         col = QVBoxLayout(self)
         col.setContentsMargins(0, 0, 0, 0)
         self.table = ReportTable([texts.REPORT_HEADERS[key] for key in REPORT_COLUMNS])
-        # The shared table picks its columns from its own width; its width must not follow its content, or hiding a
-        # column changes the width again and the two chase each other (stack overflow). TODO: drop when core fixes it.
-        self.table.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         col.addWidget(self.table)
         self.row = self.badge = self.strip = self.check = self.reason = None
 

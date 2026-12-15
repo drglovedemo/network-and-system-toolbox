@@ -7,7 +7,7 @@ runs only when the button is clicked; nothing is saved. Colours come only from t
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QHBoxLayout, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
 from core import theme
 from core.jobs import DONE
@@ -62,9 +62,6 @@ class PublicIpPage(QWidget):
     @staticmethod
     def _new_report() -> ReportTable:
         table = ReportTable((texts.HEAD_STATUS, texts.HEAD_CHECK, texts.HEAD_RESULT, '', ''))
-        # The page decides the width, not the table's columns: core ReportTable hides columns by its own width, and a
-        # minimum width that follows those columns can flip it back and forth for ever (reported to the groundwork).
-        table.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         return table
 
     def _show_empty(self):

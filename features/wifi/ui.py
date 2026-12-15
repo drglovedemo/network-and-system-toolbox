@@ -11,7 +11,7 @@ import time
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont
-from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QProgressBar, QSizePolicy, QTableWidget, QTableWidgetItem,
+from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QProgressBar, QTableWidget, QTableWidgetItem,
                                QVBoxLayout, QWidget)
 
 from core import theme
@@ -216,9 +216,6 @@ class WifiPage(QWidget):
     def _new_report() -> ReportTable:
         table = ReportTable((texts.HEAD_STATUS, texts.HEAD_READING, texts.HEAD_RESULT, texts.HEAD_RANGE,
                             texts.HEAD_WHERE))
-        # The page decides the width, not the table's columns: core ReportTable hides columns by its own width, and a
-        # minimum width that follows those columns can flip it back and forth for ever (reported to the groundwork).
-        table.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         return table
 
     def _fill_rows(self, rows):

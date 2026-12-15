@@ -564,9 +564,10 @@ class LimitedNote(QWidget):
         row = QHBoxLayout(self)
         row.setContentsMargins(0, theme.SPACE[2], 0, theme.SPACE[2])
         row.setSpacing(theme.SPACE[2])
-        row.addWidget(Icon(theme.STATUS['limited']['icon'], 'status.limited'), 0, Qt.AlignmentFlag.AlignVCenter)
+        top = Qt.AlignmentFlag.AlignTop                 # against a reason that wraps, shape and word stay on line one
+        row.addWidget(Icon(theme.STATUS['limited']['icon'], 'status.limited'), 0, top)
         self.word = label(texts.LIMITED_NOTE, 'note-word')
-        row.addWidget(self.word, 0, Qt.AlignmentFlag.AlignVCenter)
+        row.addWidget(self.word, 0, top)
         self.message = label(text, wrap=True)
         row.addWidget(self.message, 1)
         if action is not None:
@@ -695,6 +696,8 @@ class ReportTable(QWidget):
 
     STATUS, CHECK, RESULT, HEALTHY, WHERE = range(5)
     WIDE, MEDIUM = 860, 640
+    HYSTERESIS = 32         # px more than a limit before columns come back: a scroll bar that appears or goes when they
+                            # change cannot flip them back and forth
     _TOP = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop
     _FILL = Qt.AlignmentFlag.AlignTop               # words fill their column (a left alignment keeps them too narrow)
 
@@ -705,6 +708,9 @@ class ReportTable(QWidget):
         self.grid.setHorizontalSpacing(theme.SPACE[4])
         self.grid.setVerticalSpacing(0)
         self.grid.setColumnMinimumWidth(self.STATUS, 104)
+        # The width comes from the page, never from the columns shown: the table picks its columns from its own width,
+        # so a minimum width that followed them would resize it again and the two would chase each other for ever.
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         for column, stretch in ((self.CHECK, 3), (self.RESULT, 2), (self.HEALTHY, 2)):
             self.grid.setColumnStretch(column, stretch)
         self.heads = [label(text, 'head', wrap=True) for text in headers]
@@ -718,12 +724,14 @@ class ReportTable(QWidget):
         self._healthy: list = []
         self._whys: list = []          # reason lines: a grid does not grow a row for a wrapped, spanning label
         self._level = 0
+        self._fitting = False
         self.rows: list[ReportRow] = []
 
     def clear(self) -> None:
         for widgets in self._widgets:
             for widget in widgets:
                 self.grid.removeWidget(widget)
+                widget.hide()                           # it would paint over the new rows until it is deleted
                 widget.deleteLater()
         self._widgets, self._strips, self._healthy, self._whys, self.rows = [], [], [], [], []
         self._row = 3
@@ -782,8 +790,24 @@ class ReportTable(QWidget):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        self.fit(self.width())
-        self._fit_reasons()
+        if self._fitting:                               # a resize caused by our own column change: look again later
+            QTimer.singleShot(0, self._refit)
+            return
+        self._fitting = True
+        try:
+            self.fit(self.width())
+            self._fit_reasons()
+        finally:
+            self._fitting = False
+
+    def _refit(self) -> None:
+        if shiboken6.isValid(self) and not self._fitting:
+            self._fitting = True
+            try:
+                self.fit(self.width())
+                self._fit_reasons()
+            finally:
+                self._fitting = False
 
     def _fit_reasons(self) -> None:
         """Give each reason line the height its words need at its width now (the grid would cut it otherwise)."""
@@ -793,8 +817,11 @@ class ReportTable(QWidget):
                 why.setMinimumHeight(needed)
 
     def fit(self, width: int) -> None:
-        """Choose which columns show for a table this wide."""
-        level = 0 if width >= self.WIDE else 1 if width >= self.MEDIUM else 2
+        """Choose which columns show for a table this wide. Columns go as soon as the width is under a limit and come
+        back only HYSTERESIS px above it, so the table settles."""
+        narrower = 0 if width >= self.WIDE else 1 if width >= self.MEDIUM else 2
+        wider = 0 if width >= self.WIDE + self.HYSTERESIS else 1 if width >= self.MEDIUM + self.HYSTERESIS else 2
+        level = narrower if narrower > self._level else wider if wider < self._level else self._level
         if level != self._level:
             self._level = level
             self._apply()

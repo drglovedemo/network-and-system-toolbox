@@ -403,3 +403,19 @@ def test_small_shared_details(app, in_language):
     assert icon_button.accessibleName() == 'Copy report'
     assert theme.contrast(theme.LIGHT_COLOURS['range_band'], theme.LIGHT_COLOURS['range_track']) >= 3
     assert theme.contrast(theme.DARK_COLOURS['range_band'], theme.DARK_COLOURS['range_track']) >= 3
+
+
+def test_the_drop_down_arrow_is_drawn_in_each_modes_muted_ink():
+    import re
+    from pathlib import Path
+    before = theme.MODE
+    try:
+        for mode in ('light', 'dark'):
+            theme.set_mode(mode)
+            sheet = theme.build_qss()
+            found = re.search(r"QComboBox::down-arrow \{ image: url\('([^']+)'\)", sheet)
+            assert found, mode
+            drawn = Path(found.group(1)).read_text(encoding='utf-8')
+            assert f'stroke="{theme.COLOURS["ink_muted"].lower()}"' in drawn.lower() and '<path' in drawn
+    finally:
+        theme.set_mode(before)

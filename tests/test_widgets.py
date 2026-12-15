@@ -138,6 +138,43 @@ def test_report_table_drops_columns_when_narrow(app, qtbot, width, words, strips
     assert table.heads[table.HEALTHY].isVisible() == words and table.heads[table.WHERE].isVisible() == strips
 
 
+def test_report_table_in_a_scrolling_page_settles_at_every_width_without_a_resize_loop(app, qtbot):
+    """No page sets anything: the table takes the width the page offers and picks its columns from it, so crossing a
+    column limit never changes that width again (it used to chase itself into a stack overflow)."""
+    from core.verdict import Scale
+    page, column = _page()
+    qtbot.addWidget(page)
+    table = widgets.ReportTable(('Estado', 'Revisión del servidor', 'Resultado obtenido', 'Rango ideal recomendado',
+                                 'Dónde está'))                       # long Spanish words made it flip for ever
+    for number in range(3):
+        row = table.add_row(Status.WARNING, f'Servidor DNS de tu proveedor de internet número {number}',
+                            '1 234,5 ms (respuestas distintas)', 'menos de 80 ms en promedio',
+                            ('La respuesta tardó muchísimo más de lo normal y además cambió entre intentos.',),
+                            Scale(0, 200, 0, 80, '0 ms', '200 ms', 150, '150 ms'))
+        critical = critical if number else row
+    column.addWidget(table)
+    column.addStretch(1)
+    for width in [*range(400, 1321, 20), *range(560, 960, 3)]:
+        _settle(page, width)
+        offered = table.parentWidget().width() - 2 * widgets.theme.SIZE['page_margin']
+        def level(at):
+            return 0 if at >= table.WIDE else 1 if at >= table.MEDIUM else 2
+        # columns come back only HYSTERESIS px above a limit, so going wider the table may still be one level behind
+        assert table._level in {level(table.width()), level(table.width() - table.HYSTERESIS)}, width
+        assert abs(table.width() - offered) <= 2, width                     # all the width the page offers
+        assert critical.strip.isVisible() == (table._level < 2), width
+
+
+def test_report_table_clear_hides_the_old_rows_at_once(app, qtbot):
+    table, rows = _report()
+    qtbot.addWidget(table)
+    table.show()
+    QApplication.processEvents()
+    old = [rows[0].name, rows[0].badge, rows[0].strip]
+    table.clear()
+    assert all(not widget.isVisible() for widget in old) and table.rows == []
+
+
 def test_report_table_gives_wrapped_reasons_their_full_height_at_the_smallest_window(app, qtbot):
     page, column = _page()
     qtbot.addWidget(page)

@@ -12,7 +12,7 @@ slot.
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QProgressBar, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QProgressBar, QVBoxLayout, QWidget
 
 from core import theme
 from core.jobs import DONE
@@ -60,9 +60,6 @@ class BatteryPage(QWidget):
         col.setContentsMargins(0, theme.SPACE[3], 0, 0)
         col.setSpacing(theme.SPACE[2])
         self.table = ReportTable(list(texts.HEADERS.values()))
-        # The shared table picks its columns from its own width; its width must not follow its content, or hiding a
-        # column changes the width again and the two chase each other (stack overflow). TODO: drop when core fixes it.
-        self.table.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         col.addWidget(self.table)
         self.limited = LimitedNote()
         self.limited.hide()

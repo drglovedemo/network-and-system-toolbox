@@ -43,6 +43,11 @@ def programs_dir() -> Path:
     return data_dir() / 'programs'
 
 
+def cache_dir() -> Path:
+    """Small files the app makes again whenever needed (the drop-down arrow drawn in the current mode's colour)."""
+    return data_dir() / 'cache'
+
+
 def code_dir() -> Path:
     """The folder with the app's code (the project folder now; inside the packaged app later). Read-only: only used
     to find the tests for Settings → Advanced → Run tests."""

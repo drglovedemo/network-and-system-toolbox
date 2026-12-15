@@ -11,7 +11,7 @@ Nothing here keeps a colour: badges and strips paint with the active mode, so a 
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QHBoxLayout, QProgressBar, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QProgressBar, QVBoxLayout, QWidget
 
 from core import theme
 from core.jobs import DONE
@@ -41,9 +41,6 @@ class DriveBlock(QWidget):
         head.addWidget(self.kind, 1, Qt.AlignmentFlag.AlignBottom)
         col.addLayout(head)
         self.table = ReportTable(list(texts.HEADERS.values()))
-        # The shared table picks its columns from its own width; its width must not follow its content, or hiding a
-        # column changes the width again and the two chase each other (stack overflow). TODO: drop when core fixes it.
-        self.table.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         for check in drive.checks:
             self.table.add_row(check.status, check.name, check.result, check.healthy, check.reasons, check.scale,
                                ' '.join(check.reasons))
