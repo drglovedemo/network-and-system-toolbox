@@ -156,10 +156,6 @@ ADVICE_ALL_GOOD = ('If it still feels slow, it may be one website, one program o
                    'Check again when it happens.')
 ADVICE_NO_SPEED = 'To compare the speed too, install librespeed-cli on the Speed test page, then check again.'
 ADVICE_SPEED_FAILED = 'Check again in a moment to measure the speed too.'
-ADVICE_ALL_GOOD_UNCHECKED = ('No problem found: the connection, the internet and DNS work; your router could not be checked (see '
-                      'below). {speed}')
-ALL_GOOD_NO_SPEED_UNCHECKED = ('No problem found in the connection, the internet and DNS; your router could not be '
-                               'checked (see below). The speed was not measured.')
-NOTHING_CHECKED = 'Check again; if it keeps failing, the reasons below say what the computer would not tell.'
+ADVICE_NOTHING_CHECKED = 'Check again; if it keeps failing, the reasons below say what the computer would not tell.'
 
 language.register(__name__)

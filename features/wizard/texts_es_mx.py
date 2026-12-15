@@ -150,8 +150,4 @@ ADVICE_ALL_GOOD = ('Si aun así se siente lento, puede ser un sitio, un programa
                    'Vuelve a revisar cuando pase.')
 ADVICE_NO_SPEED = 'Para comparar también la velocidad, instala librespeed-cli en la página Prueba de velocidad y vuelve a revisar.'
 ADVICE_SPEED_FAILED = 'Vuelve a revisar en un momento para medir también la velocidad.'
-ADVICE_ALL_GOOD_UNCHECKED = ('No se encontró ningún problema: la conexión, internet y el DNS funcionan; no se pudo revisar tu '
-                      'router (ve abajo). {speed}')
-ALL_GOOD_NO_SPEED_UNCHECKED = ('No se encontró ningún problema en la conexión, internet y el DNS; no se pudo revisar tu '
-                               'router (ve abajo). No se midió la velocidad.')
-NOTHING_CHECKED = 'Vuelve a revisar; si sigue fallando, los motivos de abajo dicen qué no indicó la computadora.'
+ADVICE_NOTHING_CHECKED = 'Vuelve a revisar; si sigue fallando, los motivos de abajo dicen qué no indicó la computadora.'
