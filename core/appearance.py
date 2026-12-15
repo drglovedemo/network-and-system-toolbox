@@ -11,8 +11,7 @@ No OS calls here: the OS scheme comes from Qt's style hints (``Qt.ColorScheme.Un
 """
 from __future__ import annotations
 
-from PySide6.QtCore import QObject, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtWidgets import QApplication, QProxyStyle, QPushButton, QStyle, QStyleFactory
 
 from . import theme
@@ -38,41 +37,22 @@ def os_scheme(app=None) -> str | None:
 
 
 class AppStyle(QProxyStyle):
-    """Fusion with the design's keyboard focus: the ring is drawn OUTSIDE buttons, 2 px wide with a 2 px gap, by a
-    QFocusFrame (``core.widgets.FocusRing``) that this style sizes and paints. Buttons draw no focus rectangle of
-    their own (the ring does it); colours are read from the tokens while painting, so the ring follows the mode."""
+    """Fusion, with buttons drawing no focus rectangle of their own: keyboard focus is the ring OUTSIDE the button
+    (``core.widgets.FocusRing``, 2 px wide with a 2 px gap, shown only after a key press)."""
 
     def __init__(self):
         super().__init__(QStyleFactory.create('Fusion'))
 
-    def pixelMetric(self, metric, option=None, widget=None):
-        if metric in (QStyle.PixelMetric.PM_FocusFrameHMargin, QStyle.PixelMetric.PM_FocusFrameVMargin):
-            return theme.FOCUS_RING['width'] + theme.FOCUS_RING['gap']
-        return super().pixelMetric(metric, option, widget)
-
-    def drawControl(self, element, option, painter, widget=None):
-        if element == QStyle.ControlElement.CE_FocusFrame:
-            ring = theme.FOCUS_RING
-            pen = QPen(QColor(theme.COLOURS[ring['colour']]), ring['width'])
-            painter.save()
-            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-            painter.setPen(pen)
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            half = ring['width'] / 2
-            painter.drawRoundedRect(QRectF(option.rect).adjusted(half, half, -half, -half), ring['radius'],
-                                    ring['radius'])
-            painter.restore()
-            return
-        super().drawControl(element, option, painter, widget)
-
     def drawPrimitive(self, element, option, painter, widget=None):
         if element == QStyle.PrimitiveElement.PE_FrameFocusRect and isinstance(widget, QPushButton):
-            return                                  # the outer ring shows button focus
+            return
         super().drawPrimitive(element, option, painter, widget)
 
 
 class ThemeManager(QObject):
     theme_changed = Signal(str)                     # the new mode: 'light' or 'dark'
+    choice_changed = Signal(str)                    # a new saved choice (system / light / dark), even if the mode stays
+    os_changed = Signal()                           # Windows / macOS switched while the app is open
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -124,6 +104,7 @@ class ThemeManager(QObject):
         choice = clean(choice)
         self.store().set(SETTING, choice)
         self.apply()
+        self.choice_changed.emit(choice)
 
     def apply(self, force: bool = False) -> None:
         if self._applying:
@@ -159,8 +140,11 @@ class ThemeManager(QObject):
             pass
 
     def _os_changed(self, _scheme=None) -> None:
-        if not self._applying and self.choice() == 'system':
+        if self._applying:
+            return
+        if self.choice() == 'system':
             self.apply()
+        self.os_changed.emit()
 
 
 _manager: ThemeManager | None = None

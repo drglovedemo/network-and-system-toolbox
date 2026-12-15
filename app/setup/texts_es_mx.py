@@ -11,7 +11,7 @@ APPEARANCE_HEADING = 'Elige cómo se ve'
 APPEARANCE_NAMES = {'system': 'Sistema', 'light': 'Claro', 'dark': 'Oscuro'}
 APPEARANCE_SYSTEM = {'windows': 'Sigue la configuración de Windows (ahora: {mode}).',
                      'mac': 'Sigue la configuración de macOS (ahora: {mode}).',
-                     'unknown': 'No se puede leer la configuración del sistema; se usa Claro.'}
+                     'unknown': 'No se puede leer la configuración del sistema, así que se usa Claro.'}
 APPEARANCE_LIGHT = 'Páginas claras, barra lateral oscura.'
 APPEARANCE_DARK = 'Páginas y barra lateral oscuras.'
 APPEARANCE_MODE = {'light': 'claro', 'dark': 'oscuro'}

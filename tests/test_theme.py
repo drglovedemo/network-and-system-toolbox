@@ -300,31 +300,106 @@ def test_appearance_in_settings_saves_and_applies_at_once(ctx, qtbot, in_languag
     assert theme.MODE == 'light' and not page.appearance_hint.isHidden()
 
 
-def test_focus_ring_follows_keyboard_focus_and_survives_its_window_closing(app, qtbot):
+def _key(widget):
+    from PySide6.QtCore import QEvent
+    from PySide6.QtGui import QKeyEvent
+    QApplication.sendEvent(widget, QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Tab, Qt.KeyboardModifier.NoModifier))
+
+
+def _focus(widget, reason=Qt.FocusReason.TabFocusReason, kind='in'):
     from PySide6.QtCore import QEvent
     from PySide6.QtGui import QFocusEvent
+    event = QEvent.Type.FocusIn if kind == 'in' else QEvent.Type.FocusOut
+    QApplication.sendEvent(widget, QFocusEvent(event, reason))
+
+
+def _click(widget):
+    from PySide6.QtCore import QEvent, QPointF
+    from PySide6.QtGui import QMouseEvent
+    QApplication.sendEvent(widget, QMouseEvent(QEvent.Type.MouseButtonPress, QPointF(2, 2), QPointF(2, 2),
+                                               Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton,
+                                               Qt.KeyboardModifier.NoModifier))
+
+
+def test_focus_ring_shows_only_after_a_key_and_survives_its_window_closing(app, qtbot):
+    from PySide6.QtCore import QEvent
     from PySide6.QtWidgets import QHBoxLayout
     from core import widgets
     holder = QWidget()
     row = QHBoxLayout(holder)
+    row.setContentsMargins(0, 0, 0, 0)                           # the button touches its parent's edge
     first, second = widgets.button('One'), widgets.button('Two', 'primary')
     row.addWidget(first)
     row.addWidget(second)
-    holder.show()
-    QApplication.sendEvent(first, QFocusEvent(QEvent.Type.FocusIn, Qt.FocusReason.TabFocusReason))
-    assert widgets._live_ring().widget() is first
-    QApplication.sendEvent(first, QFocusEvent(QEvent.Type.FocusOut, Qt.FocusReason.TabFocusReason))
-    assert widgets._live_ring().widget() is None
-    QApplication.sendEvent(second, QFocusEvent(QEvent.Type.FocusIn, Qt.FocusReason.MouseFocusReason))
-    assert widgets._live_ring().widget() is None                 # a click shows no ring
-    QApplication.sendEvent(second, QFocusEvent(QEvent.Type.FocusIn, Qt.FocusReason.TabFocusReason))
-    holder.deleteLater()                                         # the ring lives in this window and goes with it
+    window = QWidget()
+    outer = QHBoxLayout(window)
+    outer.addWidget(holder)
+    window.show()
+    QApplication.processEvents()
+    _click(second)                                               # mouse user: no ring, whatever the focus reason
+    _focus(first, Qt.FocusReason.OtherFocusReason)
+    assert widgets._live_ring() is None or widgets._live_ring().isHidden()
+    _key(first)
+    _focus(first)
+    ring = widgets._live_ring()
+    assert ring.target is first and not ring.isHidden()
+    assert ring.parentWidget() is window                         # drawn in the window: the holder can't cut it
+    out = theme.FOCUS_RING['width'] + theme.FOCUS_RING['gap']
+    assert ring.geometry().left() == first.mapTo(window, first.rect().topLeft()).x() - out
+    _focus(first, kind='out')
+    assert ring.isHidden()
+    _focus(second)
+    assert ring.target is second
+    _click(second)                                               # a click hides it
+    assert ring.isHidden()
+    _key(second)
+    _focus(second)
+    window.deleteLater()                                         # the ring lives in this window and goes with it
     QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)
     assert widgets._live_ring() is None
-    box = QWidget()                                              # the ring only follows buttons inside a window
+    box = QWidget()
     qtbot.addWidget(box)
     other = widgets.button('Three')
     QHBoxLayout(box).addWidget(other)
-    QApplication.sendEvent(other, QFocusEvent(QEvent.Type.FocusOut, Qt.FocusReason.TabFocusReason))   # no crash
-    QApplication.sendEvent(other, QFocusEvent(QEvent.Type.FocusIn, Qt.FocusReason.TabFocusReason))
-    assert widgets._live_ring().widget() is other
+    box.show()
+    _focus(other, kind='out')                                    # no crash
+    _key(other)
+    _focus(other)
+    assert widgets._live_ring().target is other
+
+
+def test_sidebar_rows_take_focus_by_tab_only(ctx, qtbot):
+    from app.window import MainWindow
+    window = MainWindow(ctx)
+    qtbot.addWidget(window)
+    assert all(b.focusPolicy() == Qt.FocusPolicy.TabFocus for b in window.nav.values())
+    assert ':checked:focus' in theme.build_qss()                 # focus keeps the selected marker
+    window.close()
+
+
+def test_settings_appearance_follows_a_choice_made_elsewhere(ctx, qtbot):
+    from app.settings_page import SettingsPage
+    page = SettingsPage(ctx)
+    qtbot.addWidget(page)
+    seen = []
+    ctx.theme.theme_changed.connect(seen.append)
+    try:
+        ctx.theme.set_choice('light')                            # e.g. Run setup again: same mode, new choice
+        assert page.appearance.currentData() == 'light' and page.appearance_hint.isHidden()
+        ctx.theme.set_choice('dark')
+        assert page.appearance.currentData() == 'dark' and seen == ['dark']
+    finally:
+        ctx.theme.theme_changed.disconnect(seen.append)
+
+
+def test_small_shared_details(app, in_language):
+    from core import texts, widgets
+    strip = widgets.RangeStrip(0, 200, 0, 80, unit='ms')
+    strip.set_value(24, Status.GOOD)
+    assert '24 ms' in strip.toolTip() and '0 – 80 ms' in strip.toolTip() and '200 ms' in strip.toolTip()
+    assert texts.HEALTHY == ('ideal' if in_language == 'es-MX' else 'healthy')
+    assert widgets.chart_font().pixelSize() == theme.TYPE['axis'][0] == 12
+    icon_button = widgets.button('Copy report', icon='copy')
+    assert icon_button.accessibleName() == 'Copy report'
+    assert theme.contrast(theme.LIGHT_COLOURS['range_band'], theme.LIGHT_COLOURS['range_track']) >= 3
+    assert theme.contrast(theme.DARK_COLOURS['range_band'], theme.DARK_COLOURS['range_track']) >= 3

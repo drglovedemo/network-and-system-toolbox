@@ -96,7 +96,7 @@ core/
                                 (theme_changed signal), AppStyle (Fusion + the focus ring outside buttons)
   assets/fonts/, assets/icons/  IBM Plex Sans/Mono TTFs + OFL.txt; Lucide SVGs + LICENSE (packaged)
   widgets.py                    label/button/rule helpers, Icon + themed_icon (tinted at paint time), StatusBadge (shape +
-                                word), VerdictHeader, RangeStrip, LimitedNote, Meter, FocusRing, the 100 ms hover fade,
+                                word), VerdictHeader, RangeStrip, LimitedNote, PageState, split_verdict, Meter, FocusRing, the 100 ms hover fade,
                                 scrolling_page(), tidy_table(), style_chart()
   context.py                    Context(settings, jobs, platform, theme): what every tool page gets
   language.py                   English / Spanish (Mexico) switching (copied from Audio Multitool)
@@ -153,7 +153,7 @@ features/startup_apps/          Startup apps (130, M9): read() = Snapshot (verdi
                                 page: Refresh, filter, startup table and background table
 tests/                          app, language, versions, version_tag, package, releases, core, jobs, history, install,
                                 verdict, theme (tokens, fonts, icons, live light / dark switch, every page in both
-                                modes); platform tests: test_platform, _network_, _probes, _routes, _connections_,
+                                modes), widgets (verdict header, page states, verdict split); platform tests: test_platform, _network_, _probes, _routes, _connections_,
                                 _wifi_, _lan_ (M7), _disk_, _battery_ (M8), _storage_, _startup_ (M9);
                                 test_checks_ping / _dns / _speed / _wifi (core.checks; the tools' tests import their fakes)
 DESIGN.md                       the design spec (redesign v.0.10.0): brief, tokens, components, Appearance setting
@@ -315,7 +315,8 @@ sizes in px. Status = tinted badge + shape (circle, triangle, octagon, dashed ci
 - **Shell:** sidebar 228 px, Overview and Slow internet on top, groups Network and This computer, 28 px rows, Settings
   at the bottom; selected = accent tint + 3 px marker + white semibold text in both modes. Fits a 720 px window.
 - **Buttons:** one primary per page; secondary steps fill AND edge on hover and press (100 ms fade in three steps via
-  `hin` / `hout`); keyboard focus = a 2 px ring 2 px outside the button (`FocusRing` + `AppStyle`).
+  `hin` / `hout`); keyboard focus = a 2 px ring 2 px outside the button (`FocusRing`, drawn in the window, shown only
+  after a key press: `InputTracker`); sidebar rows take focus by Tab only.
 - No gradients, glow, glass, shadows, dials, emoji or glyph icons, made-up scores, cards around sections.
 - The app icon is a pulse line drawn in code (light-mode colours for the desktop icon). The tool pages move to the new
   components page by page in v.0.10.0 (old pages still use the legacy names and look partly old until then).
