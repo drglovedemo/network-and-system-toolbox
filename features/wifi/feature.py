@@ -2,7 +2,7 @@
 verdict first. Network names and hardware addresses are never read; one scan only when Scan is clicked.
 """
 ID = 'wifi'
-ORDER = 25
+ORDER = 75
 
 
 def title() -> str:

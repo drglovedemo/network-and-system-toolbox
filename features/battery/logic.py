@@ -1,0 +1,139 @@
+"""Battery, the part without Qt: the battery's health as a plain verdict, with the numbers underneath.
+
+Health = what the battery holds when full now ÷ what it held when new (``platform.battery()``: Windows asks the battery
+driver, a Mac ``ioreg``; on a Mac the system's own "Maximum Capacity" is used when it gives one, so the app shows the
+same number as System Settings). The system's own condition ("Service Recommended") is never ignored: it makes the
+verdict at least a warning. A computer without a battery is a plain "Limited" fact, not a problem. Nothing is saved.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from core.platform import BATTERY_SERVICE, BATTERY_WORN, NO_BATTERY, NOT_SUPPORTED, BatteryInfo, Unavailable
+from core.verdict import RANK, Status, Verdict
+
+from . import texts
+
+# Thresholds, % of the original capacity. Laptop makers count a battery as worn below 80 % (Apple rates its batteries
+# to keep 80 % for their rated cycles and its "Service Recommended" usually appears there; Windows laptop makers'
+# warranties use the same line). Below 60 % a day's use is gone by early afternoon: replace it.
+GOOD_FROM = 80
+CRITICAL_BELOW = 60
+
+
+@dataclass(frozen=True)
+class Row:
+    key: str                    # a key of ``texts.NAMES``
+    value: str                  # the number in words ('92 %', '312', '2 h 15 min', 'Not reported')
+    detail: str                 # the dim line under it
+    percent: float | None = None            # for the bar (health and charge), None = no bar
+    status: Status | None = None            # a badge (health only), None = no badge
+
+
+@dataclass(frozen=True)
+class Report:
+    verdict: Verdict
+    note: str                   # why something is missing ('' when nothing is)
+    rows: tuple[Row, ...]       # empty on a computer without a battery
+
+
+def health(info: BatteryInfo) -> float | None:
+    """% of the original capacity: the system's own figure when it shows one, else full ÷ design; None when unknown."""
+    if info.os_health is not None:
+        return info.os_health
+    if info.design_capacity and info.full_capacity:
+        return 100.0 * info.full_capacity / info.design_capacity
+    return None
+
+
+def whole(percent: float) -> int:
+    """A percentage as a whole number, halves rounded up (91.5 → 92)."""
+    return int(percent + 0.5)
+
+
+def status_of(percent: float | None, condition: str) -> Status:
+    """GOOD / WARNING / CRITICAL from the % of the original capacity and the system's own condition."""
+    found = Status.LIMITED
+    if percent is not None:
+        shown = whole(percent)
+        found = Status.GOOD if shown >= GOOD_FROM else Status.WARNING if shown >= CRITICAL_BELOW else Status.CRITICAL
+    if condition in (BATTERY_WORN, BATTERY_SERVICE) and RANK[found] < RANK[Status.WARNING]:
+        found = Status.WARNING
+    return found
+
+
+def duration(seconds: int) -> str:
+    minutes = max(1, round(seconds / 60))
+    if minutes < 60:
+        return texts.MINUTES.format(minutes)
+    return texts.HOURS_MINUTES.format(hours=minutes // 60, minutes=minutes % 60)
+
+
+def _verdict(info: BatteryInfo, percent: float | None, status: Status) -> Verdict:
+    shown = min(100, whole(percent)) if percent is not None else None
+    if info.condition == BATTERY_SERVICE:
+        text = texts.OS_SERVICE.format(percent=shown) if shown is not None else texts.OS_SERVICE_NO_NUMBER
+        return Verdict(status, text)
+    if shown is None:
+        return Verdict(status, texts.HEALTH_UNKNOWN)
+    if status == Status.CRITICAL:
+        return Verdict(status, texts.WORN_OUT.format(percent=shown))
+    if status == Status.WARNING:
+        if shown >= GOOD_FROM:                              # only the system's own condition says worn
+            return Verdict(status, texts.OS_WORN.format(percent=shown))
+        return Verdict(status, texts.WORN.format(percent=shown))
+    return Verdict(status, texts.HEALTHY.format(percent=shown))
+
+
+def _health_row(info: BatteryInfo, percent: float | None, status: Status) -> Row:
+    lines = []
+    if info.design_capacity and info.full_capacity:
+        numbers = {'full': f'{info.full_capacity:,}', 'design': f'{info.design_capacity:,}', 'unit': info.unit}
+        lines.append((texts.HOLDS if info.unit else texts.HOLDS_RELATIVE).format(**numbers))
+    if info.os_health is not None:
+        lines.append(texts.SYSTEM_SHOWS.format(percent=whole(info.os_health)))
+    if info.condition in texts.SYSTEM_SAYS:
+        lines.append(texts.SYSTEM_SAYS[info.condition])
+    value = texts.PERCENT.format(percent=whole(percent)) if percent is not None else texts.NOT_REPORTED
+    return Row('health', value, ' '.join(lines), min(100.0, percent) if percent is not None else None, status)
+
+
+def _charge_rows(info: BatteryInfo) -> tuple[Row, ...]:
+    cycles = Row('cycles', f'{info.cycles:,}' if info.cycles is not None else texts.NOT_REPORTED,
+                 texts.CYCLES_NOTE if info.cycles is not None else texts.CYCLES_UNKNOWN)
+    if info.plugged:
+        state = (texts.PLUGGED_CHARGING if info.charging else
+                 texts.PLUGGED_NOT_CHARGING if info.charging is False else texts.PLUGGED)
+    else:
+        state = texts.ON_BATTERY if info.plugged is False else ''
+    charge = Row('charge', texts.PERCENT.format(percent=whole(info.percent)) if info.percent is not None
+                 else texts.NOT_REPORTED, state, info.percent)
+    if info.seconds_left:
+        time = Row('time', duration(info.seconds_left), texts.TIME_ESTIMATE)
+    else:
+        time = Row('time', texts.NOT_REPORTED, texts.TIME_PLUGGED if info.plugged else texts.TIME_NONE)
+    return cycles, charge, time
+
+
+def judge(answer) -> Report:
+    """``platform.battery()``'s answer (a BatteryInfo or Unavailable) → verdict, note and rows."""
+    if isinstance(answer, Unavailable):
+        if answer.reason == NO_BATTERY:
+            return Report(Verdict(Status.LIMITED, texts.NO_BATTERY), texts.NO_BATTERY_NOTE, ())
+        reasons = texts.UNREADABLE_REASONS
+        return Report(Verdict(Status.LIMITED, texts.UNREADABLE), reasons.get(answer.reason, reasons[NOT_SUPPORTED]),
+                      ())
+    percent = health(answer)
+    status = status_of(percent, answer.condition)
+    note = ''
+    if percent is None and answer.condition != BATTERY_SERVICE:
+        reason = answer.details.reason if answer.details else NOT_SUPPORTED
+        note = texts.REASONS.get(reason, texts.REASONS[NOT_SUPPORTED])
+    rows = (_health_row(answer, percent, status),) + _charge_rows(answer)
+    return Report(_verdict(answer, percent, status), note, rows)
+
+
+def read(platform) -> Report:
+    """Ask the computer (slow on a Mac: two programs run) and judge the answer. Runs as a background job."""
+    return judge(platform.battery())
+

@@ -317,6 +317,12 @@ class MacPlatform(BasePlatform):
         text = self._airport_text()
         return text if isinstance(text, Unavailable) else parse_airport_scan(text)
 
+    # ----- M8 Battery: see battery_mac.py -----
+
+    def battery(self):
+        from . import battery_mac
+        return battery_mac.battery(self)
+
     def gpus(self):
         program = self.find_program('ioreg')
         if program is None:
