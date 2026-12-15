@@ -6,11 +6,11 @@ PHASE_MESSAGES = {'ping': 'Midiendo el retraso…', 'download': 'Midiendo la des
                   'upload': 'Midiendo la subida…'}
 PROGRESS_MESSAGES = {'ping': 'Midiendo el retraso…', 'download': 'Midiendo la descarga… {speed} Mbps',
                      'upload': 'Midiendo la subida… {speed} Mbps'}
-NOTHING_MEASURED = ('La prueba terminó pero no midió nada. Revisa que estés conectado a internet e inténtalo de '
+NOTHING_MEASURED = ('La prueba terminó pero no midió nada. Revisa que haya conexión a internet e inténtalo de '
                     'nuevo.')
 UNKNOWN_SERVER = 'servidor desconocido'
 NO_DETAIL = 'el programa se detuvo con el código {code}'
-TEST_FAILED = ('La prueba de velocidad no pudo terminar. Revisa que estés conectado a internet e inténtalo de nuevo. '
+TEST_FAILED = ('La prueba de velocidad no pudo terminar. Revisa que haya conexión a internet e inténtalo de nuevo. '
                '({detail})')
 
 AND = 'y'
@@ -26,7 +26,7 @@ FINE_BUT = 'Tu conexión está bien para {good}, pero no para {bad}.'
 TOO_SLOW = ('Tu conexión es demasiado lenta, incluso para navegar y el correo. Reinicia tu router; si sigue así de '
             'lenta, contacta a tu proveedor de internet.')
 DETAIL = '{activity}: {problems}.'
-SHORT_DOWNLOAD = 'la descarga es de {have} Mbps y necesita {need}'
-SHORT_UPLOAD = 'la subida es de {have} Mbps y necesita {need}'
-SHORT_PING = 'el ping es de {have} ms y debería ser menor de {need}'
-SHORT_JITTER = 'la variación (jitter) es de {have} ms y debería ser menor de {need}'
+SHORT_DOWNLOAD = 'la descarga es de {have} Mbps pero necesita {need}'
+SHORT_UPLOAD = 'la subida es de {have} Mbps pero necesita {need}'
+SHORT_PING = 'el retraso (ping) es de {have} ms y debería ser menor de {need}'
+SHORT_JITTER = 'la variación del retraso (jitter) es de {have} ms y debería ser menor de {need}'

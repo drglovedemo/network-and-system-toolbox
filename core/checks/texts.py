@@ -27,9 +27,9 @@ FINE_FOR_ALL = 'Your connection is fine for {good}.'
 FINE_BUT = 'Your connection is fine for {good}, but not for {bad}.'
 TOO_SLOW = 'Your connection is too slow, even for browsing and email. Restart your router; if it stays this slow, contact your internet provider.'
 DETAIL = '{activity}: {problems}.'
-SHORT_DOWNLOAD = 'download is {have} Mbps, it needs {need}'
-SHORT_UPLOAD = 'upload is {have} Mbps, it needs {need}'
-SHORT_PING = 'ping is {have} ms, it should be under {need}'
-SHORT_JITTER = 'jitter is {have} ms, it should be under {need}'
+SHORT_DOWNLOAD = 'download is {have} Mbps but needs {need}'
+SHORT_UPLOAD = 'upload is {have} Mbps but needs {need}'
+SHORT_PING = 'the delay (ping) is {have} ms, it should be under {need}'
+SHORT_JITTER = 'the delay varies by {have} ms (jitter), it should be under {need}'
 
 language.register(__name__)

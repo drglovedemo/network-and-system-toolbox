@@ -4,7 +4,7 @@ TITLE = 'Prueba de velocidad'
 JOB_TITLE = 'Prueba de velocidad'
 
 
-LIST_FAILED = 'No se pudo cargar la lista de servidores. Revisa que estés conectado a internet. ({detail})'
+LIST_FAILED = 'No se pudo cargar la lista de servidores. Revisa que haya conexión a internet. ({detail})'
 TEST_CANCELLED = 'Prueba cancelada. No se guardó nada.'
 
 START = 'Iniciar prueba'
@@ -15,15 +15,15 @@ SAVE_FAILED = 'No se pudo guardar el resultado en el historial. {detail}'
 LIMITED_TITLE = 'La prueba de velocidad todavía no está disponible'
 ROW_DOWNLOAD = 'Descarga'
 ROW_UPLOAD = 'Subida'
-ROW_PING = 'Ping'
-ROW_JITTER = 'Jitter'
+ROW_PING = 'Ping (retraso)'
+ROW_JITTER = 'Jitter (variación del retraso)'
 ROW_SERVER = 'Servidor'
 ROW_CONNECTION = 'Conexión'
-ROW_WHEN = 'Probado'
+ROW_WHEN = 'Fecha de la prueba'
 MBPS = '{value} Mbps'
 MS = '{value} ms'
 NOT_MEASURED = '–'
-CONNECTION_KINDS = {'wifi': 'Wi-Fi', 'wired': 'cable', 'other': 'otra (VPN o móvil)', 'unknown': 'desconocida'}
+CONNECTION_KINDS = {'wifi': 'Wi-Fi', 'wired': 'cable', 'other': 'otra (VPN o datos del celular)', 'unknown': 'desconocida'}
 UNDER_REPORT_NOTE = ('En conexiones rápidas (desde unos 400 Mbps) esta prueba puede mostrar alrededor de un 10 % '
                      'menos que una prueba en el navegador con el mismo servidor: los servidores de prueba y el '
                      'programa tienen límites propios. Si el resultado está claramente por debajo de lo que promete '

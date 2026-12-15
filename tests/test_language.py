@@ -1,8 +1,10 @@
 """Every text the owner sees has a Spanish (Mexico) version with the same {fields}."""
 from __future__ import annotations
 
+import ast
 import importlib
 import string
+from pathlib import Path
 
 import pytest
 
@@ -52,6 +54,22 @@ def test_every_texts_module_is_checked():
     for name in TEXT_MODULES:
         importlib.import_module(name)
     assert set(language.registered()) == set(TEXT_MODULES)
+
+
+@pytest.mark.parametrize('name', TEXT_MODULES)
+def test_no_text_is_assigned_twice_in_a_texts_file(name):
+    """A second assignment of the same name silently replaces the first (a bad paste once hid a wizard verdict)."""
+    root = Path(__file__).resolve().parent.parent
+    base = root.joinpath(*name.split('.'))
+    for path in (base.with_suffix('.py'), base.with_name(base.name + '_es_mx.py')):
+        seen: dict[str, int] = {}
+        for node in ast.parse(path.read_text(encoding='utf-8')).body:
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) else []
+            for target in targets:
+                if isinstance(target, ast.Name):
+                    assert target.id not in seen, \
+                        f'{path.name}: {target.id} is assigned on line {seen[target.id]} and again on line {node.lineno}'
+                    seen[target.id] = node.lineno
 
 
 def test_switching_language_changes_and_restores_texts():

@@ -23,12 +23,12 @@ PROGRAM_PURPOSE = {
 }
 PROGRAM_SOURCE = {
     'nvidia-smi': 'Viene con el controlador de gráficos de NVIDIA. No hay nada que instalar aquí.',
-    'librespeed-cli': 'Programa gratuito del proyecto LibreSpeed. Instalar descarga la versión {version} ({size}) de '
+    'librespeed-cli': 'Programa gratuito del proyecto LibreSpeed. Al instalar, se descarga la versión {version} ({size}) de '
                       '{publisher} solo en la carpeta propia de esta app: no se instala nada en el sistema y no se '
                       'necesitan permisos de administrador.',
     'smartctl': 'Opcional, parte de smartmontools. Esta app no lo instala; con Homebrew, escribe '
-                '“brew install smartmontools” en Terminal. Sin él, Salud de discos solo muestra el indicador de '
-                'salud de la propia Mac.',
+                '“brew install smartmontools” en Terminal. Sin él, Salud de discos solo muestra el estado de '
+                'salud que da la propia Mac.',
 }
 
 INSTALL_JOB = 'Instalando {program}'

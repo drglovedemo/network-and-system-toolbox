@@ -255,3 +255,11 @@ def test_mac_charge_from_ioreg_when_psutil_sees_nothing(fake_ps):
     info = system.battery()
     assert info.percent == 77.0 and info.plugged is True and info.full_capacity == 4335
 
+
+
+@pytest.mark.parametrize('text', [IOREG_HEALTHY[:90], '<?xml version="1.0"?><plist><array><dict><key>', ''])
+def test_mac_cut_off_ioreg_keeps_the_charge_and_does_not_crash(fake_ps, text):
+    system, _ = mac(on_battery(fake_ps), text, power())
+    info = system.battery()
+    assert info.percent == 76.0 and info.design_capacity is None and info.condition == BATTERY_NORMAL
+    assert info.details == Unavailable(NOT_SUPPORTED)

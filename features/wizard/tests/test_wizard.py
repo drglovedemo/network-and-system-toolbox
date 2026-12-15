@@ -507,3 +507,15 @@ def test_without_earlier_tests_the_verdict_says_what_the_speed_is_good_for(fake_
     result, _, _, _ = wizard(fake_ps, tmp_path)
     assert result.verdict.status == Status.GOOD and 'fine for browsing and email' in result.verdict.text
     assert 'Not enough earlier tests over cable' in by_key(result)['speed'].value
+
+
+def test_only_the_connection_can_be_judged_says_so_and_what_to_do(in_language):
+    """Regression: this branch used a missing ADVICE_NOTHING_CHECKED text and the verdict showed the advice."""
+    checks = {'link': logic.Check('link', logic.DONE, logic.Verdict(Status.GOOD, 'Connected.')),
+              'router': logic.Check('router', logic.DONE, logic.Verdict(Status.LIMITED, 'No answer.')),
+              'internet': logic.Check('internet', logic.DONE, logic.Verdict(Status.LIMITED, 'No answer.'))}
+    result = logic.conclude(checks, None, [], None)
+    assert result.verdict == logic.Verdict(Status.LIMITED, texts.NOTHING_CHECKED)
+    assert result.advice == texts.ADVICE_NOTHING_CHECKED
+    assert result.verdict.text and result.advice and result.verdict.text != result.advice
+    assert '{' not in result.verdict.text + result.advice

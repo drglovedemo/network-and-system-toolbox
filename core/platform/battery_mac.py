@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import plistlib
 from dataclasses import replace
+from xml.parsers.expat import ExpatError
 
 from . import (BATTERY_NORMAL, BATTERY_SERVICE, BATTERY_UNKNOWN, BATTERY_WORN, NOT_SUPPORTED, BatteryInfo,
                Unavailable)
@@ -38,7 +39,7 @@ def parse_ioreg(text: str) -> dict | None:
     unreadable."""
     try:
         data = plistlib.loads(text.encode('utf-8'))
-    except (plistlib.InvalidFileException, ValueError, TypeError):
+    except (plistlib.InvalidFileException, ExpatError, ValueError, TypeError):     # a cut-off answer: ExpatError
         return None
     if isinstance(data, dict):
         data = [data]

@@ -23,7 +23,7 @@ Exact versions: `requirements-build.txt`. Each package's own licence text is in 
 **Not part of the app.** librespeed-cli (the speed test helper, LGPL-3.0, from
 https://github.com/librespeed/speedtest-cli) is not in the download. It is fetched from its publisher into the app's
 own folder only when you click **Install**, and it stays under its own licence. nvidia-smi comes with the NVIDIA
-driver and is only detected, never copied. smartctl (part of smartmontools, GPL-2.0-or-later, from
+driver and is only detected, never copied. smartctl (optional; part of smartmontools, GPL-2.0-or-later, from
 https://www.smartmontools.org) is not in the download and the app never downloads or installs it: when you have
 installed it yourself (for example with Homebrew on a Mac), Disk health only runs it as a separate program to read the
 drives' health numbers.

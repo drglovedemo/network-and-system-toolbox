@@ -36,7 +36,7 @@ REASONS = {
 }
 
 CONNECTED = {'wifi': 'Conectada por Wi-Fi.', 'wired': 'Conectada por cable.',
-             'other': 'Conectada por una VPN, un módem móvil u otro tipo de adaptador.',
+             'other': 'Conectada por una VPN, un módem celular u otro tipo de adaptador.',
              'unknown': 'Conectada (no se sabe de qué tipo es la conexión).'}
 ROUTER_AT = 'Router {address}'
 NO_ROUTER_ADDRESS = 'Sin dirección de router'
@@ -58,7 +58,7 @@ NO_ANSWER = 'No responde.'
 DETAIL_LOSS = 'se pierde el {percent} % de los pings'
 DETAIL_SLOW = 'los pings tardan {ms} ms en promedio'
 DETAIL_AND = '{first} y {second}'
-ROUTER_SILENT = 'No responde a los pings. Muchos routers los ignoran, así que esto solo no es un problema.'
+ROUTER_SILENT = 'No responde a los pings. Muchos routers los ignoran, así que esto, por sí solo, no es un problema.'
 ROUTER_SILENT_TYPED = ('No responde a los pings. Muchos routers los ignoran, pero escribiste esta dirección en '
                        'Configuración → Monitor de latencia: revisa que sea la de tu router.')
 
@@ -80,16 +80,16 @@ SPEED_VALUE = 'Descarga {down} Mbps · subida {up} Mbps · ping {ping} ms'
 USUAL_VALUE = 'Normalmente {down} / {up} Mbps ({count} pruebas por {kind} en los últimos 90 días)'
 FEW_TESTS = 'No hay suficientes pruebas anteriores por {kind} para comparar ({count} de {need}).'
 AS_USUAL = 'Más o menos igual de rápida que siempre.'
-BELOW_DOWNLOAD = 'La descarga está como un {percent} % por debajo de lo normal ({usual} Mbps).'
-BELOW_UPLOAD = 'La subida está como un {percent} % por debajo de lo normal ({usual} Mbps).'
-CONNECTION_WORDS = {'wifi': 'Wi-Fi', 'wired': 'cable', 'other': 'una VPN o conexión móvil',
+BELOW_DOWNLOAD = 'La descarga está alrededor de un {percent} % por debajo de lo normal ({usual} Mbps).'
+BELOW_UPLOAD = 'La subida está alrededor de un {percent} % por debajo de lo normal ({usual} Mbps).'
+CONNECTION_WORDS = {'wifi': 'Wi-Fi', 'wired': 'cable', 'other': 'una VPN o conexión celular',
                     'unknown': 'esta conexión'}
 SPEED_NOT_INSTALLED = ('Sin medir: la prueba de velocidad necesita librespeed-cli. Instálalo en la página Prueba de '
                        'velocidad o en Configuración.')
 SPEED_FAILED = 'Sin medir. {detail}'
 HISTORY_FAILED = 'No se pudo comparar con las pruebas anteriores. {detail}'
 
-NOT_CONNECTED = 'No estás conectado a ninguna red, así que no hay internet.'
+NOT_CONNECTED = 'Esta computadora no está conectada a ninguna red, así que no hay internet.'
 ROUTER_DOWN = ('Tu router no responde y no hay internet: el problema está en tu red de casa (el router, su cable o el '
                'Wi-Fi).')
 ROUTER_BAD = 'El problema está en tu red de casa: en el camino a tu router {detail}.'
@@ -123,7 +123,7 @@ ALL_GOOD_NO_SPEED_UNCHECKED = ('No se encontró ningún problema en la conexión
                                'router (ve abajo). No se midió la velocidad.')
 NOTHING_CHECKED = 'La app no pudo revisar lo suficiente para encontrar la causa. Los motivos están en la lista de abajo.'
 
-ADVICE_NOT_CONNECTED = ('Conecta el cable de red o únete a tu red Wi-Fi. Si ya estás conectado y esto sigue, reinicia el '
+ADVICE_NOT_CONNECTED = ('Conecta el cable de red o conéctate a tu red Wi-Fi. Si ya tienes conexión y esto sigue, reinicia el '
                         'router.')
 ADVICE_ROUTER_DOWN = ('Reinicia el router: desconéctalo, espera 30 segundos, vuelve a conectarlo y dale dos minutos. '
                       'Revisa el cable o el Wi-Fi. Si los demás dispositivos funcionan bien, reinicia esta computadora.')
@@ -137,7 +137,7 @@ ADVICE_INTERNET_BAD = ('Vuelve a revisar en un rato. Si sigue pasando, avísale 
 ADVICE_UNSURE = 'Reinicia el router. Si no ayuda, contacta a tu proveedor de internet.'
 ADVICE_DNS_DOWN = ('Reinicia el router (normalmente es el que da el DNS). Si vuelve a pasar, pon un DNS público como '
                    'Cloudflare (1.1.1.1) en la configuración de tu router o de red.')
-ADVICE_DNS_SLOW = 'Considera usar {name} ({address}) como tu DNS, en la configuración de tu router o de red.'
+ADVICE_DNS_SLOW = 'Podrías usar {name} ({address}) como tu DNS, en la configuración de tu router o de red.'
 ADVICE_DNS_DIFFERENT = ('Si tú no pusiste ningún filtro, pon un DNS público como Cloudflare (1.1.1.1) en la '
                         'configuración de tu router o de red.')
 ADVICE_DNS_SLOW_EVERYWHERE = 'Vuelve a revisar en un rato. Si sigue lento, reinicia el router.'
@@ -150,8 +150,4 @@ ADVICE_ALL_GOOD = ('Si aun así se siente lento, puede ser un sitio, un programa
                    'Vuelve a revisar cuando pase.')
 ADVICE_NO_SPEED = 'Para comparar también la velocidad, instala librespeed-cli en la página Prueba de velocidad y vuelve a revisar.'
 ADVICE_SPEED_FAILED = 'Vuelve a revisar en un momento para medir también la velocidad.'
-ADVICE_ALL_GOOD_UNCHECKED = ('No se encontró ningún problema: la conexión, internet y el DNS funcionan; no se pudo revisar tu '
-                      'router (ve abajo). {speed}')
-ALL_GOOD_NO_SPEED_UNCHECKED = ('No se encontró ningún problema en la conexión, internet y el DNS; no se pudo revisar tu '
-                               'router (ve abajo). No se midió la velocidad.')
-NOTHING_CHECKED = 'Vuelve a revisar; si sigue fallando, los motivos de abajo dicen qué no indicó la computadora.'
+ADVICE_NOTHING_CHECKED = 'Vuelve a revisar; si sigue fallando, los motivos de abajo dicen qué no indicó la computadora.'

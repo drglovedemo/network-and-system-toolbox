@@ -206,7 +206,7 @@ def test_a_failing_flag_is_not_hidden_by_missing_numbers():
 
 
 def test_numbers_line():
-    assert logic.numbers(NVME) == ('53 °C · on for 7,901 hours · 9 % of rated life used · 100 % spare left · '
+    assert logic.numbers(NVME) == ('53 °C · on for 7,901 hours · 9 % of expected lifespan used · 100 % spare left · '
                                    '0 data errors · 113 unsafe shutdowns · read by the system')
 
 
@@ -300,7 +300,17 @@ def test_every_finding_reads_in_both_languages(in_language, tmp_path):
         [d.numbers for d in snap.drives] + [d.description for d in snap.drives]
     assert all(text and '{' not in text for text in texts_seen)
     if in_language == 'es-MX':
-        assert snap.drives[0].verdict.text == 'Disco C: se ve sano.'
+        assert snap.drives[0].verdict.text == 'Unidad C: está en buen estado.'
         assert '1,234 errores de datos' in ' '.join(texts_seen)
     else:
         assert 'has had 1,234 data errors' in ' '.join(texts_seen)
+
+
+def test_a_mac_that_gives_no_health_details_is_limited_and_never_failing(in_language):
+    from core.platform import OS_NO_DETAILS, OS_UNKNOWN
+    drive = DriveHealth('disk0', 'APPLE SSD EXAMPLE', 'S0', DRIVE_NVME, os_status=OS_UNKNOWN,
+                        missing=Unavailable(OS_NO_DETAILS))
+    assert logic.judge(drive) == []
+    verdict = logic.verdict_for(drive, [])
+    assert verdict.status == Status.LIMITED
+    assert texts.REASONS[OS_NO_DETAILS] in verdict.text and '{' not in verdict.text

@@ -102,7 +102,7 @@ def test_unknown_router_with_the_internet_down_or_bad():
     router = target('router', [], address=None, reason=NO_GATEWAY)
     assert verdict(router, target('public', [None] * 10)).text == logic.texts.UNSURE_DOWN
     bad = verdict(router, steady('public', 400))
-    assert bad.status == Status.CRITICAL and 'cannot tell' not in bad.text and 'can’t tell' in bad.text
+    assert bad.status == Status.CRITICAL and 'cannot tell' in bad.text
 
 
 def test_no_verdict_until_there_are_enough_pings():

@@ -26,8 +26,8 @@ REACH = {'this_computer': 'only this computer', 'anyone': 'anyone on your networ
          'internet': 'the internet'}
 
 # ----- the verdict -----
-SUMMARY = Plural('1 program uses the network: {connected} connected, {listening} listening, {open} open UDP ports.',
-                 '{count} programs use the network: {connected} connected, {listening} listening, {open} open UDP '
+SUMMARY = Plural('1 program uses the network: {connected} active connections, {listening} listening, {open} open UDP ports.',
+                 '{count} programs use the network: {connected} active connections, {listening} listening, {open} open UDP '
                  'ports.')
 NOTHING = 'No program uses the network at the moment.'
 REASONS = {

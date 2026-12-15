@@ -11,7 +11,7 @@ import pytest
 
 from core import paths, programs
 from core.platform import (DRIVE_HDD, DRIVE_NO_DETAILS, DRIVE_NVME, DRIVE_SSD, NEEDS_ADMIN, NEEDS_SMARTCTL,
-                           NOT_SUPPORTED, OS_FAILING, OS_HEALTHY, OS_UNKNOWN, OS_WARNING, DriveHealth, Unavailable,
+                           NOT_SUPPORTED, OS_FAILING, OS_HEALTHY, OS_NO_DETAILS, OS_UNKNOWN, OS_WARNING, DriveHealth, Unavailable,
                            disks_mac, disks_windows as win)
 from core.platform.common import BasePlatform
 from core.platform.mac import MacPlatform
@@ -219,7 +219,7 @@ def test_mac_reads_the_systems_smart_flag_per_physical_drive(fake_ps):
     assert internal == DriveHealth('disk0', 'APPLE SSD EXAMPLE', 'FAKESERIAL0', DRIVE_NVME, os_status=OS_HEALTHY,
                                    missing=Unavailable(NEEDS_SMARTCTL))
     assert usb.kind == DRIVE_HDD and usb.external and usb.os_status == OS_UNKNOWN
-    assert usb.missing == Unavailable(DRIVE_NO_DETAILS)
+    assert usb.missing == Unavailable(OS_NO_DETAILS)
     assert calls[0][1:] == ['list', '-plist', 'physical']
     assert ['-json', 'SPNVMeDataType', 'SPSerialATADataType'] == calls[1][1:]
 
@@ -265,3 +265,35 @@ def test_homebrews_smartctl_is_found_on_a_mac(fake_ps, monkeypatch):
     system = MacPlatform(ps=fake_ps, which=lambda name: None)
     assert system.program_path('smartctl') == found
     assert paths.programs_dir()                         # the app's own folder is looked at first (empty here)
+
+
+# ----- Mac: a cut-off or odd answer never crashes; "Not Supported" is neutral, never "failing" -----
+
+CUT_OFF = plist({'DeviceIdentifier': 'disk0', 'MediaName': 'APPLE SSD EXAMPLE'})[:70]         # ends mid-tag
+
+
+@pytest.mark.parametrize('text', [CUT_OFF, '<?xml version="1.0"?><plist><dict><key>', '', 'x' * 10, '\x00\x01'])
+def test_a_cut_off_diskutil_answer_is_unreadable_not_a_crash(text):
+    assert disks_mac.parse_whole_disks(text) == [] and disks_mac.parse_disk_info(text) == {}
+
+
+def test_a_mac_whose_disk_list_is_cut_off_is_not_supported(fake_ps):
+    system, _ = mac(fake_ps, listing=CUT_OFF)
+    assert system.drive_health() == Unavailable(NOT_SUPPORTED)
+
+
+def test_a_mac_drive_whose_info_is_cut_off_is_left_out(fake_ps):
+    info = dict(MAC_INFO, disk0=CUT_OFF)
+    system, _ = mac(fake_ps, info=info)
+    assert [d.id for d in system.drive_health()] == ['disk4']
+
+
+@pytest.mark.parametrize('flag', ['Not Supported', 'Not supported', 'not supported', '', None])
+def test_apple_silicon_without_a_smart_flag_gives_no_details_and_is_not_failing(fake_ps, flag):
+    value = {'DeviceIdentifier': 'disk0', 'MediaName': 'APPLE SSD EXAMPLE', 'SolidState': True, 'Internal': True,
+             'BusProtocol': 'Apple Fabric', 'VirtualOrPhysical': 'Physical'}
+    if flag is not None:
+        value['SMARTStatus'] = flag
+    system, _ = mac(fake_ps, info={'disk0': plist(value)}, listing=plist({'WholeDisks': ['disk0']}))
+    drive = system.drive_health()[0]
+    assert drive.os_status == OS_UNKNOWN and drive.missing == Unavailable(OS_NO_DETAILS)

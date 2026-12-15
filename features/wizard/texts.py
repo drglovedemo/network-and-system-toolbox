@@ -96,7 +96,7 @@ SPEED_FAILED = 'Not measured. {detail}'
 HISTORY_FAILED = 'Could not compare with earlier tests. {detail}'
 
 # ----- the verdict: what is wrong and why -----
-NOT_CONNECTED = 'You are not connected to any network, so there is no internet.'
+NOT_CONNECTED = 'This computer is not connected to any network, so there is no internet.'
 ROUTER_DOWN = ('Your router does not answer and there is no internet: the problem is in your home network (the '
                'router, its cable or the Wi-Fi).')
 ROUTER_BAD = 'The problem is in your home network: on the way to your router, {detail}.'
@@ -129,7 +129,7 @@ ALL_GOOD_NO_SPEED_UNCHECKED = ('No problem found in the connection, the internet
 NOTHING_CHECKED = 'The app could not check enough to find the cause. The reasons are in the list below.'
 
 # ----- the verdict: what to do next (the app changes nothing itself) -----
-ADVICE_NOT_CONNECTED = ('Plug in the network cable or join your Wi-Fi network. If you are connected and this stays, '
+ADVICE_NOT_CONNECTED = ('Plug in the network cable or connect to your Wi-Fi network. If you are already connected and this stays, '
                         'restart the router.')
 ADVICE_ROUTER_DOWN = ('Restart the router: unplug it, wait 30 seconds, plug it back in and give it two minutes. Check '
                       'the cable or the Wi-Fi. If other devices work fine, restart this computer.')
@@ -156,10 +156,6 @@ ADVICE_ALL_GOOD = ('If it still feels slow, it may be one website, one program o
                    'Check again when it happens.')
 ADVICE_NO_SPEED = 'To compare the speed too, install librespeed-cli on the Speed test page, then check again.'
 ADVICE_SPEED_FAILED = 'Check again in a moment to measure the speed too.'
-ADVICE_ALL_GOOD_UNCHECKED = ('No problem found: the connection, the internet and DNS work; your router could not be checked (see '
-                      'below). {speed}')
-ALL_GOOD_NO_SPEED_UNCHECKED = ('No problem found in the connection, the internet and DNS; your router could not be '
-                               'checked (see below). The speed was not measured.')
-NOTHING_CHECKED = 'Check again; if it keeps failing, the reasons below say what the computer would not tell.'
+ADVICE_NOTHING_CHECKED = 'Check again; if it keeps failing, the reasons below say what the computer would not tell.'
 
 language.register(__name__)

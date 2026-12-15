@@ -5,7 +5,7 @@ from core.language import Plural
 TITLE = 'Public IP'
 
 # ----- the page -----
-INTRO = ('Shows the address the internet sees you at, whether a VPN looks on, and whether your DNS questions go '
+INTRO = ('Shows the address the internet sees you at, whether a VPN seems to be on, and whether your DNS questions go '
          'through it. Click Check: the app then asks Cloudflare (1.1.1.1) one question over a secure connection. '
          'Cloudflare sees your public IP address, the time and the program name “Health-Multitool”. Nothing is saved.')
 CHECK = 'Check'
@@ -19,8 +19,8 @@ NOT_READ = '–'
 # ----- the rows -----
 COUNTRY = 'Country: {country}'
 WARP_ON = 'Cloudflare WARP is on'
-VPN_ON = 'Looks on'
-VPN_OFF = 'Looks off'
+VPN_ON = 'Seems on'
+VPN_OFF = 'Seems off'
 VPN_UNKNOWN = 'Cannot tell'
 VPN_ON_DETAIL = 'Your internet traffic leaves through a VPN adapter.'
 VPN_WARP_DETAIL = 'Cloudflare says your traffic goes through its WARP tunnel.'
@@ -47,8 +47,8 @@ DNS_LEAK_SHORT = 'These questions leave through your normal connection, not thro
 
 # ----- why the public IP could not be read -----
 FETCH_ERRORS = {
-    'offline': 'Cloudflare could not be reached, so your public IP could not be read. Check that you are online.',
-    'timeout': 'Cloudflare did not answer in time, so your public IP could not be read. Check that you are online.',
+    'offline': 'Cloudflare could not be reached, so your public IP could not be read. Check that your internet works.',
+    'timeout': 'Cloudflare did not answer in time, so your public IP could not be read. Check that your internet works.',
     'secure': ('The secure connection to Cloudflare failed, so your public IP could not be read. A wrong date or time '
                'on this computer, or a filter on the network, can cause this.'),
     'refused': 'Cloudflare refused the question, so your public IP could not be read.',
@@ -57,13 +57,13 @@ FETCH_ERRORS = {
 
 # ----- verdicts -----
 DNS_LEAK = Plural(
-    'A VPN looks on, but this computer asks DNS server {servers} through your normal connection, not through the VPN. '
+    'A VPN seems to be on, but this computer asks DNS server {servers} through your normal connection, not through the VPN. '
     'Your internet provider could see the names of the sites you visit (a DNS leak). Check the VPN’s DNS setting.',
-    'A VPN looks on, but this computer asks DNS servers {servers} through your normal connection, not through the '
+    'A VPN seems to be on, but this computer asks DNS servers {servers} through your normal connection, not through the '
     'VPN. Your internet provider could see the names of the sites you visit (a DNS leak). Check the VPN’s DNS setting.')
-SUMMARY_NO_VPN = 'No VPN looks on. The internet sees you at {ip}.'
-SUMMARY_VPN_GOOD = 'A VPN looks on and your DNS questions go through it. The internet sees you at {ip}.'
-SUMMARY_VPN_UNSURE = 'A VPN looks on, but this check cannot tell where your DNS questions go out. The internet sees you at {ip}.'
+SUMMARY_NO_VPN = 'No VPN seems to be on. The internet sees you at {ip}.'
+SUMMARY_VPN_GOOD = 'A VPN seems to be on and your DNS questions go through it. The internet sees you at {ip}.'
+SUMMARY_VPN_UNSURE = 'A VPN seems to be on, but this check cannot tell where your DNS questions go out. The internet sees you at {ip}.'
 SUMMARY_UNKNOWN = 'This computer does not say whether a VPN is on. The internet sees you at {ip}.'
 
 language.register(__name__)

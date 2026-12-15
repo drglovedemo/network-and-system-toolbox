@@ -37,7 +37,7 @@ PROGRAM_SOURCE = {
                       'administrator rights are needed.',
     'smartctl': 'Optional, part of smartmontools. This app does not install it; with Homebrew, type '
                 '“brew install smartmontools” in Terminal. Without it, Disk health shows only the Mac’s own '
-                'health flag.',
+                'health status.',
 }
 
 # ----- core.install and core.install_widget: installing a helper program -----

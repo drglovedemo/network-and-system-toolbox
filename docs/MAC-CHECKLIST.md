@@ -1,0 +1,201 @@
+# Health Multitool: Mac test checklist
+
+For the owner, on the MacBook, with the **packaged app** (not the source launcher). Everything Mac-specific in the app was
+written from Apple's documentation on a Windows PC and has **never run on a real Mac** except where PROJECT-PLAN.md says
+"checked". This list is what to try, what you should see, and what to send back.
+
+**Which version?** Items are marked **[0.7]** (Wi-Fi, Home devices, the two permission prompts), **[0.8]** (Disk health,
+Battery) or **[0.9]** (Storage, Startup apps). A tool only exists from its version on; test what your build has. **[any]** =
+works in every version.
+
+**Privacy first.** Never paste Wi-Fi names, MAC (hardware) addresses, IP addresses, serial numbers or your Mac user name
+(it is in paths like `/Users/yourname/...`) into GitHub or any public place. Blank them (`xx:xx:xx`, `192.168.x.x`,
+`<name>`) or describe instead ("12 devices"). Photos of the app window are fine if those parts are covered. All Terminal
+commands below only **read**; none uses `sudo`.
+
+**Order matters.** Do part A and B on a fresh first start of the new version, **before** clicking around: the permission
+prompts only appear once. Write down which page you were on when each prompt appeared.
+
+## A. Install and first open
+
+- **A1 [any] First open of the unsigned app.** Unzip in Finder, drag **Health Multitool.app** to Applications, double-click.
+  *Works:* it opens (maybe after a macOS warning). On recent macOS the warning has no "Open" button: go to **System
+  Settings → Privacy & Security**, scroll down, click **Open Anyway**. *Bad:* "is damaged", or no way to open it. *Send:* what
+  the warning said, your macOS version (Apple menu → About This Mac), and which way you got it open.
+- **A2 [any] Version.** Window title shows the version you expect. *Send:* the version if it is wrong.
+
+## B. The two permission prompts [0.7]
+
+- **B1 Local Network prompt appears.** *Works:* a macOS box "Health Multitool would like to find and connect to devices on
+  your local network" with the line "Check whether your router responds, measure local network delay and list the devices
+  on your home network." *Bad:* no box at all, or the box appears but the wording is wrong or cut off. *Send:* which page you
+  were on (Home devices, Latency, the slow-internet wizard…) and the exact wording.
+- **B2 Deny it** (**Don't Allow**), then open **Home devices → Scan**. *Works:* a grey **Limited** note: "your Mac isn't
+  letting the app talk to devices on your network… Allow it in System Settings → Privacy & Security → Local Network, then
+  click Scan again." *Bad:* an error text, an empty list shown as "0 devices found" with no note, or the app freezes. Also
+  open **Latency** and **Slow internet** and say whether they still show the router's delay.
+- **B3 Allow it** (System Settings → Privacy & Security → Local Network → switch **Health Multitool** on), go back, click
+  **Scan** again. *Works:* the list fills in (see D). *Bad:* still Limited after allowing, or the app is not in that list at all.
+- **B4 Remembered.** Quit the app (⌘Q), open it again, Scan. *Works:* no second prompt, scan still works. *Bad:* asked again.
+- **B5 Location prompt appears** when you first open **Wi-Fi**. *Works:* a box saying "Health Multitool would like to use your
+  current location" with "Read the Wi-Fi signal, channel and nearby networks to diagnose a slow connection." *Bad (possible!):*
+  no box at all; then look in **System Settings → Privacy & Security → Location Services** and say **whether Health Multitool
+  is in the list**. The page's Limited note tells you to turn it on there; if the app is not in the list, that is a bug to report.
+- **B6 Deny / allow Location.** With it denied, the Wi-Fi page should show a **Limited** note naming the right place; with it
+  allowed, signal, channel and speed should appear (C1). *Send:* what you saw in each state, and whether the answer is still
+  there after quitting and reopening.
+- **B7 After an app update** (only once you install a later version through Settings → App updates): are the permissions
+  still on, or asked again? The app is not Apple-signed, so asking again is possible. Just report.
+- *Note:* the prompt texts follow **macOS's** language, not the app's. Spanish prompt text only shows if macOS itself is set
+  to Spanish; skip unless it is easy to try.
+
+## C. Wi-Fi tool [0.7] (be on Wi-Fi, Location allowed)
+
+- **C1 Readings.** *Works:* verdict, then Signal (percent and strength in dBm), Channel + band (2.4 / 5 / 6 GHz) and Link
+  speed, refreshed every ~5 s. Compare with Terminal **T1** (channel, rate, signal): the same numbers within a few units.
+  *Bad:* "Limited" although Location is on, a missing channel, or numbers far from Terminal's.
+- **C2 Scan.** Click **Scan** (takes ~5 s). *Works:* a table "Channels nearby" (band, channel, how many networks, strongest)
+  and a line saying whether your channel is crowded. Compare with **T1b**. *Bad:* empty table in a city flat (you should hear
+  other networks), or old/stale numbers. The page must never show network names.
+- **C3 CPU while open.** Open Activity Monitor (Spotlight → "Activity Monitor") → **CPU** tab → search "Health" and then
+  "system_profiler". Leave the Wi-Fi page open for 2 minutes. *Works:* Health Multitool stays under ~10 % and
+  `system_profiler` flashes briefly. *Bad:* `system_profiler` constantly busy or the app steadily above ~20 %. *Send:* the two
+  numbers; also whether the fans or battery drain noticeably. Switch to another page: it should go quiet.
+- **C4 Not on Wi-Fi.** Turn Wi-Fi off in the menu bar. *Works:* the page says you are not using Wi-Fi (not an error).
+  Turn it back on and see it recover.
+- **C5 Slow-internet wizard** (any version with Wi-Fi): run it; the first step should show Wi-Fi with a signal reading, not
+  "details hidden".
+
+## D. Home devices [0.7]
+
+- **D1 Scan count.** Click **Scan** (~10 s). *Works:* "N devices found on your home network", with your router and this Mac
+  marked, phones with the "private hardware address" note. Count your real devices (router app, or Terminal **T2** count):
+  N should be close (asleep devices are missed, so a few fewer is normal). *Bad:* 0 or 1 devices, much more than expected,
+  or the window freezing. *Send:* N, your count, how long it took (no addresses).
+- **D2 Cancel.** Start a Scan and click **Cancel**. *Works:* stops within a second or two.
+- **D3 Names.** Some rows have names (e.g. a printer, a Mac), some blank. Fine; just say if every row is blank.
+
+## E. Disk health [0.8]
+
+- **E1 The page.** *Works:* one entry for the Mac's internal SSD with a plain verdict ("looks healthy", or "no details" with
+  a reason). *Bad (important):* a verdict saying **failing / worry** on a Mac you know is fine, or no drive listed.
+  Compare with **T3** (`SMART Status`: Verified / Not Supported). On Apple Silicon "Not Supported" is common; then the page
+  should say it has no details, not "healthy" and not "failing".
+- **E2 External drive** (optional, if you have one): plug it in, **Check again**; it should appear marked "external".
+- **E3 Optional smartctl.** Only if you want more detail: `brew install smartmontools` (installs a program on the Mac). Then
+  **Check again**. smartctl often cannot read Apple's own SSD without admin rights; the page should then say so and keep
+  the system's answer. *Bad:* an error text or a crash. Skip if you don't use Homebrew.
+
+## F. Battery [0.8]
+
+- **F1 Health and cycles.** *Works:* "Battery is healthy: NN % of its original capacity", charge cycles, charge now, time
+  left. Compare with **System Settings → Battery → Battery Health (ⓘ)**: Maximum Capacity and Cycle Count (also **T4**).
+  *Works:* cycles equal; percent equal or within 1–2 points. *Bad:* cycles missing, percent off by more than ~3 points, or the
+  page's wording ("worn") contradicts macOS's "Normal".
+- **F2 Plugged vs on battery.** Unplug the charger, **Refresh**: charge now and time left change, "charging" disappears.
+  *Send:* what changed.
+
+## G. Storage explorer [0.9]
+
+- **G1 A folder.** **Choose a folder…** → Downloads (or any folder), **Scan**. *Works:* biggest folders/files first, total
+  close to Finder's Get Info size (⌘I; Finder counts in 1000s like the app; allow a few % difference). *Bad:* 0 bytes, a
+  crash, or the total off by much.
+- **G2 Folder permission boxes.** Scanning Desktop, Documents, Downloads, iCloud Drive or Photos may make macOS ask "…would
+  like to access files in your Documents folder". *Works:* the box appears, **Allow**/**Don't Allow** both end in a finished
+  scan (denied folders counted as "could not be read"). *Bad:* the scan hangs on the box. *Send:* which folders asked.
+- **G3 Whole drive.** Pick **Macintosh HD**, **Scan** (a few minutes; Cancel works). *Works:* the total is roughly what the
+  drive says is used, and **Users**, **Applications**, **Library** appear. *Bad (suspected!):* a tiny total or no Users /
+  Applications folder with a note "shortcuts or other drives were not entered". *Send:* total scanned vs "used" shown.
+- **G4 Show in Finder.** Select a row → **Show in Finder**. *Works:* Finder opens with that item highlighted. *Bad:* nothing
+  happens or the wrong folder.
+
+## H. Startup apps [0.9]
+
+- **H1 The list.** Compare with **System Settings → General → Login Items & Extensions** (both "Open at Login" and "Allow in
+  the Background") and **T5**. *Works:* items that start by themselves (launch agents/daemons from apps like updaters,
+  helpers) appear with on/off matching the Settings toggle. *Expected gap:* the **Open at Login** apps you added yourself
+  may not be listed; the page says login items are hidden. *Bad:* the page claims "nothing starts with your Mac" while
+  Settings shows many background items, or on/off is the opposite of Settings.
+- **H2 Read-only.** Nothing on the page may switch anything. Confirm Settings is unchanged afterwards.
+
+## I. Older Mac items still "not checked" [any]
+
+- **I1 Run tests.** **Settings → Advanced → Run tests**. *Works:* four checks, plain results, all passing, no crash.
+  *Send:* any failed line (text as shown).
+- **I2 Language switch.** Settings → language → Español (México): a **Restart now** button; restart; every page in Spanish,
+  no English leftovers or cut-off words in the new pages (Wi-Fi, Home devices, plus 0.8/0.9 pages). Switch back.
+- **I3 Latency (ICMP socket).** **Latency** page: router and internet lines fill in with sensible delays and 0 % loss; compare
+  with `ping -c 5 1.1.1.1` (**T6**). *Bad:* "doesn't answer" for both while Terminal pings fine (the socket route failed).
+- **I4 Traceroute.** Trace a site (e.g. `example.com`): hop lines, first hop = your router, a verdict. Compare with **T6**
+  `traceroute -n -m 8 1.1.1.1`. Some silent hops are normal.
+- **I5 Overview GPU.** Overview's graphics row shows a percentage, or "not available on this Mac" (both acceptable). *Bad:*
+  an error or a frozen page. Also check CPU, memory and the drive list (should show Macintosh HD, not system helper volumes).
+- **I6 DNS.** DNS → Compare: your own DNS servers are listed (compare with **T7**), and speeds/answers appear.
+- **I7 Speed test.** First click **Install** for the speed-test helper (a Mac download that was never run), then Start.
+  *Works:* ping, download, upload in ~45 s and a verdict. *Bad:* install fails with a message, or the macOS blocks the helper
+  ("cannot be opened because the developer cannot be verified"). *Send:* the message.
+- **I8 Public IP / Connections** (quick): both open and answer; Connections shows the grey "Limited" badge (Mac shows only
+  your own programs). Only worth detail if you use a VPN: does "VPN looks on" match reality?
+
+## Terminal commands (copy one block at a time into Terminal; all read-only)
+
+**T1 Wi-Fi** (filtered so your network name is not shown):
+
+```bash
+system_profiler SPAirPortDataType -json | grep -E "channel|signal_noise|network_rate|status_information|phymode"
+```
+
+**T1b** (how many neighbours the Mac itself lists; count only):
+
+```bash
+system_profiler SPAirPortDataType -json | grep -c "spairport_network_channel"
+```
+
+**T2 Home network** (only the number; do not paste the list: it holds addresses):
+
+```bash
+arp -an | grep -v incomplete | wc -l
+```
+
+**T3 Disk**:
+
+```bash
+diskutil list physical
+diskutil info disk0 | grep -E "Solid State|Protocol|SMART|Device Location|Media Name"
+```
+
+**T4 Battery** (no serial number in this filter):
+
+```bash
+ioreg -rn AppleSmartBattery | grep -E "CycleCount|DesignCapacity|NominalChargeCapacity|AppleRawMaxCapacity|\"MaxCapacity\"|IsCharging|ExternalConnected|PermanentFailureStatus"
+system_profiler SPPowerDataType | grep -E "Cycle Count|Condition|Maximum Capacity"
+```
+
+**T5 Startup items** (file names only):
+
+```bash
+ls ~/Library/LaunchAgents /Library/LaunchAgents /Library/LaunchDaemons
+```
+
+**T6 Network path** (use your own router address or `1.1.1.1`):
+
+```bash
+ping -c 5 1.1.1.1
+traceroute -n -m 8 1.1.1.1
+```
+
+**T7 DNS servers**:
+
+```bash
+scutil --dns | grep nameserver | sort -u
+```
+
+## What to send back
+
+For each check: its number, **OK / odd / broken**, and one line of what you saw. For anything odd: a screenshot of the app
+page (cover names and addresses), the matching Terminal output **with the blanked parts**, your macOS version and that the
+app is the packaged one. Section B (the prompts) matters most: say for each prompt "appeared / did not appear", on which
+page, and whether the answer stuck.
+
+**Blank out before sending:** Wi-Fi network names, router/device names that identify you, MAC addresses (`aa:bb:cc:…`), IP
+addresses, serial numbers, your Mac user name and any `/Users/<name>` path, email addresses.
