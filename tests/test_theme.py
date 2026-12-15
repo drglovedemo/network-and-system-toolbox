@@ -413,9 +413,40 @@ def test_the_drop_down_arrow_is_drawn_in_each_modes_muted_ink():
         for mode in ('light', 'dark'):
             theme.set_mode(mode)
             sheet = theme.build_qss()
-            found = re.search(r"QComboBox::down-arrow \{ image: url\('([^']+)'\)", sheet)
+            found = re.search(r'QComboBox::down-arrow \{ image: url\("([^"]+)"\)', sheet)
             assert found, mode
             drawn = Path(found.group(1)).read_text(encoding='utf-8')
             assert f'stroke="{theme.COLOURS["ink_muted"].lower()}"' in drawn.lower() and '<path' in drawn
     finally:
         theme.set_mode(before)
+
+
+def test_the_arrow_path_survives_an_apostrophe_in_the_profile_folder(tmp_path, monkeypatch):
+    import re
+    from core import paths
+    monkeypatch.setattr(paths, 'cache_dir', lambda: tmp_path / "O'Brien" / 'cache')
+    sheet = theme.build_qss()
+    found = re.search(r'QComboBox::down-arrow \{ image: url\("([^"]+)"\)', sheet)
+    assert found and "O'Brien" in found.group(1)
+    from pathlib import Path
+    assert Path(found.group(1)).is_file()
+
+
+def test_without_a_writable_cache_qt_keeps_its_own_drop_down_arrow(tmp_path, monkeypatch):
+    from core import paths
+    blocker = tmp_path / 'not-a-folder'
+    blocker.write_text('x')
+    monkeypatch.setattr(paths, 'cache_dir', lambda: blocker / 'cache')   # a file where the folder should be
+    sheet = theme.build_qss()
+    assert 'QComboBox::down-arrow' not in sheet and 'QComboBox::drop-down' not in sheet
+    assert 'QComboBox' in sheet                                          # the rest of the style is still there
+
+
+def test_a_damaged_arrow_file_is_written_again(tmp_path, monkeypatch):
+    from core import paths
+    monkeypatch.setattr(paths, 'cache_dir', lambda: tmp_path)
+    path = theme.arrow_file('#123456')
+    from pathlib import Path
+    Path(path).write_text('<svg>broken', encoding='utf-8')
+    assert theme.arrow_file('#123456') == path
+    assert Path(path).read_text(encoding='utf-8') == theme.CHEVRON.format(colour='#123456')

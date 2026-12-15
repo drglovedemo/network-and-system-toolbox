@@ -356,25 +356,32 @@ CHEVRON = ('<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewB
 
 def arrow_file(colour: str) -> str:
     """A drop-down arrow in ``colour`` for the style sheet (Qt's style sheets cannot tint an image), written once to
-    the cache folder; '' when it can't be written (Qt then draws its own arrow)."""
+    the cache folder (written again when its content is not the expected one); '' when it can't be written or its path
+    can't go into the style sheet (Qt then draws its own arrow)."""
     name = colour.lstrip('#').lower()
     target = paths.cache_dir() / f'chevron-down-{name}.svg'
+    wanted = CHEVRON.format(colour='#' + name)
     try:
-        if not target.is_file():
+        if not target.is_file() or target.read_text(encoding='utf-8') != wanted:
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(CHEVRON.format(colour='#' + name), encoding='utf-8')
-    except OSError:
+            target.write_text(wanted, encoding='utf-8')
+    except (OSError, UnicodeDecodeError):
         return ''
-    return target.as_posix()
+    path = target.as_posix()
+    return '' if '"' in path or '\\' in path else path
 
 
 def _arrow_rules(c: dict) -> str:
+    """The flat drop-down button and its chevron; nothing at all when the chevron file is missing, so Qt keeps its
+    own button and arrow (a flat button without an image would show no arrow)."""
     normal, faint = arrow_file(c['ink_muted']), arrow_file(c['ink_faint'])
     if not normal:
         return ''
-    rules = f"QComboBox::down-arrow {{ image: url('{normal}'); width: 12px; height: 12px; }}\n"
+    rules = ('QComboBox::drop-down { subcontrol-origin: padding; subcontrol-position: center right; width: 28px; '
+             'border: none; background: transparent; }\n'
+             f'QComboBox::down-arrow {{ image: url("{normal}"); width: 12px; height: 12px; }}\n')
     if faint:
-        rules += f"QComboBox::down-arrow:disabled {{ image: url('{faint}'); }}\n"
+        rules += f'QComboBox::down-arrow:disabled {{ image: url("{faint}"); }}\n'
     return rules
 
 
@@ -452,8 +459,6 @@ QLineEdit, QComboBox {{ background: {c['sheet']}; border: 1px solid {c['outline'
 QLineEdit:hover, QComboBox:hover {{ border-color: {c['outline_hover']}; }}
 QLineEdit:focus, QComboBox:focus {{ border: 2px solid {c['focus']}; padding: 0 9px; }}
 QLineEdit:disabled, QComboBox:disabled {{ color: {c['ink_faint']}; border-color: {c['rule_strong']}; }}
-QComboBox::drop-down {{ subcontrol-origin: padding; subcontrol-position: center right; width: 28px; border: none;
-    background: transparent; }}
 {_arrow_rules(c)}QComboBox QAbstractItemView {{ background: {c['sheet']}; border: 1px solid {c['rule_strong']}; outline: none;
     selection-background-color: {c['accent_tint']}; selection-color: {c['ink']}; }}
 

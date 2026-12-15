@@ -148,7 +148,8 @@ The Mac-only parts have not been run on a real Mac yet: [docs/MAC-CHECKLIST.md](
 
 ## Where things are stored
 
-Settings, the history (`history.db`: latency summaries and speed tests), the helper programs (`programs`) and a few
+Settings, the history (`history.db`: latency summaries, speed tests, disk health checks and one battery reading a
+day), the helper programs (`programs`) and a few
 small drawn files (`cache`) live in your user data folder, never in your own documents:
 Windows `%APPDATA%\Health Multitool`, Mac `~/Library/Application Support/Health Multitool`. The exact folder is shown
 in Settings.
