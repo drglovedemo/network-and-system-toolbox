@@ -2,10 +2,11 @@ This file is how the code is built today. For goals, scope and roadmap, see PROJ
 
 # Health Multitool: Architecture
 
-**Status (15 December 2026) — v.0.8.0 (M8).** Twelve tools (M8 added Disk health and Battery; M7 Wi-Fi and Home
-devices; M6 Traceroute, Public IP and leak check and Connections) plus packaged installation, offline diagnostics and optional GitHub updates. [Build and release
-checks](docs/RELEASE.md) include manual Mac first-open checks. M5 (v.0.5.0) was published and then withdrawn for a missing licence;
-v.0.6.1 is the first download that includes the licence.
+**Status (15 December 2026) — v.0.9.0 (M9).** Fourteen tools (M9 added Storage and Startup apps; M8 Disk health and
+Battery; M7 Wi-Fi and Home devices; M6 Traceroute, Public IP and leak check and Connections) plus packaged installation,
+offline diagnostics and optional GitHub updates. [Build and release checks](docs/RELEASE.md) include manual Mac
+first-open checks; [docs/MAC-CHECKLIST.md](docs/MAC-CHECKLIST.md) lists what to try on a real Mac. M5 (v.0.5.0) was
+published and then withdrawn for a missing licence; v.0.6.1 is the first download that includes the licence.
 
 ## 1. What the app is
 
@@ -40,11 +41,10 @@ LICENSE                         GPL-3.0 text; the project is GPL-3.0-or-later
 THIRD-PARTY-NOTICES.md          libraries and helper programs with their licences (both files are packaged: core.LICENSE_FILES)
 requirements.txt                PySide6, psutil, dnspython, pytest, pytest-qt
 requirements-build.txt          pinned app and packaging dependencies, Mac HTTPS certificate bundle
-build_app.py                    native build, icons, ZIP with Mac links, verification (fails if a licence file is missing) and
-                                SHA-256
+build_app.py                    native build, icons, ZIP with Mac links, verification (fails without a licence file), SHA-256
 packaging/Health.spec           PyInstaller tool markers, dynamic imports, translations, licence files (in _internal / Resources: the ZIP format allows nothing else at the top), Mac identity and purpose strings
 packaging/updater.py            small independent helper that waits for confirmation and app exit
-.github/workflows/              tests.yml (source), packages.yml (native builds and verified artifacts)
+.github/workflows/              tests.yml (source, full history for the version-tag test), packages.yml (native builds)
 conftest.py, pytest.ini         test setup: temporary data folder per test, hidden windows, a fake psutil
 app/
   main.py                       start-up: Qt app, style, language, crash handler, setup window on first start, window
@@ -94,140 +94,63 @@ core/
   texts.py (+ _es_mx)           status words, error texts, helper program descriptions
   updates/                      releases.py (GitHub), archive.py (safe ZIP), stage.py (prepare and confirm),
                                 transaction.py (trial and rollback), texts.py + texts_es_mx.py (prompts)
-  platform/                     the ONLY OS-specific code
+  platform/                     the ONLY OS-specific code; every method and reason code: docs/PLATFORM.md
+    __init__.py                 data types (readings, Unavailable + reason codes), current(), use() (tests)
+    common.py                   BasePlatform: psutil numbers, programs, ICMP-socket ping, DNS servers, connections, Home
+                                devices, battery charge, reveal() (M9), background_programs() (M9); else NOT_SUPPORTED
+    icmp.py                     unprivileged ICMP socket ping and traceroute probe, ping-program reader (Mac)
+    windows.py                  ctypes: IP Helper (ping, routes, probe, neighbour table), WLAN, app identity; Explorer
+                                reveal, startup items (registry, Startup folders, schtasks, version.dll) (M9)
+    mac.py                      route / networksetup / system_profiler / ioreg / arp readers; Finder reveal, Data-volume
+                                firmlinks, launchd startup items (M9)
+    disks_windows.py, disks_mac.py, battery_windows.py, battery_mac.py   M8 readers (storage queries, diskutil, ioreg)
+    startup.py                  M9: pure parsers (command lines, .lnk targets, schtasks XML, launchd plists)
     bundle.py                   package layouts, installation paths, Mac HTTPS roots, launching children, helper errors
-    __init__.py                 data types (MemoryInfo, DiskInfo, NetTotals, GpuInfo, PingResult, WifiLink, Unavailable +
-                                reason codes), signal_from_rssi(), current(), use() (tests); M7: WifiDetails (link +
-                                channel + band), WifiNetwork (channel, band, strength; never a name), band_and_channel(),
-                                band_guess(), HomeNetwork, Neighbour, NO_HOME_NETWORK / LOCAL_NETWORK reasons; M8:
-                                DriveHealth + DRIVE_* / OS_* + DRIVE_NO_DETAILS / NEEDS_SMARTCTL; BatteryInfo +
-                                BATTERY_* + NO_BATTERY
-    common.py                   BasePlatform: psutil numbers, drive/loopback filtering, find_program / program_path (the app's
-                                programs folder first), stream_program (runs a helper program through process.stream), ping through an
-                                ICMP socket, dns_servers() (dnspython), default router / connection type / Wi-Fi link (none),
-                                set_app_identity (no-op), connections(): psutil's whole-computer list, else (when the system
-                                refuses it) each of the person's own programs one by one; what stays hidden is named in
-                                ConnectionList.hidden; wifi_details / wifi_scan (NOT_SUPPORTED by default); M7 Home
-                                devices: home_network() (the adapter that holds the router, psutil), touch() (an empty
-                                UDP message to port 9), neighbours() (NOT_SUPPORTED by default), host_name() (reverse DNS);
-                                M8: drive_health() (NOT_SUPPORTED by default), battery() / battery_charge() (psutil)
-    icmp.py                     unprivileged ICMP socket ping and traceroute probe (a hop limit, answers read by their
-                                number and destination), ping-program output reader (Mac); no Windows code
-    windows.py                  APPDATA, drive letters, nvidia-smi; IpHelper = ping (IcmpSendEcho), router and kind of
-                                connection (GetBestRoute, GetIfEntry) through ctypes, language-independent; WlanApi = Wi-Fi
-                                signal %, dBm and link speed (wlanapi: WlanQueryInterface, never the network's name);
-                                the traceroute probe is IcmpSendEcho with a TTL (reply status 11013 = a router's answer); route_to() =
-                                GetBestRoute + the adapter's type and description (a PPP / tunnel type or a VPN
-                                program's words such as "TAP-Windows", "WireGuard" = a VPN; "Hyper-V virtual" is not);
-                                set_app_identity (own AppUserModelID: the taskbar shows the app's icon, not Python's);
-                                M7: WlanApi channel (opcode 8) and scan (WlanScan + WlanGetNetworkBssList, only the
-                                frequency and strength fields read) → wifi_details / wifi_scan; NeighbourTable =
-                                GetIpNetTable2 (the neighbour table, numbers only) → neighbours(); M8: drive_health() and
-                                battery() (fake slots `storage`, `battery_api`)
-    mac.py                      ~/Library/Application Support, /Volumes, ioreg GPU use, sizes in 1000s like Finder;
-                                router + interface (`route -n get default`), Wi-Fi or cable (`networksetup`), ping,
-                                traceroute probe (ICMP socket with IP_TTL: routers' "time exceeded" answers arrive);
-                                route_to() = `route -n get <address>` → its interface (utun / ipsec / ppp / tun / tap /
-                                wg = a VPN, lo = this computer, else the normal connection); nothing is sent;
-                                Wi-Fi signal + link speed (`system_profiler -json SPAirPortDataType`, never the name);
-                                M7: channel, band and nearby radios from the same report (never `_name`); neighbours =
-                                `arp -an`; a refused touch() (EHOSTUNREACH / EPERM) = LOCAL_NETWORK (permission);
-                                M8: drive_health() (disks_mac) and battery() (battery_mac)
-    disks_windows.py            M8: StorageApi (ctypes: device, temperature, NVMe health log, drive letters), the
-                                PowerShell health-flag reader, parsers, drive_health()
-    disks_mac.py                M8: `diskutil info -plist` (SMART status) + `system_profiler` (serials only to join)
-    battery_windows.py          M8: BatteryApi (SetupAPI + IOCTL_BATTERY_QUERY_*), UPS skipped, combine(), battery()
-    battery_mac.py              M8: `ioreg -r -n AppleSmartBattery -a` + `system_profiler -json SPPowerDataType`
     process.py                  run()/stream(): no shell, no console window, whole tree stopped on timeout/cancel
-features/overview/              the Overview tool
-  feature.py                    spec read by the registry: ID, ORDER, title(), build(ctx)
-  logic.py                      Sampler (no Qt): readings → rows with verdicts; the thresholds; number formatting
-  ui.py                         OverviewPage: verdict top left, one row per part; Ticker every 1 s while visible
-  texts.py (+ _es_mx), tests/test_overview.py
-features/wizard/                the slow-internet wizard (ORDER 15)
-  feature.py                    spec read by the registry
-  logic.py                      no Qt: run() = the checks in order, stopping at the first clear cause; each rule is a small
-                                function (link_check, wifi_check, ping_series + ping_checks, dns_check, speed_check,
-                                conclude); the wizard's own constants (60 pings 0.1 s apart, Wi-Fi signal and "below your
-                                usual" limits) at the top; every other threshold comes from core.checks
-  ui.py                         WizardPage: verdict + "What to do" at the top, the button with Cancel and progress, the
-                                checklist (waiting → checking → badge, finding and numbers; "Not checked" after the cause)
-  texts.py (+ _es_mx), tests/test_wizard.py, tests/test_wizard_ui.py
-features/latency/               the Latency monitor (ORDER 20)
-  feature.py                    spec + settings_section(ctx) (the targets, shown by Settings)
-  logic.py                      Monitor (no Qt): pings router + public server together, rolling hour, verdict, minute
-                                summaries into core.history; thresholds from core.checks.ping
-  timeline.py                   Timeline: QtCharts delay lines + lost-ping marks below zero
-  ui.py                         LatencyPage: verdict, two rows, range selector, timeline; Ticker 1 s while visible
-  settings_ui.py                the router / public server fields inside Settings
-  texts.py (+ _es_mx), tests/test_latency.py
-features/dns/                   the DNS tools (ORDER 30)
-  feature.py, logic.py          lookup() and compare() in the DNS tool's words (no Qt); asking and the rules in core.checks.dns
-  ui.py                         DnsPage: name, server, Look up / Compare (background jobs, Cancel)
-  texts.py (+ _es_mx), tests/test_dns.py
-features/speedtest/             the Speed test (ORDER 40)
-  feature.py                    spec + settings_section(ctx) (the test server, shown by Settings)
-  logic.py                      no Qt: list_servers() reads `--list`; summarise(), chart periods, the fast-connection note;
-                                run_test() and assess() are core.checks.speed's (re-exported for the page)
-  chart.py                      HistoryChart: QtCharts date axis, download+upload or ping+jitter over time
-  ui.py                         SpeedPage: verdict, Start/Cancel + progress, last result rows, history chart; Limited badge +
-                                Install button while librespeed-cli is missing
-  settings_ui.py                the test server picker inside Settings (the list loads only on a click)
-  texts.py (+ _es_mx), tests/test_speedtest.py, tests/test_speedtest_ui.py
-features/public_ip/             Public IP and leak check (ORDER 60)
-  feature.py                    spec read by the registry
-  logic.py                      no Qt: fetch() (the one outside question), parse_trace(), route_of() / dns_routes() from
-                                the platform, judge() = verdict + three rows (IP, VPN, DNS questions); run()
-  ui.py                         PublicIpPage: what it contacts (always shown), Check / Cancel, verdict, rows
-  texts.py (+ _es_mx), tests/test_public_ip.py
-features/connections/           Connections (ORDER 70)
-  feature.py                    spec read by the registry
-  logic.py                      no Qt: where() / reach() (this computer, your network, the internet), read() = Snapshot (one
-                                summary verdict, a separate note saying what is hidden, rows with identical lines merged
-                                as "×N"), filtered(), sort_key()
-  ui.py                         ConnectionsPage: reads when first shown and on Refresh (a job), filter box, note, table
-  texts.py (+ _es_mx), tests/test_connections.py (inside the feature folder)
-features/wifi/                  Wi-Fi (ORDER 75, M7)
-  feature.py                    spec read by the registry
-  logic.py                      no Qt: read() / scan() from the platform, judge() = verdict + "What to do" + rows (signal,
-                                channel, link speed, networks nearby) + channel rows; quietest(), the crowding constants
-  ui.py                         WifiPage: Scan + busy bar, verdict, rows, "Channels nearby" table; Ticker while visible (5 s,
-                                longer after a slow reading: logic.next_interval)
-  texts.py (+ _es_mx), tests/test_wifi.py
-features/lan_devices/           Home devices (ORDER 80, M7)
-  feature.py                    spec read by the registry
-  logic.py                      no Qt: plan_for() (private ranges only, at most a /24), targets(), say_hello(), met(),
-                                find_names() (16 threads, 5 s cap), judge(), run()
-  ui.py                         LanDevicesPage: Scan / Cancel + progress, verdict, note, table (Name | Address | Hardware
-                                address | Note); addresses sort by number
-  texts.py (+ _es_mx), tests/test_lan_devices.py
-features/disk_health/           Disk health (ORDER 100, M8)
-  feature.py                    spec read by the registry
-  smartctl.py                   no Qt: smartctl `--scan` / `-a -n standby --json` through platform.stream_program, parsed
-  logic.py                      no Qt: drive_key() (model + 8 hex of the serial's SHA-256), merge by serial, judge() with
-                                the thresholds at the top, read() = check + compare with the previous check + save + prune
-  ui.py                         DiskHealthPage: Check again + busy bar, verdict, one block per drive (badge, sentence, numbers)
-  texts.py (+ _es_mx), tests/ (test_disk_health, test_disk_health_ui, disk_samples: made-up smartctl JSON)
-features/battery/               Battery (ORDER 110, M8)
-  feature.py                    spec read by the registry
-  logic.py                      no Qt: health() (system's own % else full ÷ design), status_of(), judge() → Report, read()
-                                = judge + save_day() (first reading of the day, then prune)
-  ui.py                         BatteryPage: Refresh + progress, verdict, note, rows health / cycles / charge / time
-  texts.py (+ _es_mx), tests/test_battery.py
-features/traceroute/            Traceroute (ORDER 50)
-  feature.py                    spec read by the registry
-  logic.py                      no Qt: resolve() the name, trace() hop by hop (3 probes per hop at the same time, Cancel
-                                within about a second), judge() = verdict + rows; find_jump(), router_hop(); the constants
-                                (30 hops, 8 silent hops = "goes quiet", 30 ms = a notable step) at the top
-  ui.py                         TraceroutePage: site, Trace / Cancel, verdict, table that fills in hop by hop
-  texts.py (+ _es_mx), tests/test_traceroute.py
-tests/                          test_package, test_releases, test_core, test_jobs, test_platform, test_network_platform, test_probes, test_routes, test_history, test_install,
-                                test_connections_platform, test_wifi_platform, test_lan_platform (M7), test_disk_platform,
-                                test_battery_platform (M8), test_verdict,
-                                test_language, test_app, test_checks_ping / _dns / _speed / _wifi (core.checks;
-                                the tools' tests import the fakes and samples from these)
-docs/FLOWS.md                   the longer tools step by step (speed test, installs, wizard, traceroute, public IP,
-                                connections, disk health, battery)
+features/<name>/                one folder per tool, always: feature.py (spec read by the registry: ID, ORDER, title(),
+                                build(ctx), optional settings_section(ctx)), logic.py (no Qt), ui.py (the page),
+                                texts.py + texts_es_mx.py, tests/ (the tool's own tests); extra files named below
+features/overview/              Overview (ORDER 10): Sampler (readings → rows with verdicts, thresholds); page Ticker 1 s
+features/wizard/                Slow-internet wizard (15): run() = the checks in order, stopping at the first clear cause
+                                (link, wifi, ping series, dns, speed, conclude); its own constants at the top, every
+                                other threshold from core.checks; checklist page (waiting → checking → badge)
+features/latency/               Latency monitor (20): Monitor (router + public server together, rolling hour, minute
+                                summaries into core.history); timeline.py (QtCharts delay lines + lost-ping marks);
+                                settings_ui.py (the two targets inside Settings)
+features/dns/                   DNS (30): lookup() and compare() in the tool's words; asking and rules in core.checks.dns
+features/speedtest/             Speed test (40): list_servers(), summarise(), chart periods, fast-connection note;
+                                run_test() / assess() from core.checks.speed; chart.py (history over time); settings_ui.py
+                                (server picker, list loads only on a click); Limited + Install while librespeed-cli missing
+features/traceroute/            Traceroute (50): resolve(), trace() (3 probes per hop at once, Cancel within ~1 s),
+                                judge(), find_jump(), router_hop(); 30 hops, 8 silent = "goes quiet", 30 ms step
+features/public_ip/             Public IP and leak check (60): fetch() (the one outside question), parse_trace(),
+                                route_of() / dns_routes(), judge() = verdict + IP, VPN and DNS rows
+features/connections/           Connections (70): where() / reach(), read() = Snapshot (verdict, hidden note, "×N" rows),
+                                filtered(), sort_key(); reads on first show and Refresh
+features/wifi/                  Wi-Fi (75, M7): read() / scan(), judge() (signal, channel, link speed, networks nearby,
+                                channel rows), quietest(), crowding constants, next_interval() (5 s, slower after a slow read)
+features/lan_devices/           Home devices (80, M7): plan_for() (private ranges, at most a /24), targets(), say_hello(),
+                                met(), find_names() (16 threads, 5 s cap), judge(), run(); table sorts addresses by number
+features/disk_health/           Disk health (100, M8): smartctl.py (`--scan`, `-a -n standby --json`); drive_key() (model +
+                                8 hex of the serial's SHA-256), merge by serial, judge(), read() = check + compare + save
+features/battery/               Battery (110, M8): health() (system's own % else full ÷ design), status_of(), judge(),
+                                read() = judge + save_day() (first reading of the day, then prune)
+features/storage/               Storage (120, M9): scan() (iterative os.scandir walk, Cancel, progress, rests, links never
+                                followed), Node tree (100 biggest files per folder), rows_of(), verdict_for() (90 / 95 %
+                                full), details_for(), limited_note(); page: picker, Scan / Cancel, Up / Open / Show in
+                                Explorer|Finder, table Name | Type | Size | % of this folder | Items
+features/startup_apps/          Startup apps (130, M9): read() = Snapshot (verdict, limited, info, starts, running,
+                                running_text), read_starts(), read_running() (top 25 by memory, grouped), filtered();
+                                page: Refresh, filter, startup table and background table
+tests/                          app, language, versions, version_tag, package, releases, core, jobs, history, install,
+                                verdict; platform tests: test_platform, _network_, _probes, _routes, _connections_,
+                                _wifi_, _lan_ (M7), _disk_, _battery_ (M8), _storage_, _startup_ (M9);
+                                test_checks_ping / _dns / _speed / _wifi (core.checks; the tools' tests import their fakes)
+docs/FLOWS.md                   the longer tools step by step (speed test, installs, wizard, latency, DNS, traceroute,
+                                public IP, connections, Wi-Fi, home devices, disk health, battery, storage, startup apps)
+docs/PLATFORM.md, FEATURES.md   the platform layer file by file; every tool's files in detail
+docs/TESTING.md                 what the tests fake, real calls, what they do not cover
+docs/MAC-CHECKLIST.md           what to try on a real Mac and what to send back
 docs/RELEASE.md                 build and release checks
 docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...); local only, git-ignored, not in the repo
 ```
@@ -242,34 +165,40 @@ docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...); 
    `app/selftest.py` starts pytest through `core.platform.process` too.
 4. **Features never import each other** (nor `app`). A tool that fails to load or build shows an error page; the rest
    keeps working. Deleting a tool's folder breaks nothing else. Tools that combine others (the wizard) go through `core`:
-   a rule or runner that a second tool needs moves into `core/checks/` with its tests (decided in M4: the ping
-   thresholds and targets, asking and judging DNS servers, running and judging a speed test; M7: the Wi-Fi signal
-   limits), so each threshold exists
-   once. `core.checks` returns statuses and numbers (DNS: a `Finding` kind); each tool keeps its own words. Only the
-   speed test's texts moved too, because its progress and verdict sentences are the same in both tools.
+   a rule or runner that a second tool needs moves into `core/checks/` with its tests (M4: the ping thresholds and
+   targets, asking and judging DNS servers, running and judging a speed test; M7: the Wi-Fi signal limits), so each
+   threshold exists once. `core.checks` returns statuses and numbers (DNS: a `Finding` kind); each tool keeps its own
+   words. Only the speed test's texts moved too, because its progress and verdict sentences are the same in both tools.
 5. **`logic.py` has no Qt.** Slow work (commands, network, scans) runs as a `Job` or `Ticker`; nothing slow before the
    window appears (the first Overview reading starts once the page is shown).
 6. **Packaging-ready:** every data path comes from `core/paths.py` (user data folder), never from the code folder.
-7. **Never touches the owner's files.** The storage explorer (M9) only reads sizes and opens Explorer/Finder.
-8. **Outbound connections only:** Traceroute's test packets (only when Trace is clicked: three small pings per hop,
-   up to 30 hops, to the site the owner typed; the name is looked up like the DNS tool does), the Latency monitor's pings (your router and one public server, 1.1.1.1 by default,
-   only while its page is open), the wizard (only when its button is clicked: 60 pings each to the same two targets, the
-   DNS name `one.one.one.one` asked of your DNS and three public ones, one speed test), the speed test (a LibreSpeed server, only when Start is clicked; the server list
-   from librespeed.org only when "Get the server list" is clicked), the Public IP page (only when Check is clicked: one
-   HTTPS request to `https://1.1.1.1/cdn-cgi/trace`, Cloudflare, chosen by the owner on 12 December 2026; it sees the
-   public IP address, the time and the program name "Health-Multitool"; nothing is saved), DNS queries the user
-   triggers, helper-program downloads from each program's publisher (pinned versions, checksums, only after the
-   owner clicks Install), GitHub Releases only on a manual check or update, the Wi-Fi tool's scan (only when Scan is
-   clicked: the adapter listens for nearby radios; the link itself is read every 5 s while the page is open, nothing
-   sent), Home devices (only when Scan is clicked: one empty UDP message to port 9 to each address of the home network
-   the computer is on, only private ranges, at most a /24, two rounds; then the computer's own neighbour table is read
-   and names are asked of the computer's own DNS server, which may be a public one). Disk health and Battery (M8) send
-   nothing: they only ask this computer (and a smartctl the owner installed). No telemetry: librespeed-cli is not given `--share`, so
-   nothing is uploaded to librespeed.org.
+7. **Never touches the owner's files.** Storage (M9) only reads sizes (links and junctions never followed) and asks
+   Explorer / Finder to show an item (`platform.reveal`); it has no delete, move or rename. Startup apps (M9) only
+   reads: nothing is turned on or off, nothing is saved.
+8. **Outbound connections only when the owner acts** (nothing at start, no telemetry):
+   - Latency: pings to your router and one public server (1.1.1.1 by default), only while its page is open.
+   - Wizard (its button): 60 pings each to the same two targets, `one.one.one.one` asked of your DNS and three public
+     ones, one speed test.
+   - DNS: the queries the owner triggers. Traceroute (Trace): three small pings per hop, up to 30 hops, to the site
+     typed (its name looked up like the DNS tool does).
+   - Speed test (Start): a LibreSpeed server; the server list from librespeed.org only on "Get the server list";
+     librespeed-cli is never given `--share`, so nothing is uploaded.
+   - Public IP (Check): one HTTPS request to `https://1.1.1.1/cdn-cgi/trace` (Cloudflare, chosen by the owner on 12
+     December 2026); it sees the public address, the time and the program name "Health-Multitool"; nothing is saved.
+   - Wi-Fi (Scan): the adapter listens for nearby radios; the link is read every 5 s while the page is open, nothing
+     sent. Home devices (Scan): one empty UDP message to port 9 to each address of the home network (private ranges
+     only, at most a /24, two rounds), then the computer's own neighbour table and reverse names from its own DNS
+     server (which may be a public one).
+   - Helper-program downloads from each publisher (pinned versions, checksums, only after Install); GitHub Releases
+     only on a manual check or update.
+   - Disk health, Battery (M8), Storage and Startup apps (M9) send nothing: they only ask this computer (and a
+     smartctl the owner installed). M9 added no outbound connection.
 9. **Errors are plain-language messages**; "no internet" is a verdict, not a crash. An unexpected error shows a plain
    message box (`app/main.py` crash handler) and the app keeps running.
 
 ## 5. Main flows
+
+Every tool after the Overview is told step by step, with every threshold, in [docs/FLOWS.md](docs/FLOWS.md).
 
 - **Start:** `run.pyw` → `app.main.main()`: Qt app, style sheet, language (saved, else the computer's own). First start
   (no language saved, or setup not finished): the **setup window opens before the main window**, so the window is built
@@ -283,49 +212,55 @@ docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...); 
   makes it worse. Rules: CPU ≥ 90 % for 10 s → warning; memory ≥ 85 % warning, ≥ 95 % critical; drive < 10 % free
   warning, < 5 % critical; GPU ≥ 83 °C warning, ≥ 90 °C critical; no network adapter up → warning.
 - **Run tests** uses pytest in the source folder. A frozen copy runs four offline component checks, never pytest.
-- **Installation and updates** use the existing single-column Settings design with one action, a progress bar and
-  plain status text. Check asks GitHub for the latest stable release. Install downloads the exact native ZIP,
-  verifies GitHub’s SHA-256 and size, validates paths and layout, then tests a staged copy with disposable data.
-  The separate helper waits for confirmation and exit, renames the old folder into a unique sibling recovery
-  directory, moves the new one into place, tests again and launches. A failed switch restores the previous copy.
-  The first Windows install skips the download and refuses any existing destination. Mac install uses Finder.
+- **Installation and updates:** Settings → Check (GitHub's latest stable release) → Install: verified native ZIP, a
+  staged copy tested, a separate helper switches folders with rollback. Step by step in docs/FLOWS.md.
 - **Language change:** saved at once; widgets keep their texts, so Settings offers **Restart now** (starts a new copy,
   quits this one). Run setup again from Settings switches back after the dialog and says a restart is needed.
 - **Latency:** `Ticker` 1 s while visible → router + public server pinged together (`core.checks.ping` limits) → the
   side with the problem named (home network or beyond the router); one summary per minute saved in `latency`.
-  Details: [docs/FLOWS.md](docs/FLOWS.md).
 - **DNS:** a job: `lookup` (A + AAAA) or `compare` (own servers + Cloudflare, Google, Quad9, 3 times each, at the same
-  time, `core.checks.dns`). Flush DNS waits for M11. Details: [docs/FLOWS.md](docs/FLOWS.md).
+  time, `core.checks.dns`). Flush DNS waits for M11.
 - **Speed test (M3):** Start → a job → `platform.stream_program(librespeed-cli --json-stream --concurrent 6)` → one
   JSON object per line (phase, progress, result) → a `SpeedRow` saved in `core.history` → verdict by what the speed is
-  good for (`core.checks.speed.assess`). Missing program → Limited + Install. Details: [docs/FLOWS.md](docs/FLOWS.md).
+  good for (`core.checks.speed.assess`). Missing program → Limited + Install.
 - **Install a helper program:** Install → a job → pinned https download → SHA-256 check → only the program copied into
-  `programs/`; Cancel or a failure leaves nothing behind. Details: [docs/FLOWS.md](docs/FLOWS.md).
+  `programs/`; Cancel or a failure leaves nothing behind.
 - **Slow-internet wizard (M4):** one job, checks in order, stopping at the first clear cause: connection (+ the Wi-Fi
   signal, `core.checks.wifi`), router, internet (pings, `core.checks.ping`), DNS (`core.checks.dns`), speed (compared
-  with your usual). The verdict is the cause + "What to do"; it changes nothing. Details: [docs/FLOWS.md](docs/FLOWS.md).
+  with your usual). The verdict is the cause + "What to do"; it changes nothing.
 - **Traceroute (M6):** Trace → a job → three probes per hop at the same time (`platform.probe`, a hop limit; no program
   text read), up to 30 hops or 8 silent ones → verdict names where it slows down (home network or beyond the router).
-  Details: [docs/FLOWS.md](docs/FLOWS.md).
 - **Public IP and leak check (M6):** Check → a job → this computer's side first (`platform.route_to`: a VPN looks on?
   which DNS servers go where), then one HTTPS question to Cloudflare's trace page; a DNS server reached outside the VPN
-  = **DNS leak** (warning). Never saved. Details: [docs/FLOWS.md](docs/FLOWS.md).
+  = **DNS leak** (warning). Never saved.
 - **Connections (M6):** reads when first shown and on Refresh (a job → `platform.connections()`); a Mac hides other
-  users' and system programs → Limited with the reason in a note (risk 4). Details: [docs/FLOWS.md](docs/FLOWS.md).
+  users' and system programs → Limited with the reason in a note (risk 4).
 - **Wi-Fi (M7):** `Ticker` while visible (5 s; longer after a slow reading, at most 30 s) → `platform.wifi_details()`;
   Scan → a job → `platform.wifi_scan()` → signal (`core.checks.wifi`) and crowded-channel verdict with a quieter
-  channel to pick. Names and hardware addresses never read; nothing saved. Details: [docs/FLOWS.md](docs/FLOWS.md).
+  channel to pick (the own router's extra networks within 2 dB are not crowding; a scan is dropped when the link
+  changes channel or band; Wi-Fi switched off on Windows reads as "Wi-Fi is off"). Names and hardware addresses never read;
+  nothing saved.
 - **Home devices (M7):** Scan → a job → the home network (private, at most a /24) → an empty UDP message to each
-  address, twice → the computer's neighbour table → reverse names. Nothing saved; hardware addresses only on screen.
-  Details: [docs/FLOWS.md](docs/FLOWS.md).
+  address, twice → the computer's neighbour table (Windows re-reads it about 9 s later and keeps only confirmed
+  entries; the Mac cannot tell, a note says so) → reverse names. Nothing saved; hardware addresses only on screen.
 - **Disk health (M8):** first show and Check again → a job → `logic.read`: `platform.drive_health()` (Windows: storage
   queries + health flag; Mac: `diskutil`), then smartctl when found; joined by serial → `judge` per drive (OS failing,
   NVMe warning bits, spare, % used ≥ 90 / 100, bad sectors, errors grown since the last check, temperature) → one row per
   drive saved in `disk_health` (never the serial) → prune. Only the OS flag readable → Limited with the reason (SATA on
-  Windows: admin). Details and thresholds: [docs/FLOWS.md](docs/FLOWS.md).
+  Windows: admin; a Mac drive macOS says "Not Supported" for: `os_no_details`).
 - **Battery (M8):** every show and Refresh → a job → `platform.battery()` → health % (≥ 80 good, 60-79 warning, < 60
   critical; the system's own "Service Recommended" never reads good) + cycles, charge, time left. The first reading of
   each day is saved (`battery`), never without a battery. No battery → Limited "This computer has no battery."
+- **Storage (M9):** first show lists the drives (a job); Scan → one job → `logic.scan` walks the folder (Cancel,
+  progress, short rests; links and junctions never followed; another drive inside not entered; Mac firmlinks counted
+  once) → biggest first, drill down, Up; refused folders → Limited note. Verdict: a whole drive's fullness (≥ 90 %
+  warning, ≥ 95 % critical), else the folder's size, + the biggest thing inside. "Show in Explorer / Finder" →
+  `platform.reveal`. Only `storage_folder` is saved.
+- **Startup apps (M9):** first show and Refresh → a job → `platform.startup_items()` (Windows: Run / RunOnce keys,
+  StartupApproved, Startup folders, sign-in / start-up tasks, automatic services counted; Mac: launchd plists +
+  `launchctl print-disabled`; login items only for administrators → a Limited note) and `background_programs()` (0.6 s
+  of processor use, memory; top 25). The verdict only counts; what could not be read gets its own Limited note.
+  Nothing saved, nothing turned on or off.
 
 ## 6. Data on disk
 
@@ -336,20 +271,19 @@ docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...); 
 | Helper programs (from M3) | same folder, `programs\` | same folder, `programs/` |
 | Packaged app (M5) | `%LOCALAPPDATA%\Programs\Health Multitool\` | `/Applications/Health Multitool.app` |
 
-Settings keys: `language` (`en`, `es-MX`, or null until chosen), `setup_done`, `history_days` (365; no screen for it
-yet), `latency_router` (`''` = the router the computer uses) and `latency_public` (`1.1.1.1`); the last two are edited
-in Settings → Latency monitor and also used by the wizard (`core.checks.ping` reads them); the wizard has no settings
-of its own; `speedtest_server` (`''` = automatic, else LibreSpeed's server number) and
-`speedtest_server_name` (its name, only to show it), edited in Settings → Speed test. History table `latency`: one row
-per minute per target (`time`, `target`, `address`, `connection`, `sent`, `lost`, `avg_ms`, `max_ms`). History table
-`speedtest`: one row per test (`time`, `connection` = wifi / wired / other / unknown, `server` = its name, `download` and
-`upload` in Mbps, `ping` and `jitter` in ms); never the Wi-Fi network's name or the computer's address (owner's decision,
-M3). History table `disk_health` (M8): one row per drive per check (`time`, `drive` = model + 8 hex of the serial's
-SHA-256, `kind`, `status`, `os_status`, `source`, temperature, power-on hours, % used, spare, media errors, reallocated,
-pending, uncorrectable). History table `battery` (M8): one row per local day (`day`, `time`, `health` %, `cycles`).
-`PRAGMA user_version` = 3; an older file gets the new tables when it is opened. `history_days` pruning covers every
-table (`History.prune`, `TABLES`). The environment variable
-`HEALTH_MULTITOOL_DATA` replaces the whole data folder (the tests use a temporary one).
+Settings keys: `language` (`en`, `es-MX`, null until chosen), `setup_done`, `history_days` (365; no screen yet),
+`latency_router` (`''` = the computer's router) and `latency_public` (`1.1.1.1`), edited in Settings → Latency monitor
+and also read by the wizard (`core.checks.ping`); `speedtest_server` (`''` = automatic, else LibreSpeed's number) and
+`speedtest_server_name` (only to show it), edited in Settings → Speed test; `storage_folder` (M9: the last folder chosen
+in Storage, no default). History tables (`PRAGMA user_version` = 3; an older file gets new tables when opened; pruning
+by `history_days` covers every table: `History.prune`, `TABLES`):
+- `latency`: one row per minute per target (`time`, `target`, `address`, `connection`, `sent`, `lost`, `avg_ms`, `max_ms`).
+- `speedtest`: one row per test (`time`, `connection` = wifi / wired / other / unknown, `server` name, `download` /
+  `upload` Mbps, `ping` / `jitter` ms); never the Wi-Fi network's name or the computer's address (owner's decision, M3).
+- `disk_health` (M8): one row per drive per check (`time`, `drive` = model + 8 hex of the serial's SHA-256, `kind`,
+  `status`, `os_status`, `source`, temperature, power-on hours, % used, spare, media errors, reallocated, pending,
+  uncorrectable). `battery` (M8): one row per local day (`day`, `time`, `health` %, `cycles`).
+Storage and Startup apps (M9) save nothing else. `HEALTH_MULTITOOL_DATA` replaces the data folder (tests: a temp one).
 
 ## 7. Design
 
@@ -398,39 +332,17 @@ Run tests) stays English.
 | Tests | `python -m pytest -q`, or Settings → Advanced → Run tests |
 | Build | Project Python 3.15 with requirements-build.txt → `python build_app.py` |
 
-Tests use fake OS answers: `conftest.FakePsutil`, saved `nvidia-smi` / `ioreg` / `route` / `networksetup` / `ping` outputs, a
-fake IP Helper and a fake ICMP socket (`tests/test_platform.py`, `tests/test_network_platform.py`), fake DNS servers and
-fake clocks in the tool tests; the wizard with a fake platform, fake DNS, a fake clock and a fake speed test; Wi-Fi
-with a fake WLAN library and a saved-style `system_profiler` JSON; the speed test with the saved output of a real librespeed-cli 1.0.15 run (JSON lines and
-`--list`) and a fake program runner, installs with a fake download (`core.install.download_file` replaced). Two tests call the real Windows IP Helper and one the real WLAN library (skipped elsewhere).
-The traceroute with a scripted path (made-up routers on documentation addresses), ICMP packets built like the real
-"time exceeded" a Mac delivers (checked by hand on a real Mac: the first 8 bytes of our message are quoted, not the
-payload), and the Windows status codes with a fake IP Helper (one test calls the real IP Helper, skipped elsewhere).
-The Public IP check with fake routes and a fake opener (tests never connect). Wi-Fi (M7) with fake platforms, a fake
-WLAN library and fixed-width BSS entries built like Windows' (`tests/test_wifi_platform.py`), saved-style Mac
-`system_profiler` JSON; Home devices with a fake home network on documentation / private addresses, a fake neighbour
-table and `arp -an` text, fake names and clocks (one test reads the real Windows neighbour table: shape only). Disk
-health (M8) with a fake StorageApi (descriptor, temperature and NVMe log bytes built like Windows'), saved-style
-`diskutil` / `system_profiler` / smartctl JSON with made-up models and serials; Battery with a fake psutil, a fake
-BatteryApi and saved-style `ioreg` / `system_profiler`; their histories with fake clocks. Not tried with a real VPN on either OS:
-only "no VPN" was read for real (Mac). Connections with a fake psutil (`conftest.FakePsutil`: a refused whole list, programs
-that refuse, programs that vanish) and made-up connections on documentation addresses; the Mac's real answer was read by
-hand (not stored: it holds the owner's programs).
-Not covered by automatic tests: the look (checked by eye on Windows), real Mac behaviour (only fake outputs: the ICMP
-socket, `route`, `networksetup`, `ping`, `ioreg`), ping and DNS on a Spanish Windows (nothing parsed from text, so no
-difference expected, but not run there), the real network (tests never connect; a real test and a real install were run
-by hand on Windows), the Mac download (`darwin_arm64.tar.gz`) and running librespeed-cli on a Mac, a GPU other than NVIDIA
-on Windows, Run tests' button in the real window, a real Wi-Fi signal reading or scan (the Windows test PC is wired: only "no
-Wi-Fi" was read for real; the Mac's `system_profiler` keys, also for nearby networks, are from its documentation, not a
-real run), Home devices on a Mac (the Local Network prompt; the Windows scan was run by hand: 14 devices in about 9 s),
-and the Location / Local Network prompts of the packaged Mac app; M8: Disk health and Battery on a Mac (only
-saved-style outputs), a SATA drive or a real smartctl on Windows, a real laptop battery (the Windows test PC has none:
-only "no battery" was read for real), and the pages' look in a short window (offscreen sizes only).
+Tests use fake OS answers (a fake psutil, saved program outputs, fake ctypes libraries, fake clocks, made-up devices
+on documentation / private addresses, made-up program names); they never connect, never open a visible window and
+never start Explorer / Finder. A few read-only tests call real Windows APIs (skipped elsewhere). `test_versions` keeps
+the CHANGELOG / README / this file's version lines equal to `core.VERSION_TEXT`; `test_version_tag` fails when code was
+committed after the last `v.X.Y.Z` tag under the same version (skipped without git, tags or full history; CI fetches
+the whole history). Details and everything **not** covered (the look, real Mac behaviour, the real network, real
+Wi-Fi, VPNs, Mac prompts, real laptop batteries, SATA / smartctl, real reveal and drive scans): docs/TESTING.md.
 
-**Add a tool:** make `features/<name>/` with `feature.py` (`ID`, `ORDER`, `title()`, `build(ctx)`), `logic.py` (no Qt),
-`ui.py`, `texts.py` + `texts_es_mx.py` (add the module to `TEXT_MODULES` in `tests/test_language.py`) and `tests/`.
-OS-specific needs go into `core/platform/` as a new method with an `Unavailable` reason. A tool with settings of its own
-adds `settings_section(ctx)` to `feature.py` (a widget with a `heading`); Settings shows it and survives it failing.
+**Add a tool:** a new `features/<name>/` as in section 3 (add its texts module to `TEXT_MODULES` in
+`tests/test_language.py`; a free ORDER). OS-specific needs go into `core/platform/` as a new method with an `Unavailable`
+reason. A `settings_section(ctx)` (a widget with a `heading`) appears in Settings, which survives it failing.
 
 ## 10. Versions
 

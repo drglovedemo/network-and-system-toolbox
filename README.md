@@ -1,7 +1,7 @@
 # Health Multitool
 
 A desktop toolbox for Windows and Mac that answers "Why is my internet slow?" and "Is my computer healthy?" in plain
-language. Version **v.0.8.0** has twelve tools (see [PROJECT-PLAN.md](PROJECT-PLAN.md) for what comes next):
+language. Version **v.0.9.0** has fourteen tools (see [PROJECT-PLAN.md](PROJECT-PLAN.md) for what comes next):
 
 - **Overview:** live processor, memory, graphics card, drives and network, with one plain verdict at the top.
 - **Slow internet:** one button, "Why is my internet slow?". It checks, in order, the connection (and on Wi-Fi the
@@ -43,6 +43,13 @@ language. Version **v.0.8.0** has twelve tools (see [PROJECT-PLAN.md](PROJECT-PL
 - **Battery** (laptops): how much the battery still holds compared with new, charge cycles, the charge and the time
   left, with a plain verdict (worn below 80 %, replace soon below 60 %). The first reading of each day is kept in the
   history. A computer without a battery just says so.
+- **Storage:** pick a drive or a folder and **Scan** to see what takes the space, biggest first; open a folder to go
+  deeper, **Up** to go back, and **Show in Explorer** (Finder on a Mac) to see the item in your file manager. It only
+  reads sizes: it never deletes, moves or renames anything. A big drive takes a while; **Cancel** stops the scan.
+- **Startup apps:** what starts with your computer (whether it is turned on or off; on Windows also its publisher) and which
+  programs are running in the background right now, with their processor and memory use. It only reads: turn things
+  off in Task Manager (Windows) or System Settings (Mac). A Mac lists the login items only to administrators, so the
+  page says that part is "Limited".
 
 The app only reads; it never changes system or network settings and never runs as administrator. Things it can't
 see without administrator rights show a grey "Limited" badge with the reason.

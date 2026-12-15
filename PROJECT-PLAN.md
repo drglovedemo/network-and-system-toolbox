@@ -162,7 +162,7 @@ M1 ships as v.0.1.0; each later milestone bumps MINOR (all are *New feature*).
 | M6 | Traceroute + public IP / leak check + connections | New feature | Sonnet · high | v.0.6.1 (tag v.0.6.0 was made first; the first download is v.0.6.1) |
 | M7 | Wi-Fi tool + home devices (packaged-app test on the Mac still to do) | New feature | Opus · high | v.0.7.0 |
 | M8 | Disk health + battery | New feature | Opus · high | v.0.8.0 |
-| M9 | Storage explorer + startup apps | New feature | Sonnet · high | |
+| M9 | Storage explorer + startup apps | New feature | Sonnet · high | v.0.9.0 |
 | UI redesign | Full UI redesign with the design skill (references, style tile, one tokens file, real fonts and icons, screenshot checks, critique, polish gate); added by the owner on 14 December 2026 as the final milestone of this run | New feature | Opus · high | |
 | M10 | Benchmark + health report export | New feature | Sonnet · high | |
 | M11 | Safe fixes (confirm + undo) | New feature | Opus · xhigh | |

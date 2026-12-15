@@ -8,6 +8,33 @@ Versions follow Semantic Versioning (`MAJOR.MINOR.PATCH`), written `v.X.Y.Z`:
 
 Newest first, one entry per version.
 
+## v.0.9.0 - 15 December 2026
+
+Milestone M9: two new tools, plus fixes from the review of the earlier tools.
+
+- **Storage:** pick a drive or a folder and scan it to see what takes the space, biggest first, with how much of the
+  folder each part takes. Open a folder to go deeper, Up to go back, and "Show in Explorer" (Finder on a Mac) to see the
+  item in your file manager. It only reads sizes and never deletes, moves or renames anything. Folders it may not read
+  are counted and named in a grey "Limited" note. Cancel stops a long scan.
+- **Startup apps:** what starts with your computer (whether each one is on or off; on Windows also its publisher) and
+  which programs are running in the background right now, with their processor and memory use. It only reads; the
+  page says where to turn things off (Task Manager, Task Scheduler or System Settings). A Mac lists login items only to
+  administrators, so that part is marked "Limited".
+- **Slow internet:** when only the connection could be checked, the result no longer shows the advice where the verdict
+  should be.
+- **Wi-Fi:** your own router's extra networks no longer count as a crowded channel; Wi-Fi switched off on Windows now
+  says "Wi-Fi is off"; a scan that failed says so; an old scan is dropped when your connection moves to another
+  channel or band.
+- **Home devices:** on Windows, devices that left a few minutes ago no longer show (the list is checked again about 9
+  seconds after the scan starts); on a Mac a note says they may. The router of a bigger network keeps its hardware
+  address. On a Mac, the scan tries once more while macOS is asking for Local Network permission, and the advice says
+  to allow it and scan again.
+- **Disk health and Battery on a Mac:** a cut-off answer from the system no longer stops the page, and an Apple Silicon
+  drive that macOS gives no health details for now says so plainly, with a grey "Limited" badge.
+- **Texts:** about 65 wording fixes in English and Spanish across the app.
+- **README:** how to open the Mac download on macOS 15 and later (System Settings → Privacy & Security → Open Anyway),
+  and a checklist of what to try on a real Mac (`docs/MAC-CHECKLIST.md`).
+
 ## v.0.8.0 - 15 December 2026
 
 Milestone M8: two new tools, plus small fixes to the M7 tools.

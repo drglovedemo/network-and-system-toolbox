@@ -1,6 +1,6 @@
 # Health Multitool: tool flows in detail
 
-Step by step, with every threshold, for every tool except the Overview. ARCHITECTURE.md section 5 has the one-line summaries and
+Step by step, with every threshold, for every tool except the Overview (plus installation and updates). ARCHITECTURE.md section 5 has the one-line summaries and
 the other flows; if the two disagree, the code and ARCHITECTURE.md win.
 
 - **Speed test:** Start → a job (`ctx.jobs`) → `logic.run_test`: `platform.program_path('librespeed-cli')` (None → the
@@ -136,7 +136,11 @@ the other flows; if the two disagree, the code and ARCHITECTURE.md win.
   DFS); 6 GHz none; only when strictly quieter. Not on Wi-Fi, no adapter, or hidden without Location permission
   (Windows 11, Mac) = Limited with where to allow it. Network names and hardware addresses are never read; nearby
   networks are counted per channel. Nothing is saved. A slow reading spaces the next ones out (5 s, else 5 × the
-  reading's time, at most 30 s), so a Mac's 1-3 s `system_profiler` is not running most of the time.
+  reading's time, at most 30 s), so a Mac's 1-3 s `system_profiler` is not running most of the time. Since v.0.9.0:
+  the own router's extra networks (same channel, within 2 dB of the link) are not counted as crowding; Wi-Fi switched
+  off on Windows reads as "Wi-Fi is off"; a failed scan says so on its own line; no "Click Scan" after a scan that
+  could not judge the channel; a scan is dropped when the link moves to another channel or band; Windows reads the
+  link, channel and radio list on one WLAN handle.
 - **Home devices (M7):** Scan → a job → `logic.run`: `platform.home_network()` (the adapter that holds the router;
   none → Limited) → `plan_for` (only 10/8, 172.16/12, 192.168/16; a bigger network is cut to the computer's own /24,
   with a note) → `touch(router)` (refused on a Mac = Local Network permission → Limited) → an empty UDP message to
@@ -145,3 +149,47 @@ the other flows; if the two disagree, the code and ARCHITECTURE.md win.
   reverse names (16 at a time, 5 s cap) → "N devices found on your home network." + a note (asleep devices are missed;
   the network was cut). Rows: name, address, hardware address, note (your router, this computer, a private
   (randomised) hardware address). Cancel stops between batches. Nothing on disk; hardware addresses only on screen.
+  Since v.0.9.0: Windows reads the table once more about 9 s after the first hellos (`CONFIRM_AFTER`) and keeps only
+  entries it just confirmed (`neighbours(answered=True)`), so devices that left drop out; a Mac cannot tell (`arp`
+  keeps entries up to about 20 minutes), so a note says recent leavers may show. The router of a network bigger than
+  the scanned /24 keeps its hardware address. A Mac that refuses the first hello (its Local Network question just
+  appeared) tries once more after 2 s; the advice says to allow it and scan again.
+- **Installation and updates (M5):** they use the existing single-column Settings design with one action, a progress bar and
+  plain status text. Check asks GitHub for the latest stable release. Install downloads the exact native ZIP,
+  verifies GitHub’s SHA-256 and size, validates paths and layout, then tests a staged copy with disposable data.
+  The separate helper waits for confirmation and exit, renames the old folder into a unique sibling recovery
+  directory, moves the new one into place, tests again and launches. A failed switch restores the previous copy.
+  The first Windows install skips the download and refuses any existing destination. Mac install uses Finder.
+- **Storage explorer (M9):** on first show a job lists the drives (`platform.disks()`); the picker also offers the last
+  folder chosen with "Choose a folder…" (settings key `storage_folder`). Scan → one job → `logic.scan`: one iterative
+  `os.scandir` walk, the Cancel token checked per folder, progress at most every 0.25 s (a real percentage only for a
+  whole drive: its used bytes are the expectation; else a busy bar), a 1 ms rest every 50 folders so the computer stays
+  responsive. Links and junctions are never followed; other Windows reparse points (cloud folders) are entered on
+  purpose; another drive mounted inside (a different `st_dev`) is not entered. Mac: scanning `/` accepts the Data
+  volume's device (`platform.same_drive_devices`) and skips `/System/Volumes/Data` (`platform.duplicate_paths`), so
+  nothing is counted twice ("skipped" in the details). Sizes: the space a file really takes where the system says it
+  (`st_blocks`, Mac), else its size (Windows); the details line says which; hard links are not told apart. Memory: one
+  `Node` per folder; only the 100 biggest files per folder are kept by name, the rest become one "N smaller files" row.
+  Folders it may not read → `Scan.unreadable` → a grey "Limited" badge and a note, never an error. Verdict: a whole drive's
+  root says how full it is (≥ 90 % warning, ≥ 95 % critical; its own constants, the same numbers as the Overview), a
+  folder what it takes; then the biggest folder (else file) inside. The table (Name | Type | Size | % of this folder | Items) is always biggest first; double-click or Enter opens a
+  folder, Up goes back. "Show in Explorer / Finder" (`platform.reveal`: `explorer /select,<path>` / `open -R <path>`,
+  started detached, nothing waits) acts on the selected row, else the folder shown; a path that is gone says so plainly.
+  No delete, move or rename anywhere. The result lives in the page for the session only; nothing else is saved.
+- **Startup apps (M9):** first show and Refresh → a job → `logic.read`: `platform.startup_items()` and
+  `platform.background_programs()`. Windows: the Run and RunOnce keys (this person's; all users' in the 64- and 32-bit
+  views), on or off as Task Manager records it (StartupApproved: an odd first byte = off), both Startup folders (a
+  shortcut's target read from its bytes), the scheduled tasks that start at sign-in or with the computer (`schtasks
+  /query /xml ONE`; Windows' own `\Microsoft\Windows\` tasks left out) and the services that start by themselves
+  (counted only: a list would be a hundred of Windows' own). The publisher is the company in the program's version
+  information (`version.dll`). Mac: the launchd property lists in `~/Library/LaunchAgents`, `/Library/LaunchAgents` and
+  `/Library/LaunchDaemons` with `RunAtLoad` or `KeepAlive`; on or off from `launchctl print-disabled` (system and the
+  person's own), else the list's own `Disabled`; a damaged list → hidden (`STARTUP_FILE_DAMAGED`). The login items
+  added in System Settings are listed only to administrators, so a Mac page always shows a "Limited" note
+  (`STARTUP_LOGIN_ITEMS`; never read through System Events, which would ask for permission). Background programs:
+  psutil, processor use measured over 0.6 s in the job, memory in use; a program that refuses is said in the text; the
+  table shows the 25 using the most memory, grouped by name ("×N"). Verdict: Good, leading with what was found ("N
+  programs start with your computer. M of them are turned off in Task Manager / Task Scheduler / System Settings."),
+  no scores; Limited only when nothing could be read at all. What could not be read is a separate "Limited" badge and
+  note; services counted and what is not listed are a plain info line. A filter box narrows the startup table.
+  Nothing is saved, nothing is turned on or off.
