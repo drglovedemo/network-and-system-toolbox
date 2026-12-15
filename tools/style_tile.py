@@ -25,7 +25,7 @@ from PySide6.QtCharts import QAreaSeries, QCategoryAxis, QChart, QChartView, QLi
 from PySide6.QtCore import QMargins, QPointF, QRectF, QSize, Qt  # noqa: E402
 from PySide6.QtGui import QBrush, QColor, QFont, QIcon, QPainter, QPainterPath, QPen, QPixmap, QPolygonF  # noqa: E402
 from PySide6.QtWidgets import (QApplication, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton,  # noqa: E402
-                               QSizePolicy, QVBoxLayout, QWidget)
+                               QProgressBar, QSizePolicy, QVBoxLayout, QWidget)
 
 from core import theme_next as T  # noqa: E402
 
@@ -33,8 +33,10 @@ ASSETS = ROOT / 'docs' / 'design' / 'assets'
 ICONS = ASSETS / 'icons'
 OUT = ROOT / 'docs' / 'design'
 C, S = T.COLOURS, T.STATUS
-WINDOW = QSize(1200, 880)
-COLS = (112, 236, 176, 172, T.SIZE['range'])          # status | check | result | healthy range | range strip
+WINDOW = QSize(1200, 960)
+COLS = (112, 214, 164, 160, T.SIZE['range'])          # status | check | result | healthy range | range strip
+
+AFTER_LAYOUT: list = []                                 # things that need final positions (chart run labels)
 
 # ---------------------------------------------------------------- texts (made-up data only)
 TEXTS = {
@@ -54,30 +56,39 @@ TEXTS = {
         'words': {'good': 'Good', 'warning': 'Warning', 'critical': 'Critical', 'limited': 'Limited'},
         'head': ('Status', 'Check', 'Result', 'Healthy range', 'Where it sits'),
         'rows': [
-            ('critical', 'System drive (C:)', '9 GB free of 476 GB', 'at least 10 % free', (0, 100, 10, 100, 2),
+            ('critical', 'System drive (C:)', '9 GB free of 476 GB', 'at least 10 % free', (0, 100, 10, 100, 2, '0 %', '100 % free'),
              'Only 2 % is free. Windows needs room for updates and its swap file.'),
-            ('warning', 'Lost pings, last 10 min', '3.2 %', 'under 1 %', (0, 5, 0, 1, 3.2),
+            ('warning', 'Lost pings, last 10 min', '3.2 %', 'under 1 %', (0, 5, 0, 1, 3.2, '0 %', '5 %'),
              '19 of 600 pings got no answer. Calls and games may stutter.'),
-            ('good', 'Internet latency', '24 ms', 'under 80 ms', (0, 200, 0, 80, 24), ''),
-            ('good', 'Wi-Fi signal', '−61 dBm', 'stronger than −70 dBm', (-90, -30, -70, -30, -61), ''),
-            ('good', 'Memory in use', '11.2 of 16 GB', 'under 85 %', (0, 100, 0, 85, 70), ''),
-            ('good', 'Processor busy', '12 %', 'under 85 %', (0, 100, 0, 85, 12), ''),
+            ('good', 'Internet latency', '24 ms', 'under 80 ms', (0, 200, 0, 80, 24, '0 ms', '200 ms'), ''),
+            ('good', 'Wi-Fi signal', '−61 dBm', 'stronger than −70 dBm', (-90, -30, -70, -30, -61, '−90 dBm', '−30 dBm'), ''),
+            ('good', 'Memory in use', '11.2 of 16 GB', 'under 85 %', (0, 100, 0, 85, 70, '0 %', '100 %'), ''),
+            ('good', 'Processor busy', '12 %', 'under 85 %', (0, 100, 0, 85, 12, '0 %', '100 %'), ''),
             ('limited', 'GPU temperature', 'Not available', 'under 83 °C', None,
              'Needs NVIDIA’s nvidia-smi tool, which comes with the graphics driver.'),
             ('limited', 'Disk health', 'OK by Windows’ own flag', 'no warnings', None,
              'Install smartmontools to read the drive’s full health report.'),
         ],
-        'note': '2 checks are limited, so parts of this report are missing. Install the helper programs to see them.',
+        'note': ('Limited:', '2 checks can’t see everything here. Install the helper programs to see them.'),
+        'healthy': 'healthy',
+        'lost': '{n} lost',
+        'states_title': 'Page states (same tokens in both modes)',
+        'state_heads': ('Loading', 'Empty', 'Error'),
+        'loading': ('Checking your computer…', 'Reading 3 of 8 checks', 'Checking…',
+                    ('Internet latency', 'Memory in use', 'GPU temperature')),
+        'empty': ('Nothing scanned yet', 'Scan a drive to see which folders take up the most space.', 'Scan drive C:'),
+        'error': ('The speed test couldn’t start.',
+                  'None of the test servers answered. Check that you’re online, then try again.', 'Try again'),
         'note_button': 'Install helpers',
         'chart': 'Latency, last 10 minutes',
-        'legend': ('Latency', 'Lost ping', 'Healthy (under 80 ms)'),
+        'legend': ('Latency', 'Lost pings (count)', 'Healthy (under 80 ms)'),
         'spec_title': 'Style tile (proposal): lab-report direction, {mode} mode · IBM Plex Sans + Plex Mono · '
                       'Lucide icons',
         'modes': {'light': 'light', 'dark': 'dark'},
         'spec_heads': ('Type', 'Buttons', 'Status', 'Palette'),
         'type_rows': [('Verdict 26/600', 'verdict', 'Drive almost full.'),
                       ('Section 15/600', 'section', 'Latency, last 10 minutes'),
-                      ('Body 14/400', 'body', 'The internet works but drops some pings.'),
+                      ('Body 14/400', 'body', 'The internet works but drops pings.'),
                       ('Table 13 tabular', 'cell', '24 ms   3.2 %   476 GB   11.2 GB'),
                       ('Small 12/400', 'small', 'Checked 14:32:05 · updates every second'),
                       ('Data Mono 13', 'data', '192.0.2.14   router.example   :443')],
@@ -104,31 +115,41 @@ TEXTS = {
         'words': {'good': 'Bien', 'warning': 'Atención', 'critical': 'Crítico', 'limited': 'Limitado'},
         'head': ('Estado', 'Revisión', 'Resultado', 'Rango sano', 'Dónde está'),
         'rows': [
-            ('critical', 'Unidad del sistema (C:)', '9 GB libres de 476 GB', 'al menos 10 % libre', (0, 100, 10, 100, 2),
+            ('critical', 'Unidad del sistema (C:)', '9 GB libres de 476 GB', 'al menos 10 % libre', (0, 100, 10, 100, 2, '0 %', '100 % libre'),
              'Solo queda 2 % libre. Windows necesita espacio para actualizaciones y su archivo de intercambio.'),
-            ('warning', 'Pings perdidos, últimos 10 min', '3.2 %', 'menos de 1 %', (0, 5, 0, 1, 3.2),
+            ('warning', 'Pings perdidos, últimos 10 min', '3.2 %', 'menos de 1 %', (0, 5, 0, 1, 3.2, '0 %', '5 %'),
              '19 de 600 pings no tuvieron respuesta. Las llamadas y los juegos pueden trabarse.'),
-            ('good', 'Latencia de internet', '24 ms', 'menos de 80 ms', (0, 200, 0, 80, 24), ''),
-            ('good', 'Señal Wi-Fi', '−61 dBm', 'más fuerte que −70 dBm', (-90, -30, -70, -30, -61), ''),
-            ('good', 'Memoria en uso', '11.2 de 16 GB', 'menos de 85 %', (0, 100, 0, 85, 70), ''),
-            ('good', 'Procesador ocupado', '12 %', 'menos de 85 %', (0, 100, 0, 85, 12), ''),
+            ('good', 'Latencia de internet', '24 ms', 'menos de 80 ms', (0, 200, 0, 80, 24, '0 ms', '200 ms'), ''),
+            ('good', 'Señal Wi-Fi', '−61 dBm', 'más fuerte que −70 dBm', (-90, -30, -70, -30, -61, '−90 dBm', '−30 dBm'), ''),
+            ('good', 'Memoria en uso', '11.2 de 16 GB', 'menos de 85 %', (0, 100, 0, 85, 70, '0 %', '100 %'), ''),
+            ('good', 'Procesador ocupado', '12 %', 'menos de 85 %', (0, 100, 0, 85, 12, '0 %', '100 %'), ''),
             ('limited', 'Temperatura de la GPU', 'No disponible', 'menos de 83 °C', None,
              'Necesita la herramienta nvidia-smi de NVIDIA, que viene con el controlador de video.'),
             ('limited', 'Salud del disco', 'Bien según Windows', 'sin avisos', None,
              'Instala smartmontools para leer el reporte completo de la unidad.'),
         ],
-        'note': '2 revisiones están limitadas, así que faltan partes de este reporte. Instala los programas auxiliares '
-                'para verlas.',
+        'note': ('Limitado:', '2 revisiones no pueden ver todo aquí. Instala los programas auxiliares para verlas.'),
+        'healthy': 'sano',
+        'lost': '{n} perdidos',
+        'states_title': 'Estados de una página (los mismos tokens en ambos modos)',
+        'state_heads': ('Cargando', 'Vacío', 'Error'),
+        'loading': ('Revisando tu computadora…', 'Leyendo 3 de 8 revisiones', 'Revisando…',
+                    ('Latencia de internet', 'Memoria en uso', 'Temperatura de la GPU')),
+        'empty': ('Todavía no hay nada escaneado', 'Escanea una unidad para ver qué carpetas ocupan más espacio.',
+                  'Escanear unidad C:'),
+        'error': ('La prueba de velocidad no pudo empezar.',
+                  'Ningún servidor de prueba respondió. Revisa que tengas internet y vuelve a intentarlo.',
+                  'Reintentar'),
         'note_button': 'Instalar auxiliares',
         'chart': 'Latencia, últimos 10 minutos',
-        'legend': ('Latencia', 'Ping perdido', 'Sano (menos de 80 ms)'),
+        'legend': ('Latencia', 'Pings perdidos (cantidad)', 'Sano (menos de 80 ms)'),
         'modes': {'light': 'claro', 'dark': 'oscuro'},
         'spec_title': 'Style tile (propuesta): reporte de laboratorio, modo {mode} · IBM Plex Sans + Plex Mono · '
                       'íconos Lucide',
         'spec_heads': ('Tipografía', 'Botones', 'Estado', 'Paleta'),
         'type_rows': [('Veredicto 26/600', 'verdict', 'Unidad casi llena.'),
                       ('Sección 15/600', 'section', 'Latencia, últimos 10 minutos'),
-                      ('Texto 14/400', 'body', 'Internet funciona, pero se pierden algunos pings.'),
+                      ('Texto 14/400', 'body', 'Internet funciona, pero pierde pings.'),
                       ('Tabla 13 tabular', 'cell', '24 ms   3.2 %   476 GB   11.2 GB'),
                       ('Pequeño 12/400', 'small', 'Revisado 14:32:05 · se actualiza cada segundo'),
                       ('Datos Mono 13', 'data', '192.0.2.14   router.example   :443')],
@@ -205,26 +226,45 @@ class Badge(QFrame):
 
 class RangeStrip(QWidget):
     """The signature move: where a reading sits against its healthy range, like a lab result.
-    A neutral scale, the healthy band on it, and a tick for the value in the row's status colour."""
+    Top: the word "healthy" over the healthy END of the scale (so lower-is-better and higher-is-better read without
+    colour). Middle: the neutral scale, the healthy band on it, a tick for the value in the row's status colour.
+    Bottom: the two ends of the scale with units."""
 
-    def __init__(self, scale_lo, scale_hi, band_lo, band_hi, value, status):
+    def __init__(self, lo, hi, band_lo, band_hi, value, lo_text, hi_text, status, healthy):
         super().__init__()
-        self.args = (scale_lo, scale_hi, band_lo, band_hi, value, status)
-        self.setFixedSize(T.SIZE['range'], 18)
+        self.args = (lo, hi, band_lo, band_hi, value, lo_text, hi_text, status, healthy)
+        self.setFixedSize(T.SIZE['range'], 44)
 
     def paintEvent(self, _event):
-        lo, hi, blo, bhi, value, status = self.args
-        w, h = self.width(), self.height()
+        lo, hi, blo, bhi, value, lo_text, hi_text, status, healthy = self.args
+        w = self.width()
         x = lambda v: 1 + (w - 2) * (min(max(v, lo), hi) - lo) / (hi - lo)   # noqa: E731
+        track_y = 18
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setFont(T.ui_font('small', tabular=True))
+        p.setPen(QColor(C['ink_muted']))
+        left = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+        right = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+        p.drawText(QRectF(0, 28, w, 16), left, lo_text)
+        p.drawText(QRectF(0, 28, w, 16), right, hi_text)
+        word = T.ui_font('small')
+        word.setWeight(QFont.Weight.Medium)
+        p.setFont(word)
+        p.setPen(QColor(C['ink']))
+        if blo <= lo:                                       # healthy at the low end (lower is better)
+            p.drawText(QRectF(x(blo), 0, w, 15), left, healthy)
+        elif bhi >= hi:                                     # healthy at the high end (higher is better)
+            p.drawText(QRectF(0, 0, x(bhi), 15), right, healthy)
+        else:
+            p.drawText(QRectF(x(blo), 0, x(bhi) - x(blo), 15), Qt.AlignmentFlag.AlignCenter, healthy)
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor(C['range_track']))
-        p.drawRoundedRect(QRectF(0, h / 2 - 3, w, 6), 3, 3)
+        p.drawRoundedRect(QRectF(0, track_y, w, 6), 3, 3)
         p.setBrush(QColor(C['range_band']))
-        p.drawRoundedRect(QRectF(x(blo), h / 2 - 3, x(bhi) - x(blo), 6), 3, 3)
+        p.drawRoundedRect(QRectF(x(blo), track_y, x(bhi) - x(blo), 6), 3, 3)
         p.setBrush(QColor(S[status]['fg']))
-        p.drawRoundedRect(QRectF(x(value) - 1.5, 1, 3, h - 2), 1.5, 1.5)
+        p.drawRoundedRect(QRectF(x(value) - 1.5, track_y - 5, 3, 16), 1.5, 1.5)
         p.end()
 
 
@@ -264,7 +304,8 @@ def nav_button(icon: str, title: str, checked: bool = False) -> QPushButton:
     qicon = QIcon()
     qicon.addPixmap(T.icon_pixmap(ICONS, icon, C['rail_text'], T.SIZE['icon'], ratio()), QIcon.Mode.Normal,
                     QIcon.State.Off)
-    qicon.addPixmap(T.icon_pixmap(ICONS, icon, C['ink'], T.SIZE['icon'], ratio()), QIcon.Mode.Normal, QIcon.State.On)
+    qicon.addPixmap(T.icon_pixmap(ICONS, icon, C['rail_strong'], T.SIZE['icon'], ratio()), QIcon.Mode.Normal,
+                    QIcon.State.On)
     widget.setIcon(qicon)
     widget.setIconSize(QSize(T.SIZE['icon'], T.SIZE['icon']))
     widget.setAccessibleName(title)
@@ -276,10 +317,10 @@ def sidebar(t: dict) -> QFrame:
     bar.setObjectName('Sidebar')
     bar.setFixedWidth(T.SIZE['sidebar'])
     col = QVBoxLayout(bar)
-    col.setContentsMargins(T.SPACE[3], T.SPACE[4], 0, T.SPACE[3])
-    col.setSpacing(2)
+    col.setContentsMargins(T.SPACE[2], T.SPACE[4], T.SPACE[2], T.SPACE[3])
+    col.setSpacing(1)
     head = QHBoxLayout()
-    head.setContentsMargins(4, 0, 0, T.SPACE[3])
+    head.setContentsMargins(8, 0, 0, T.SPACE[3])
     head.setSpacing(T.SPACE[2])
     head.addWidget(app_mark())
     name = QLabel(t['app'])
@@ -290,8 +331,12 @@ def sidebar(t: dict) -> QFrame:
         col.addWidget(nav_button(icon, title, checked=number == 0))
     for group, items in zip(t['groups'], (t['nav_net'], t['nav_pc'])):
         col.addSpacing(T.SPACE[3])
-        g = label(group, 'group')
-        g.setContentsMargins(12, 0, 0, 4)
+        g = label(group, 'group')                           # small caps, dim, not collapsible
+        font = T.ui_font('label')
+        font.setCapitalization(QFont.Capitalization.SmallCaps)
+        font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 0.6)
+        g.setFont(font)
+        g.setContentsMargins(12, 0, 0, 2)
         col.addWidget(g)
         for icon, title in items:
             col.addWidget(nav_button(icon, title))
@@ -332,35 +377,45 @@ def report_table(t: dict) -> QWidget:
     for status, name, result, healthy, rng, reason in t['rows']:
         row = QWidget()
         row.setMinimumHeight(T.SIZE['row'])
-        rcol = QVBoxLayout(row)
-        rcol.setContentsMargins(0, T.SPACE[2], 0, T.SPACE[2])
-        rcol.setSpacing(2)
+        grid = QGridLayout(row)                             # the reason runs under check..range, beside the strip
+        grid.setContentsMargins(0, T.SPACE[2], 0, T.SPACE[2])
+        grid.setHorizontalSpacing(T.SPACE[4])
+        grid.setVerticalSpacing(2)
+        for i, width in enumerate(COLS):
+            grid.setColumnMinimumWidth(i, width)
+        grid.setColumnStretch(len(COLS), 1)
         limited = status == 'limited'
         result_label = label(result, 'dim' if limited else 'cell', tabular=True)
         if not limited:
             result_label.setStyleSheet('font-weight: 500;')
-        strip = RangeStrip(*rng, status) if rng else label('', 'small')
-        rcol.addLayout(cells([Badge(status, t['words'][status]), label(name, 'cell'), result_label,
-                              label(healthy, 'small', tabular=True), strip]))
+        top = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop
+        cells_ = [Badge(status, t['words'][status]), label(name, 'cell'), result_label,
+                  label(healthy, 'small', tabular=True)]
+        for i, widget in enumerate(cells_):
+            if isinstance(widget, QLabel):
+                widget.setMinimumHeight(T.SIZE['badge'])
+            grid.addWidget(widget, 0, i, top)
+        if rng:
+            grid.addWidget(RangeStrip(*rng, status, t['healthy']), 0, 4, 2, 1, top)
         if reason:
-            why = QHBoxLayout()
-            why.setContentsMargins(COLS[0] + T.SPACE[4], 0, 0, 0)
-            why.addWidget(label(reason, 'small'), 1)
-            rcol.addLayout(why)
+            why = label(reason, 'small')                    # one line across check..healthy range (fits ES too)
+            why.setFixedWidth(COLS[1] + COLS[2] + COLS[3] + 2 * T.SPACE[4])
+            grid.addWidget(why, 1, 1, 1, 3, top)
         col.addWidget(row)
         col.addWidget(rule())
     return table
 
 
-def limited_note(t: dict) -> QFrame:
-    note = QFrame()
-    note.setProperty('role', 'note')
+def limited_note(t: dict) -> QWidget:
+    """An inline row, not a box: limited shape + bold "Limited:" + what is missing and how to get it."""
+    note = QWidget()
     row = QHBoxLayout(note)
-    row.setContentsMargins(T.SPACE[3], T.SPACE[2], T.SPACE[2], T.SPACE[2])
-    row.setSpacing(T.SPACE[3])
+    row.setContentsMargins(0, 0, 0, 0)
+    row.setSpacing(T.SPACE[2])
     row.addWidget(icon_label('circle-dashed', S['limited']['fg']))
-    text = label(t['note'], 'body', wrap=True)
-    text.setStyleSheet(f'color: {S["limited"]["fg"]};')
+    word, reason = t['note']
+    text = label(f'<span style="font-weight:600; color:{S["limited"]["fg"]}">{word}</span> {reason}', 'body', wrap=True)
+    text.setTextFormat(Qt.TextFormat.RichText)
     row.addWidget(text, 1)
     row.addWidget(button(t['note_button'], icon='hard-drive-download'))
     return note
@@ -394,15 +449,17 @@ class LegendKey(QWidget):
 def latency_chart(t: dict) -> QWidget:
     rnd = random.Random(7)
     seconds = 600
-    lost = sorted(rnd.sample(range(350, 392), 15) + [61, 188, 455, 517])       # 19 lost pings
+    runs = [(61, 1), (150, 3), (230, 6), (300, 2), (370, 3), (440, 2), (500, 1), (560, 1)]   # (start, length): 19
+    lost = {start + i for start, length in runs for i in range(length)}
     line, marks = QLineSeries(), QScatterSeries()
+    for start, length in runs:                              # one marker per run of consecutive lost pings
+        marks.append(start + (length - 1) / 2, 172)
     for s in range(seconds):
         if s in lost:
-            marks.append(s, 152)
             continue
         base = 22 + rnd.gauss(0, 2.5)
-        if 340 <= s <= 395:
-            base += 70 * (1 - abs(s - 368) / 30) if abs(s - 368) < 30 else 15
+        if 200 <= s <= 320:
+            base += 70 * (1 - abs(s - 234) / 30) if abs(s - 234) < 30 else 12
         line.append(s, max(8.0, base))
     upper, lower = QLineSeries(), QLineSeries()
     upper.append(0, 80), upper.append(seconds, 80)
@@ -434,8 +491,8 @@ def latency_chart(t: dict) -> QWidget:
         x.append(f'14:{minute}', i * 120)
     x.setRange(0, seconds)
     y = QValueAxis()
-    y.setRange(0, 160)
-    y.setTickCount(5)
+    y.setRange(0, 200)
+    y.setTickCount(6)
     y.setLabelFormat('%d ms')
     for axis, side in ((x, Qt.AlignmentFlag.AlignBottom), (y, Qt.AlignmentFlag.AlignLeft)):
         axis.setLabelsFont(axis_font)
@@ -449,7 +506,18 @@ def latency_chart(t: dict) -> QWidget:
     view = QChartView(chart)
     view.setRenderHint(QPainter.RenderHint.Antialiasing)
     view.setStyleSheet('background: transparent;')
-    view.setFixedHeight(168)
+    view.setFixedHeight(176)
+
+    def run_labels():                                       # "3 lost" over each run longer than one ping
+        for start, length in runs:
+            if length < 2:
+                continue
+            item = chart.scene().addSimpleText(t['lost'].format(n=length), T.ui_font('small', tabular=True))
+            item.setBrush(QColor(C['ink_muted']))
+            at = chart.mapToPosition(QPointF(start + (length - 1) / 2, 172), marks)
+            box = item.boundingRect()
+            item.setPos(at.x() + 7, at.y() - box.height() / 2)
+    AFTER_LAYOUT.append(run_labels)
 
     box = QWidget()
     col = QVBoxLayout(box)
@@ -575,7 +643,7 @@ def specimen(t: dict, qss: str) -> QFrame:
         row.addWidget(box, 0, Qt.AlignmentFlag.AlignTop)
         return col
 
-    types = column(t['spec_heads'][0], 446)
+    types = column(t['spec_heads'][0], 430)
     grid = QGridLayout()
     grid.setHorizontalSpacing(T.SPACE[4])
     grid.setVerticalSpacing(T.SPACE[2])
@@ -585,7 +653,7 @@ def specimen(t: dict, qss: str) -> QFrame:
     grid.setColumnStretch(1, 1)
     types.addLayout(grid)
 
-    buttons = column(t['spec_heads'][1], 292)
+    buttons = column(t['spec_heads'][1], 280)
     grid = QGridLayout()
     grid.setHorizontalSpacing(T.SPACE[3])
     grid.setVerticalSpacing(T.SPACE[2])
@@ -598,12 +666,11 @@ def specimen(t: dict, qss: str) -> QFrame:
             grid.addWidget(focus_ring(b) if i == 2 else b, i, j + 1)
     buttons.addLayout(grid)
 
-    status = column(t['spec_heads'][2], 150)
+    status = column(t['spec_heads'][2], T.SIZE['range'] + 4)
     for key in ('good', 'warning', 'critical', 'limited'):
         status.addWidget(Badge(key, t['words'][key]), 0, Qt.AlignmentFlag.AlignLeft)
     status.addWidget(label(t['checking'], 'small'))
-    status.addWidget(RangeStrip(0, 200, 0, 80, 24, 'good'))
-    status.addWidget(RangeStrip(0, 100, 10, 100, 2, 'critical'))
+    status.addWidget(RangeStrip(0, 200, 0, 80, 24, '0 ms', '200 ms', 'good', t['healthy']))
 
     palette = column(t['spec_heads'][3], 150)
     for key, name in t['swatches']:
@@ -616,6 +683,91 @@ def specimen(t: dict, qss: str) -> QFrame:
         line.addWidget(label(f'{name}  {C[key].upper()}', 'small'), 1)
         palette.addLayout(line)
     row.addStretch(1)
+    return sheet
+
+
+# ---------------------------------------------------------------- page states (loading, empty, error)
+
+def state_panel(head: str, body: QWidget) -> QWidget:
+    box = QWidget()
+    col = QVBoxLayout(box)
+    col.setContentsMargins(0, 0, 0, 0)
+    col.setSpacing(T.SPACE[2])
+    col.addWidget(label(head, 'section'))
+    frame = QFrame()
+    frame.setObjectName('StatePage')
+    frame.setStyleSheet(f'QFrame#StatePage {{ background: {C["paper"]}; border: 1px solid {C["rule_strong"]}; }}')
+    frame.setFixedHeight(196)
+    inner = QVBoxLayout(frame)
+    inner.setContentsMargins(T.SPACE[5], T.SPACE[4], T.SPACE[5], T.SPACE[4])
+    inner.addWidget(body)
+    col.addWidget(frame)
+    return box
+
+
+def states_sheet(t: dict) -> QFrame:
+    sheet = QFrame()
+    sheet.setObjectName('States')
+    sheet.setFixedWidth(WINDOW.width())
+    sheet.setStyleSheet(f'QFrame#States {{ background: {C["sheet"]}; border: 1px solid {C["outline"]}; }}')
+    outer = QVBoxLayout(sheet)
+    outer.setContentsMargins(T.SPACE[5], T.SPACE[4], T.SPACE[5], T.SPACE[5])
+    outer.setSpacing(T.SPACE[3])
+    outer.addWidget(label(t['states_title'], 'head'))
+    row = QHBoxLayout()
+    row.setSpacing(T.SPACE[5])
+    outer.addLayout(row)
+
+    title, progress_text, checking, names = t['loading']
+    body = QWidget()
+    col = QVBoxLayout(body)
+    col.setContentsMargins(0, 0, 0, 0)
+    col.setSpacing(T.SPACE[2])
+    col.addWidget(label(title, 'title'))
+    bar = QProgressBar()
+    bar.setRange(0, 8)
+    bar.setValue(3)
+    bar.setTextVisible(False)
+    col.addWidget(bar)
+    col.addWidget(label(progress_text, 'small', tabular=True))
+    for name in names:
+        line = QHBoxLayout()
+        line.setSpacing(T.SPACE[4])
+        state = label(checking, 'small')
+        state.setFixedWidth(84)
+        line.addWidget(state)
+        line.addWidget(label(name, 'cell'), 1)
+        col.addLayout(line)
+    col.addStretch(1)
+    row.addWidget(state_panel(t['state_heads'][0], body), 1)
+
+    title, text, action = t['empty']
+    body = QWidget()
+    col = QVBoxLayout(body)
+    col.setContentsMargins(0, 0, 0, 0)
+    col.setSpacing(T.SPACE[2])
+    col.addWidget(label(title, 'title'))
+    col.addWidget(label(text, 'body', wrap=True))
+    col.addSpacing(T.SPACE[2])
+    col.addWidget(button(action, 'primary', icon='folder-tree'), 0, Qt.AlignmentFlag.AlignLeft)
+    col.addStretch(1)
+    row.addWidget(state_panel(t['state_heads'][1], body), 1)
+
+    title, text, action = t['error']
+    body = QWidget()
+    col = QVBoxLayout(body)
+    col.setContentsMargins(0, 0, 0, 0)
+    col.setSpacing(T.SPACE[2])
+    top = QHBoxLayout()
+    top.setSpacing(T.SPACE[2])
+    top.addWidget(icon_label('octagon-x', S['critical']['fg'], 20), 0, Qt.AlignmentFlag.AlignTop)
+    top.addWidget(label(title, 'title', wrap=True), 1)
+    col.addLayout(top)
+    col.addWidget(label(text, 'body', wrap=True))
+    col.addSpacing(T.SPACE[2])
+    col.addWidget(button(action, 'primary'), 0, Qt.AlignmentFlag.AlignLeft)
+    col.addStretch(1)
+    row.addWidget(state_panel(t['state_heads'][2], body), 1)
     return sheet
 
 
@@ -651,8 +803,10 @@ class MiniPreview(QWidget):
         p.drawRect(QRectF(0, 0, w, h))
         p.setBrush(QColor(c['rail']))
         p.drawRect(QRectF(0, 0, 30, h))
-        p.setBrush(QColor(c['paper']))
-        p.drawRoundedRect(QRectF(5, 14, 30, 7), 2, 2)          # the selected "paper tab"
+        p.setBrush(QColor(c['rail_selected']))
+        p.drawRect(QRectF(2, 14, 26, 7))                        # the selected tool: tint + marker bar
+        p.setBrush(QColor(c['rail_accent']))
+        p.drawRect(QRectF(2, 14, 2, 7))
         p.setBrush(QColor(c['ink']))
         p.drawRoundedRect(QRectF(40, 10, 58, 6), 2, 2)         # the verdict line
         p.setBrush(QColor(c['accent']))
@@ -784,14 +938,20 @@ def render(lang: str, mode: str = 'light') -> Path:
     col.setSpacing(T.SPACE[5])
     col.addWidget(app_window(t))
     col.addWidget(specimen(t, qss))
+    col.addWidget(states_sheet(t))
     canvas.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
     canvas.show()                                           # offscreen platform: nothing appears on the desktop
     canvas.setFocus()
     canvas.adjustSize()
     for _ in range(3):
         QApplication.processEvents()
+    while AFTER_LAYOUT:
+        AFTER_LAYOUT.pop()()
+    QApplication.processEvents()
     name = 'style-tile' + ('-dark' if mode == 'dark' else '') + ('' if lang == 'en' else f'-{lang}')
     path = OUT / f'{name}.png'
+    side = canvas.findChild(QFrame, 'Sidebar')
+    print(f'  sidebar needs {side.minimumSizeHint().height()} px (window minimum height is 480, target 720)')
     if not canvas.grab().save(str(path)):
         raise SystemExit(f'Could not save {path}')
     canvas.close()

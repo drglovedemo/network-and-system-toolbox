@@ -26,8 +26,8 @@ a Spanish twin (`-es`), plus `style-tile-setup.png` (the new appearance step of 
 - **Signature move:** the *range strip*. Every measured row shows where the value sits on its scale, with the healthy
   part of the scale shaded and a tick in the row's status colour, like a blood-test result in a patient portal. It
   replaces today's neutral usage bars and makes "how far off" visible, not just "off".
-- **Shell detail:** the selected tool in the sidebar is cut from the same paper as the page (an index tab), so where
-  you are needs no extra marker bar.
+- **Shell detail:** the selected tool in the sidebar is an accent tint on the rail, a 3 px light-petrol marker bar and
+  full-strength (white, 600) text, the same rule in both modes (it never relies on "darker" or "lighter" than the rail).
 - **References** (what each teaches; owner picks one as "closest"):
   1. **Patient-portal lab results (Epic MyChart, Apple Health records):** each result is shown with its standard
      range; a number line puts the value against that range. Teaches the signature move and the report tone.
@@ -56,7 +56,7 @@ a Spanish twin (`-es`), plus `style-tile-setup.png` (the new appearance step of 
 | Segoe UI / system font, sizes in pt × 4/3 on Mac | IBM Plex Sans (+ Plex Mono for data), sizes in px | Default system fonts are the top "AI-made" tell; Plex is an engineered, instrument-like face with tabular figures; px removes the Mac scaling hack. |
 | Status = colour + unicode glyph + word, outlined | Status = tinted badge + Lucide shape (circle, triangle, octagon, dashed circle) + word | Shapes differ per state (colour-blind safe); no emoji/glyph icons. |
 | Neutral grey usage bars | Range strips against the healthy range | The signature move: shows how far off a reading is. |
-| Text-only sidebar, accent bar on the selected row | Icons + grouped sidebar, selected row is a paper tab | 15 tools after M9 need grouping and icons to scan. |
+| Text-only sidebar, accent bar on the selected row | Icons + grouped sidebar (small-caps group labels, 28 px rows: all 15 tools + Settings fit in 557 px, so no scrolling at a 720 px window); selected row = accent tint + marker bar + white text | 15 tools after M9 need grouping and icons to scan; one selection rule for both modes. |
 | Focus = accent border | Focus = 2 px petrol ring 2 px outside every button | Visible on the petrol button too (an inset white ring was not). |
 Kept: verdict large top-left, colour + shape + word, the 100 ms three-step hover fade, no shadows/gradients/glow,
 dense tables, QtCharts, drawn app icon (recoloured).
@@ -80,15 +80,18 @@ both, via `contrast_failures(mode)`). Light values first, dark values in the nex
 - **Status (dark, text on tint 5.3-6.7:1; on paper 6.3-8.9:1):** good `#6CC487`/`#1C3324`; warning
   `#E5B04A`/`#3A2E14`; critical `#F0786B`/`#3F1F1C`; limited `#A7B0B8`/`#2A3036`. Same shapes and words as light.
 - **Differences on purpose:** in dark the primary button has dark text on a light petrol fill (white on mid-petrol
-  failed contrast); hover goes lighter, not darker; the selected sidebar row is a darker cut-out of the page instead
-  of a lighter one (same "paper tab" move, inverted). Nothing else changes between modes: same type, sizes, icons,
-  layout. No glow, gradients or shadows in either.
+  failed contrast) and its hover goes lighter, not darker. Everything else follows the same rules in both modes: the
+  selected sidebar row (tint + marker + white text), secondary-button steps (rest outline -> hover fill + darker or
+  lighter edge -> pressed stronger fill + ink edge), type, sizes, icons, layout. No glow, gradients or shadows.
+- **New roles (both modes):** `outline_hover`, `outline_pressed` (secondary button edge per step), `rail_selected`
+  (light `#334C57`, dark `#2D4F5B`; white on it 9.1 / 8.8:1), `rail_accent` `#7DBBCE` (marker bar, 6.7 / 6.5:1 on the
+  rail). Light hover/pressed fills are now `#E9E6DF` / `#D9D5CB`; dark `#2C3339` / `#3A434A`.
 - **Type:** IBM Plex Sans 400/500/600; IBM Plex Mono 400 for addresses, hostnames, paths and logs only. Scale (px):
   verdict 26/600, title 18/600, section 15/600, body 14/400, table 13/400, small 12/400, label 12/500. Tabular figures
   (`QFont.setFeature('tnum')`) for every number that changes.
 - **Spacing:** 4 / 8 / 12 / 16 / 24 / 32 / 48. Page margin 32. Table row 36 (more with a reason line).
-- **Sizes:** sidebar 228, nav row 32, control 32, badge 22, icon 16 (verdict icon 26), range strip 132.
-- **Radius:** controls 5, badges 4, nav tab 7. **Shadows:** none. **Motion:** hover fade 100 ms in 3 steps (owner's
+- **Sizes:** sidebar 228, nav row 28, control 32, badge 22, icon 16 (verdict icon 26), range strip 184 x 44.
+- **Radius:** controls 5, badges 4, nav rows 0. **Shadows:** none. **Motion:** hover fade 100 ms in 3 steps (owner's
   rule); verdict change 180 ms cross-fade, ease-out, the one authored moment; nothing else animates.
 - **Icons:** Lucide, one stroke weight (1.75), drawn in the role colour from SVG at runtime.
 
@@ -110,18 +113,26 @@ both, via `contrast_failures(mode)`). Light values first, dark values in the nex
   (`theme_next.resolve_mode()` already does this). Linux is not a target.
 - **Forced Light/Dark and the title bar:** call `styleHints().setColorScheme(Qt.ColorScheme.Light / Dark)` (Qt 6.8+;
   `Unknown` for System) so Windows and macOS draw the window title bar and native dialogs in the same mode.
-- **Recommendation: switch live, no restart.** Choosing a mode (or the OS flipping while on System, via
-  `styleHints().colorSchemeChanged`) calls `set_mode()`, re-applies `build_qss()` to the app, and emits one
-  `theme_changed` signal. Cost: medium, about one extra step in the shell work, and it must be a rule from day one:
-  nothing may keep a colour it read earlier. Style sheets restyle themselves; the few things that bake colours
-  (icon pixmaps in badges, buttons and the sidebar, the drawn app mark, QtCharts series and axes) re-draw on
-  `theme_changed`, and custom painters (`RangeStrip`, legend keys) read `COLOURS` inside `paintEvent`. Why not
-  restart like the language: on System the OS can flip at sunset while the app is open, and a restart prompt for
-  that would feel broken. If the implementation runs out of budget, the fallback is "applies on next start" with a
-  one-line notice, exactly like the language; then the OS-flip case is only picked up at the next start.
+- **Decision: switch live, no restart** (owner, via the mastermind). Choosing a mode, or the OS flipping while on
+  System (`styleHints().colorSchemeChanged`), calls `ThemeManager.apply()`: `set_mode()`, `app.setStyleSheet(
+  build_qss())`, `styleHints().setColorScheme(...)`, then emits `theme_changed` once. Cost: medium (about one extra
+  step in the shell work) and only cheap if the rule below holds from the first redesigned file.
+- **HARD RULE: never cache colours; ask the theme at paint/style time.**
+  1. Widgets get colour only from the style sheet, through role properties (`role=`, `status=`, `nav=`, `choice=`).
+  2. Custom painting (`RangeStrip`, legend keys, mini previews, the app mark) reads `theme.COLOURS[...]` /
+     `theme.STATUS[...]` inside `paintEvent`, every time. No hex literals, no colour stored in a module constant, an
+     attribute or a closure, no QColor/QPen/QBrush kept between paints.
+  3. Things Qt bakes once (icon pixmaps on buttons, badges and nav rows; QtCharts pens, brushes and axis colours)
+     are built by a `restyle()` method on their widget, called at build time AND on `theme_changed`.
+  4. How a page subscribes: `ctx.theme.theme_changed.connect(self.restyle)` in its constructor (a Qt connection, so
+     it disconnects when the page is deleted); `restyle()` rebuilds its icons/charts, then `self.update()`.
+     Pages with nothing baked need no slot: the style sheet and `paintEvent` already follow the mode.
+  5. A test switches light -> dark -> light on every page offscreen and compares a grab with a fresh build of the
+     same page in that mode; any difference means a cached colour.
+- **Why not restart like the language:** on System the OS can flip at sunset with the app open; a restart prompt for
+  that would feel broken.
 - **How pages ask for colours:** only through roles: QSS properties (`role=`, `status=`) for widgets, and
-  `theme.COLOURS[...]` / `theme.STATUS[...]` read at paint or refresh time for custom drawing. Never a hex literal,
-  never a colour copied into a module-level constant, never a QColor cached across a theme change.
+  `theme.COLOURS[...]` / `theme.STATUS[...]` read at paint or refresh time for custom drawing (rule above).
 
 ## Setup window: the appearance step (first start)
 Picture: `docs/design/style-tile-setup.png` (left: as it opens, System chosen, Windows in light; right: after
@@ -183,16 +194,31 @@ Every screen also: both modes, longest Spanish text, keyboard path, window at it
 - **Report table:** columns Status | Check | Result | Healthy range | Where it sits. Header 12/500 muted over a strong
   rule; rows separated by rules, no zebra, no boxes; the reason (small, muted) under the check name for non-good rows.
   Limited rows show no strip. Real tables (Connections, Traceroute) use QTableView with the same header and rules.
-- **RangeStrip:** track `range_track`, healthy band `range_band`, value tick 3 px in the status colour; clamps at both
-  ends; tooltip with the exact scale. Needs per-check scales from each feature's logic (already has thresholds).
-- **Limited note:** one row under the table on the limited tint: dashed-circle icon + plain sentence + a secondary
-  action ("Install helpers"). Not a card, no side bar.
+- **RangeStrip (184 x 44):** top line: the word "healthy" / "sano" (12/500, ink) placed over the healthy END of the
+  scale: left-aligned when lower is better (latency, lost pings, memory), right-aligned when higher is better (free
+  space, Wi-Fi signal), centred for a band in the middle; so direction never depends on colour. Middle: track
+  `range_track`, healthy band `range_band`, value tick 3 x 16 px in the status colour, clamped at both ends. Bottom:
+  the scale ends with units (12 px muted, tabular), e.g. "0 %" / "100 % free", "−90 dBm" / "−30 dBm". Tooltip
+  with the exact numbers. Needs per-check scale ends + units from each feature's logic (thresholds already exist).
+  The row's reason line sits under Check..Healthy range, beside the strip, not below it.
+- **Limited note:** an inline row under the table, no box or fill: dashed-circle icon + bold "Limited:" in the limited
+  colour + what is missing and how to get it (body text) + a secondary action ("Install helpers") at the right.
 - **Buttons:** primary (petrol, white text, 600) one per page; secondary (white, outline, 500); both 32 px high with
-  an optional 16 px icon; states rest / hover (3-step fade) / focus (outer ring) / pressed / disabled.
-- **Sidebar:** app mark + name; Overview and Slow internet on top; groups "Network" and "This computer" (label 12/500
-  rail-muted); Settings pinned at the bottom; selected row = paper tab; focus = 2 px white inset ring on the rail.
+  an optional 16 px icon; states rest / hover (3-step fade) / focus (outer ring) / pressed / disabled. Secondary steps
+  change fill AND edge each time: rest `sheet` + `outline`, hover `hover` + `outline_hover`, pressed `pressed` +
+  `outline_pressed` (ink), so each step is visible in both modes.
+- **Sidebar:** app mark + name; Overview and Slow internet on top; groups "Network" and "This computer" (12/500
+  small caps, rail-muted, not collapsible); 28 px rows, 1 px apart; Settings pinned at the bottom; selected row =
+  `rail_selected` + 3 px `rail_accent` marker + white 600 text and icon; hover = `rail_hover`; focus = 2 px white inset
+  ring on the rail. Needs 557 px, so it fits a 720 px window without scrolling (480 px minimum window: it scrolls).
 - **Chart (QtCharts):** no background, axis labels 12 px muted with tabular figures, grid in `rule`, healthy band as
-  a soft area, line 1.6 px accent, lost pings as warning triangles at the top; legend drawn as small keys, not glyphs.
+  a soft area, line 1.6 px accent; lost pings at the top as warning triangles, ONE per run of consecutive lost pings,
+  with a count label ("3 lost" / "3 perdidos", 12 px muted) when the run is longer than one; legend drawn as small
+  keys, not glyphs ("Lost pings (count)").
+- **Page states** (tile's third sheet, both modes): loading = page title "Checking your computer…" + thin accent
+  progress bar + "Reading 3 of 8 checks" + rows marked "Checking…" in muted text (no spinner); empty = plain title
+  ("Nothing scanned yet") + one sentence + the one primary action; error = critical shape + what went wrong in one
+  sentence + what to do + one primary action ("Try again"). Same layout rules on every page.
 
 ## App-UI rules (from the design skill, applied here)
 - One primary action per page; at most 4 choices at a decision point; group the rest.
@@ -212,9 +238,10 @@ Every screen also: both modes, longest Spanish text, keyboard path, window at it
    callers); load fonts at start-up; proxy style for the focus ring; token test (same keys in both modes,
    `contrast_failures('light')` and `('dark')` empty); Appearance setting + live switch (`theme_changed`).
 3. `core/widgets.py`: StatusBadge (icon + word), RangeStrip, icon helper; then the shell (`app/window.py`: icons,
-   groups, paper tab); then pages one by one, Overview first; Spanish texts for any new words (group names).
+   groups, selected row); then pages one by one, Overview first; Spanish texts for any new words (group names).
 4. Screenshot every page in both languages offscreen, critique, owner look.
 
 ## Approvals
 - Style tile approved by owner: **pending**; "looks AI-made?" answer: pending; closest reference: pending.
-- Self-critique: light tile 23/30, dark tile 24/30 (see the hand-over note); polish gate not run (nothing built).
+- Self-critique (after the owner's fix round): light 24/30, dark 25/30 (see the hand-over note); polish gate not
+  run (nothing built).

@@ -26,13 +26,17 @@ LIGHT_COLOURS = {
     'ink': '#1B2329',           # text, 14.6:1 on paper
     'ink_muted': '#59636A',     # secondary text, 5.6:1 on paper, 6.1:1 on sheet
     'ink_faint': '#9AA0A4',     # disabled text only (exempt from contrast rules)
-    'hover': '#ECEAE4',         # secondary button / table row under the mouse
-    'pressed': '#E1DED6',
+    'hover': '#E9E6DF',         # secondary button / table row under the mouse
+    'pressed': '#D9D5CB',
+    'outline_hover': '#59636A', # secondary button edge: rest outline -> hover darker -> pressed ink (3 clear steps)
+    'outline_pressed': '#1B2329',
     'rail': '#1E2D35',          # sidebar: deep ink-petrol, the committed colour of the shell
     'rail_hover': '#2A3C45',
     'rail_text': '#C5D0D5',     # 9.0:1 on the rail
     'rail_muted': '#8FA0A8',    # group labels on the rail, 5.2:1
     'rail_strong': '#FFFFFF',
+    'rail_selected': '#334C57', # selected tool: an accent tint on the rail (white text 9.1:1) ...
+    'rail_accent': '#7DBBCE',   # ... plus a 3px marker bar in light petrol (6.7:1 on the rail). Same rule in dark.
     'accent': '#1F5E73',        # petrol: main button, focus, selection, links. White on it 7.2:1; on paper 6.6:1
     'accent_hover': '#184C5E',
     'accent_pressed': '#123B49',
@@ -65,14 +69,17 @@ DARK_COLOURS = {
     'ink': '#E6E8EA',           # 14.3:1
     'ink_muted': '#A3ABB2',     # 7.5:1 on paper, 6.7:1 on sheet
     'ink_faint': '#5E666D',     # disabled only
-    'hover': '#2A3136',
-    'pressed': '#323A40',
-    'rail': '#16303A',          # deep petrol, clearly not the page: the shell keeps its colour; the selected tool
-                                # is cut from the (darker) page, so the paper-tab move still reads
+    'hover': '#2C3339',
+    'pressed': '#3A434A',
+    'outline_hover': '#A3ABB2',
+    'outline_pressed': '#E6E8EA',
+    'rail': '#16303A',          # deep petrol, clearly not the page: the shell keeps its colour
     'rail_hover': '#1F3B46',
     'rail_text': '#B9C5CB',     # 7.9:1
     'rail_muted': '#8A9CA5',    # 4.9:1
     'rail_strong': '#FFFFFF',
+    'rail_selected': '#2D4F5B', # white text 8.8:1
+    'rail_accent': '#7DBBCE',   # 6.5:1 on the rail
     'accent': '#5FA8BF',        # light petrol; dark text on it 6.6:1; as text on paper 6.5:1
     'accent_hover': '#7DBBCE',  # hover gets LIGHTER on dark (dark text on it 8.3:1)
     'accent_pressed': '#4B92A8',
@@ -147,16 +154,16 @@ WEIGHTS = {'regular': 400, 'medium': 500, 'semibold': 600}
 SPACE = {1: 4, 2: 8, 3: 12, 4: 16, 5: 24, 6: 32, 7: 48}
 SIZE = {
     'sidebar': 228,             # rail width
-    'nav_row': 32,
+    'nav_row': 28,              # 16 rows + header + 2 groups fit a 720 px tall window without scrolling
     'control': 32,              # button / input height
     'row': 36,                  # one table row (two lines when it has a reason)
     'badge': 22,
     'icon': 16,                 # icons in nav, buttons, badges
     'icon_verdict': 26,
-    'range': 132,               # width of the lab-range strip
+    'range': 184,               # width of the lab-range strip (with its scale labels)
     'page_margin': 32,
 }
-RADIUS = {'control': 5, 'badge': 4, 'tab': 7}
+RADIUS = {'control': 5, 'badge': 4}
 # Buttons: the ring is drawn OUTSIDE the button, 2px wide with a 2px gap (like a browser outline), by a QProxyStyle
 # (PE_FrameFocusRect) in the implementation; QSS cannot draw outside a widget. Inputs just thicken their own edge.
 FOCUS_RING = {'width': 2, 'gap': 2, 'colour': 'focus', 'radius': RADIUS['control'] + 4}
@@ -185,7 +192,8 @@ def contrast(a: str, b: str) -> float:
 CONTRAST_RULES = [
     ('ink', 'paper', 4.5), ('ink_muted', 'paper', 4.5), ('ink_muted', 'sheet', 4.5), ('outline', 'paper', 3.0),
     ('on_accent', 'accent', 4.5), ('accent', 'paper', 4.5), ('rail_text', 'rail', 4.5), ('rail_muted', 'rail', 4.5),
-    ('focus', 'paper', 3.0), ('ink', 'sheet', 4.5),
+    ('focus', 'paper', 3.0), ('ink', 'sheet', 4.5), ('rail_strong', 'rail_selected', 4.5),
+    ('rail_accent', 'rail', 3.0), ('outline_hover', 'paper', 3.0), ('ink', 'pressed', 4.5),
 ] + [(f'status.{k}', f'tint.{k}', 4.5) for k in STATUS] + [(f'status.{k}', 'paper', 4.5) for k in STATUS]
 
 
@@ -249,7 +257,7 @@ def icon_pixmap(folder: Path, name: str, colour_hex: str, size: int = SIZE['icon
 def _hover_steps(c: dict) -> str:
     """The owner's 100 ms hover fade in three steps (same mechanism as today: ``hin`` / ``hout`` properties)."""
     kinds = [
-        ('QPushButton', {'background': (c['sheet'], c['hover'])}),
+        ('QPushButton', {'background': (c['sheet'], c['hover']), 'border-color': (c['outline'], c['outline_hover'])}),
         ('QPushButton[role="primary"]', {'background': (c['accent'], c['accent_hover']),
                                          'border-color': (c['accent'], c['accent_hover'])}),
         ('QPushButton[nav="true"]', {'background': (c['rail'], c['rail_hover'])}),
@@ -292,23 +300,23 @@ QLabel[role="error"] {{ color: {s['critical']['fg']}; }}
 
 QFrame[role="rule"] {{ background: {c['rule']}; border: none; max-height: 1px; min-height: 1px; }}
 QFrame[role="rule-strong"] {{ background: {c['rule_strong']}; border: none; max-height: 1px; min-height: 1px; }}
-QFrame[role="note"] {{ background: {s['limited']['tint']}; border-radius: {RADIUS['control']}px; }}
 
 QFrame#Sidebar {{ background: {c['rail']}; }}
 QLabel#AppName {{ color: {c['rail_strong']}; font-size: {t['body'][0]}px; font-weight: 600; }}
 QLabel[role="group"] {{ color: {c['rail_muted']}; font-size: {t['label'][0]}px; font-weight: {t['label'][1]}; }}
-QPushButton[nav="true"] {{ background: {c['rail']}; color: {c['rail_text']}; border: none; border-radius: 0;
-    border-top-left-radius: {RADIUS['tab']}px; border-bottom-left-radius: {RADIUS['tab']}px;
-    text-align: left; padding: 0 12px; min-height: {SIZE['nav_row']}px; max-height: {SIZE['nav_row']}px; }}
+QPushButton[nav="true"] {{ background: {c['rail']}; color: {c['rail_text']}; border: none;
+    border-left: 3px solid transparent; border-radius: 0; text-align: left; padding: 0 10px 0 9px;
+    min-height: {SIZE['nav_row']}px; max-height: {SIZE['nav_row']}px; font-weight: 400; }}
 QPushButton[nav="true"]:hover {{ background: {c['rail_hover']}; color: {c['rail_strong']}; }}
-QPushButton[nav="true"]:checked {{ background: {c['paper']}; color: {c['ink']}; font-weight: 600; }}
+QPushButton[nav="true"]:checked {{ background: {c['rail_selected']}; color: {c['rail_strong']};
+    border-left: 3px solid {c['rail_accent']}; font-weight: 600; }}
 QPushButton[nav="true"]:focus {{ border: 2px solid {c['rail_strong']}; }}   /* nav rows: inset ring, on the rail */
 
 QPushButton {{ background: {c['sheet']}; color: {c['ink']}; border: 1px solid {c['outline']};
     border-radius: {RADIUS['control']}px; padding: 0 14px; min-height: {SIZE['control'] - 2}px;
     max-height: {SIZE['control'] - 2}px; font-weight: 500; }}
-QPushButton:hover {{ background: {c['hover']}; }}
-QPushButton:pressed {{ background: {c['pressed']}; }}
+QPushButton:hover {{ background: {c['hover']}; border-color: {c['outline_hover']}; }}
+QPushButton:pressed {{ background: {c['pressed']}; border-color: {c['outline_pressed']}; }}
 QPushButton:disabled {{ color: {c['ink_faint']}; background: {c['paper']}; border: 1px solid {c['rule_strong']}; }}
 QPushButton[role="primary"] {{ background: {c['accent']}; border: 1px solid {c['accent']}; color: {c['on_accent']};
     font-weight: 600; }}
