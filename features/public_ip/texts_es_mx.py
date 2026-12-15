@@ -5,7 +5,7 @@ TITLE = 'IP pública'
 
 INTRO = ('Muestra la dirección con la que internet te ve, si parece haber una VPN activa y si tus consultas DNS pasan '
          'por ella. Haz clic en Revisar: la app le hace una pregunta a Cloudflare (1.1.1.1) por una conexión segura. '
-         'Cloudflare ve tu dirección IP pública, la hora y el nombre del programa «Health-Multitool». No se guarda '
+         'Cloudflare ve tu dirección IP pública, la hora y el nombre del programa “Health-Multitool”. No se guarda '
          'nada.')
 CHECK = 'Revisar'
 CANCEL = 'Cancelar'
@@ -39,13 +39,13 @@ ROUTES = {
 NO_DNS = 'Esta computadora no tiene ningún servidor DNS configurado, así que no hay nada que revisar.'
 DNS_NEEDS_VPN_STATE = 'Sin saber si hay una VPN activa, no se pueden juzgar los servidores DNS.'
 DNS_WARP = 'WARP maneja el DNS dentro de su propio software, y esta revisión no puede verlo.'
-DNS_UNSURE_WHY = ('Un programa de esta computadora o una dirección que esta computadora no puede ubicar atiende '
-                  'algunas de tus consultas DNS, así que esta revisión no puede saber por dónde salen.')
+DNS_UNSURE_WHY = ('Algunas de tus consultas DNS las atiende un programa de esta computadora o una dirección que esta no puede '
+                  'ubicar, así que esta revisión no puede saber por dónde salen.')
 DNS_LEAK_SHORT = 'Estas consultas salen por tu conexión normal, no por la VPN.'
 
 FETCH_ERRORS = {
-    'offline': 'No se pudo llegar a Cloudflare, así que no se pudo leer tu IP pública. Revisa que estés conectado.',
-    'timeout': 'Cloudflare no respondió a tiempo, así que no se pudo leer tu IP pública. Revisa que estés conectado.',
+    'offline': 'No se pudo llegar a Cloudflare, así que no se pudo leer tu IP pública. Revisa que tengas conexión a internet.',
+    'timeout': 'Cloudflare no respondió a tiempo, así que no se pudo leer tu IP pública. Revisa que tengas conexión a internet.',
     'secure': ('Falló la conexión segura con Cloudflare, así que no se pudo leer tu IP pública. Una fecha u hora '
                'incorrecta en esta computadora, o un filtro en la red, pueden causarlo.'),
     'refused': 'Cloudflare rechazó la pregunta, así que no se pudo leer tu IP pública.',

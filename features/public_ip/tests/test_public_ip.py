@@ -134,7 +134,7 @@ def rows(result):
 def test_without_a_vpn_it_says_so_and_shows_the_ip():
     result = judged(NO_VPN())
     assert result.verdict.status == Status.GOOD
-    assert result.verdict.text == f'No VPN looks on. The internet sees you at {IP}.'
+    assert result.verdict.text == f'No VPN seems to be on. The internet sees you at {IP}.'
     by = rows(result)
     assert (by['ip'].value, by['ip'].detail) == (IP, 'Country: MX')
     assert by['vpn'].value == texts.VPN_OFF and by['vpn'].verdict.status == Status.GOOD

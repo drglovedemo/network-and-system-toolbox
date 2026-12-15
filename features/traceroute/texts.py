@@ -1,5 +1,6 @@
 """Owner-facing texts of Traceroute. English; Spanish (Mexico) in ``texts_es_mx.py``."""
 from core import language
+from core.language import Plural
 
 TITLE = 'Traceroute'
 
@@ -27,7 +28,7 @@ NOTES = {
     'router': 'Your router',
     'jump': 'The delay jumps here',
     'site': 'The site',
-    'stop': 'No way on from here',
+    'stop': 'The path stops here',
     'silent': 'Does not answer (normal)',
 }
 
@@ -55,10 +56,11 @@ NOTHING_ANSWERED = ('No hop along the way answered the test packets. Some networ
                     'does not mean the connection is down. If web sites open, nothing is wrong.')
 HOME_SLOW = ('Your router takes {ms} ms to answer (a healthy home network is under 10 ms). The slowness is inside your '
              'home network: the Wi-Fi, the cable or the router itself.')
-BLOCKED = 'The path stops at hop {number} ({address}): that router says there is no way on to “{name}”.'
+BLOCKED = 'The path stops at hop {number} ({address}): that router says it has no route onward to “{name}”.'
 BLOCKED_HOME = 'It is your own router, so check the router and your internet connection.'
 BLOCKED_BEYOND = 'It is beyond your router: your internet provider or a network farther along the way.'
-PATH_GOOD = 'The path to “{name}” is healthy: {count} hops and {ms} ms to get there.'
+PATH_GOOD = Plural('The path to “{name}” is healthy: 1 hop and {ms} ms to get there.',
+                   'The path to “{name}” is healthy: {count} hops and {ms} ms to get there.')
 QUIET = ('The path to “{name}” goes quiet after hop {number} ({address}). Many servers and networks ignore test '
          'packets on purpose, so this alone is not a problem. If the site opens, nothing is wrong.')
 SLOW = 'The path to “{name}” is slow: {ms} ms to get there.'

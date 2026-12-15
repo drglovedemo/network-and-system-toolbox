@@ -22,13 +22,13 @@ WHERE = {'this_computer': 'esta computadora', 'network': 'tu red', 'internet': '
 REACH = {'this_computer': 'solo esta computadora', 'anyone': 'cualquiera en tu red', 'network': 'tu red',
          'internet': 'internet'}
 
-SUMMARY = Plural('1 programa usa la red: {connected} conectadas, {listening} escuchando, {open} puertos UDP abiertos.',
-                 '{count} programas usan la red: {connected} conectadas, {listening} escuchando, {open} puertos UDP '
+SUMMARY = Plural('1 programa usa la red: {connected} conexiones activas, {listening} escuchando, {open} puertos UDP abiertos.',
+                 '{count} programas usan la red: {connected} conexiones activas, {listening} escuchando, {open} puertos UDP '
                  'abiertos.')
 NOTHING = 'Ningún programa usa la red en este momento.'
 REASONS = {
     'needs_admin': ('Algunos programas no se muestran: esta computadora solo deja que los administradores vean las '
-                    'conexiones de los programas del sistema y de otras personas, y la app nunca pide derechos de '
+                    'conexiones de los programas del sistema y de otras personas, y la app nunca pide permisos de '
                     'administrador.'),
     'not_supported': 'Esta computadora no dice qué programas usan la red.',
 }

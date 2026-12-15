@@ -1,5 +1,6 @@
 """Owner-facing texts of the DNS tools. English; Spanish (Mexico) in ``texts_es_mx.py``."""
 from core import language
+from core.language import Plural
 
 TITLE = 'DNS'
 
@@ -13,7 +14,7 @@ WORKING = 'Asking…'
 CANCEL = 'Cancel'
 EMPTY_NAME = 'Type a name first, like example.com.'
 BAD_NAME = '“{text}” is not a name the DNS can look up.'
-FAILED = 'The question could not be asked. ({detail})'
+FAILED = 'The lookup could not be done. ({detail})'
 
 # ----- who is asked -----
 SYSTEM_SERVER = 'Your computer’s DNS ({address})'
@@ -41,7 +42,7 @@ ERRORS = {
 }
 
 # ----- verdicts: one name, one server -----
-RESOLVED = '“{name}” resolves to {count} addresses in {ms} ms.'
+RESOLVED = Plural('Found “{name}”: 1 address in {ms} ms.', 'Found “{name}”: {count} addresses in {ms} ms.')
 TOO_SLOW = 'That is slow: web pages start to feel slow when every new name takes this long.'
 NOT_FOUND = 'The DNS server says “{name}” does not exist. Check the spelling.'
 NO_ADDRESSES = '“{name}” exists but has no IPv4 or IPv6 address.'
