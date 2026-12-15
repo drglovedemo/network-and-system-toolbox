@@ -52,4 +52,3 @@ SKIPPED = Plural('Se omitió 1 acceso directo u otra unidad para no contar nada 
 LIMITED_REASON = 'No se pudieron leer algunas carpetas, así que las cifras pueden ser menores que las de la unidad.'
 PERCENT = '{value} %'
 UNDER_ONE_PERCENT = '< 1 %'
-
