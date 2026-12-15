@@ -2,7 +2,7 @@
 anything on or off (fixes come later, with a confirmation and an undo) and never asks for administrator rights.
 """
 ID = 'startup_apps'
-ORDER = 95
+ORDER = 130
 
 
 def title() -> str:

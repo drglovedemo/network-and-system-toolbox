@@ -45,7 +45,7 @@ def test_the_verdict_counts_what_starts_and_what_is_turned_off():
     assert snapshot.verdict.status is Status.GOOD
     assert snapshot.verdict.text == ('3 programs start with your computer. 2 of them are turned off in Task Manager or '
                                      'Task Scheduler.')
-    assert snapshot.note == texts.WINDOWS_TASKS
+    assert snapshot.info == texts.WINDOWS_TASKS and snapshot.limited == ''
 
 
 def test_without_a_scheduled_task_the_verdict_names_task_manager_only():
@@ -62,17 +62,27 @@ def test_a_mac_says_where_to_turn_things_off():
     system = Computer(StartupList((UPDATER, CHAT)))
     system.name = 'mac'
     snapshot = logic.read(system)
-    assert 'in System Settings' in snapshot.verdict.text and texts.MAC_SYSTEM in snapshot.note
+    assert 'in System Settings' in snapshot.verdict.text and texts.MAC_SYSTEM in snapshot.info
+    assert snapshot.verdict.text.startswith('2 programs start with your Mac.')
 
 
-def test_what_is_hidden_makes_the_verdict_limited_with_a_plain_note():
+def test_a_mac_leads_with_what_it_found_and_limits_only_the_login_items():
+    system = Computer(StartupList((UPDATER,) * 12, (Unavailable(STARTUP_LOGIN_ITEMS),)))
+    system.name = 'mac'
+    snapshot = logic.read(system)
+    assert snapshot.verdict.status is Status.GOOD                         # not a "Limited" headline
+    assert snapshot.verdict.text == '12 programs start with your Mac.'
+    assert snapshot.limited == texts.REASONS[STARTUP_LOGIN_ITEMS] and 'System Settings → General' in snapshot.limited
+
+
+def test_what_is_hidden_is_a_separate_limited_note_and_the_verdict_stays_useful():
     hidden = (Unavailable(NEEDS_ADMIN), Unavailable(STARTUP_TASKS), Unavailable(STARTUP_LOGIN_ITEMS),
               Unavailable(STARTUP_FILE_DAMAGED))
     snapshot = logic.read(Computer(StartupList((UPDATER,), hidden, services=87)))
-    assert snapshot.verdict.status is Status.LIMITED
+    assert snapshot.verdict.status is Status.GOOD and snapshot.verdict.text == '1 program starts with your computer.'
     for reason in hidden:
-        assert texts.REASONS[reason.reason] in snapshot.note
-    assert texts.SERVICES.format(count=87) in snapshot.note
+        assert texts.REASONS[reason.reason] in snapshot.limited
+    assert texts.SERVICES.format(count=87) in snapshot.info and texts.SERVICES.format(count=87) not in snapshot.limited
 
 
 def test_a_computer_that_cannot_say_is_limited():
@@ -147,7 +157,7 @@ def test_every_verdict_note_and_row_exists_in_spanish(in_language):
     running = BackgroundList(tuple(program(n, f'p{n}.exe') for n in range(30)), Unavailable(NEEDS_ADMIN))
     for answer in answers:
         snapshot = logic.read(Computer(answer, running))
-        text = snapshot.verdict.text + snapshot.note + snapshot.running_text
+        text = snapshot.verdict.text + snapshot.limited + snapshot.info + snapshot.running_text
         assert snapshot.verdict.text and '{' not in text
     for key in texts.KINDS:
         assert texts.KINDS[key] and '{' not in texts.KINDS[key]
@@ -239,8 +249,9 @@ def test_a_limited_reading_shows_the_badge_and_the_note(qtbot, make_page):
     page = make_page(Computer(StartupList((UPDATER,), (Unavailable(STARTUP_LOGIN_ITEMS),))))
     page.show()
     finished(qtbot, page)
-    assert 'Limited' in page.status.text() and texts.REASONS[STARTUP_LOGIN_ITEMS] in page.note.text()
-    assert not page.note.isHidden()
+    assert 'Good' in page.status.text()                                  # the headline is about what was found
+    assert not page.limited_badge.isHidden() and 'Limited' in page.limited_badge.text()
+    assert page.limited.text() == texts.REASONS[STARTUP_LOGIN_ITEMS]
 
 
 def test_a_reading_that_fails_shows_a_plain_message_and_the_page_keeps_working(qtbot, make_page):

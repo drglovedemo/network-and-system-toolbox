@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QLin
 from core.jobs import DONE
 from core.theme import PALETTE
 from core.verdict import Status, label as status_label
-from core.widgets import button, label, line, restyle
+from core.widgets import StatusBadge, button, label, line, restyle
 
 from . import logic, texts
 
@@ -98,10 +98,19 @@ class StartupAppsPage(QWidget):
         self.problem = label(role='error', wrap=True, selectable=True)
         self.problem.hide()
         outer.addWidget(self.problem)
+        limited = QHBoxLayout()                 # what could not be read: its own "Limited" badge and plain reason
+        limited.setSpacing(14)
+        self.limited_badge = StatusBadge(Status.LIMITED)
+        self.limited = label(role='dim', wrap=True, selectable=True)
+        limited.addWidget(self.limited_badge, 0, Qt.AlignmentFlag.AlignTop)
+        limited.addWidget(self.limited, 1)
+        outer.addLayout(limited)
         self.note = label(role='dim', wrap=True, selectable=True)
         outer.addWidget(self.note)
         self.status.hide()
         self.verdict.hide()
+        self.limited_badge.hide()
+        self.limited.hide()
         self.note.hide()
         outer.addWidget(line())
 
@@ -164,9 +173,15 @@ class StartupAppsPage(QWidget):
         self.status.show()
         self.verdict.setText(snapshot.verdict.text)
         self.verdict.show()
-        self.note.setText(snapshot.note)
-        self.note.setVisible(bool(snapshot.note))
-        self.setAccessibleDescription(f'{status_label(snapshot.verdict.status)}. {snapshot.verdict.text} {snapshot.note}')
+        self.limited.setText(snapshot.limited)
+        self.limited.setVisible(bool(snapshot.limited))
+        self.limited_badge.setVisible(bool(snapshot.limited))
+        self.limited_badge.set_status(Status.LIMITED, snapshot.limited)
+        self.note.setText(snapshot.info)
+        self.note.setVisible(bool(snapshot.info))
+        self.setAccessibleDescription(f'{status_label(snapshot.verdict.status)}. {snapshot.verdict.text} '
+                                      f'{status_label(Status.LIMITED) + ". " if snapshot.limited else ""}'
+                                      f'{snapshot.limited} {snapshot.info}')
         self.running_text.setText(snapshot.running_text)
         self._fill_starts()
         self._fill_running()

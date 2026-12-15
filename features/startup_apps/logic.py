@@ -39,8 +39,9 @@ class RunRow:
 
 @dataclass(frozen=True)
 class Snapshot:
-    verdict: Verdict
-    note: str                       # what could not be read, '' when everything was
+    verdict: Verdict                # about what WAS read: Good, or Limited only when nothing could be read at all
+    limited: str                    # what could not be read (shown with its own "Limited" badge), '' when all was read
+    info: str                       # other plain notes (services counted, what is not listed)
     starts: tuple[StartRow, ...]
     running: tuple[RunRow, ...]
     running_text: str               # "112 programs are running…" (+ what is hidden)
@@ -72,29 +73,31 @@ def where_off(system, rows) -> str:
 
 
 def read_starts(system):
-    """(verdict, note, rows) of what starts with the computer."""
+    """(verdict, limited, info, rows) of what starts with the computer. The verdict leads with what was found; what
+    could not be read (always the Mac's login items) is a separate "Limited" note, so the headline stays useful."""
     found = system.startup_items()
     if isinstance(found, Unavailable):
         reason = texts.REASONS.get(found.reason, texts.REASONS[NOT_SUPPORTED])
-        return Verdict(Status.LIMITED, reason), '', ()
+        return Verdict(Status.LIMITED, reason), '', '', ()
     rows = tuple(sorted((start_row(item) for item in found.items),
                         key=lambda row: (row.state == 'off', row.name.lower())))
     off = sum(1 for row in rows if row.state == 'off')
+    mac = getattr(system, 'name', '') == 'mac'
     if rows:
-        text = texts.SUMMARY.format(count=len(rows))
+        text = (texts.SUMMARY_MAC if mac else texts.SUMMARY).format(count=len(rows))
         if off:
             text += ' ' + texts.OFF.format(count=off, where=where_off(system, rows))
     else:
-        text = texts.NOTHING
-    notes = [texts.REASONS.get(h.reason, texts.REASONS[NOT_SUPPORTED]) for h in found.hidden]
+        text = texts.NOTHING_MAC if mac else texts.NOTHING
+    limited = ' '.join(texts.REASONS.get(h.reason, texts.REASONS[NOT_SUPPORTED]) for h in found.hidden)
+    info = []
     if found.services:
-        notes.append(texts.SERVICES.format(count=found.services))
+        info.append(texts.SERVICES.format(count=found.services))
     if getattr(system, 'name', '') == 'windows':
-        notes.append(texts.WINDOWS_TASKS)
-    elif getattr(system, 'name', '') == 'mac':
-        notes.append(texts.MAC_SYSTEM)
-    status = Status.LIMITED if found.hidden else Status.GOOD
-    return Verdict(status, text), ' '.join(notes), rows
+        info.append(texts.WINDOWS_TASKS)
+    elif mac:
+        info.append(texts.MAC_SYSTEM)
+    return Verdict(Status.GOOD, text), limited, ' '.join(info), rows
 
 
 def read_running(system, top: int = TOP_RUNNING):
@@ -126,9 +129,9 @@ def read_running(system, top: int = TOP_RUNNING):
 
 def read(system) -> Snapshot:
     """Both readings. One failing never hides the other: a refused source is a "Limited" note, not an error."""
-    verdict, note, starts = read_starts(system)
+    verdict, limited, info, starts = read_starts(system)
     running, text = read_running(system)
-    return Snapshot(verdict, note, starts, running, text)
+    return Snapshot(verdict, limited, info, starts, running, text)
 
 
 def filtered(rows, text: str):
