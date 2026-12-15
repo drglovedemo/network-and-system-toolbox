@@ -12,7 +12,7 @@ from core import history as histories
 from core.checks import format_mbps, format_ms  # noqa: F401 (the page uses them from here)
 from core.checks import texts as checks_texts
 from core.checks.speed import ESSENTIAL, IMPORTANT
-from core.verdict import Status
+from core.verdict import Scale, Status
 from core.checks.speed import (ACTIVITIES, BROWSING_DOWN, BROWSING_JITTER, BROWSING_PING, BROWSING_UP,  # noqa: F401
                                CALLS_DOWN, CALLS_JITTER, CALLS_PING, CALLS_UP, CONCURRENT_REQUESTS, GAMES_DOWN,
                                GAMES_JITTER, GAMES_PING, GAMES_UP, HD_VIDEO_DOWN, PROGRAM, SERVER_KEY, SERVER_NAME_KEY,
@@ -53,17 +53,6 @@ def under_reporting_note(row: histories.SpeedRow) -> bool:
 # ---------- the result as report lines, each against its healthy range ----------
 
 @dataclass(frozen=True)
-class Scale:
-    """Where a reading can sit, and its healthy part, for the page's range strip (ends from the thresholds)."""
-    low: float
-    high: float
-    band_low: float
-    band_high: float
-    low_text: str
-    high_text: str
-
-
-@dataclass(frozen=True)
 class Reading:
     key: str                    # 'download', 'upload', 'ping', 'jitter'
     name: str
@@ -71,9 +60,7 @@ class Reading:
     status: Status
     reason: str                 # what it is not good enough for ('' when it is enough for everything)
     healthy: str
-    scale: Scale
-    reading: float
-    reading_text: str
+    scale: Scale                # the range strip, with the reading on it
 
 
 # (key, row attribute, Need attribute, higher is better)
@@ -92,16 +79,17 @@ def healthy_limit(attribute: str, higher_better: bool) -> float:
     return max(limits) if higher_better else min(limits)
 
 
-def scale_for(attribute: str, higher_better: bool, unit: str) -> Scale:
+def scale_for(attribute: str, higher_better: bool, unit: str, value: float, value_text: str) -> Scale:
     """Speeds: 0 to the most any everyday thing needs (4K video), healthy from the healthy limit up. Delays: 0 to the
     most any everyday thing allows (browsing), healthy up to the healthy limit."""
     needs = [getattr(need, attribute) for need in ACTIVITIES if getattr(need, attribute) is not None]
     limit = healthy_limit(attribute, higher_better)
     if higher_better:
         top = max(getattr(need, 'down') for need in ACTIVITIES if need.down is not None)    # one speed scale
-        return Scale(0, top, limit, top, unit.format(value=0), texts.SCALE_TOP.format(value=format_mbps(top)))
+        return Scale(0, top, limit, top, unit.format(value=0), texts.SCALE_TOP.format(value=format_mbps(top)), value,
+                     value_text)
     top = max(needs)
-    return Scale(0, top, 0, limit, unit.format(value=0), unit.format(value=format_ms(top)))
+    return Scale(0, top, 0, limit, unit.format(value=0), unit.format(value=format_ms(top)), value, value_text)
 
 
 def readings(row: histories.SpeedRow) -> tuple[Reading, ...]:
@@ -120,11 +108,11 @@ def readings(row: histories.SpeedRow) -> tuple[Reading, ...]:
         shown = unit.format(value=format_mbps(value) if higher else format_ms(value))
         limit = healthy_limit(attribute, higher)
         healthy = (texts.HEALTHY_AT_LEAST if higher else texts.HEALTHY_UNDER).format(
-            value=unit.format(value=format_mbps(limit) if higher else format_ms(limit)))
+            value=unit.format(value=f'{limit:g}'))
         reason = texts.NOT_ENOUGH.format(things=join_words(checks_texts.ACTIVITY_NAMES[k] for k in short)) \
             if short else ''
-        found.append(Reading(key, names[key], shown, status, reason, healthy, scale_for(attribute, higher, unit),
-                             value, shown))
+        found.append(Reading(key, names[key], shown, status, reason, healthy,
+                             scale_for(attribute, higher, unit, value, shown)))
     return tuple(found)
 
 

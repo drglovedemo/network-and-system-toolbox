@@ -17,12 +17,8 @@ ROW_DOWNLOAD = 'Descarga'
 ROW_UPLOAD = 'Subida'
 ROW_PING = 'Ping (retraso)'
 ROW_JITTER = 'Jitter (variación del retraso)'
-ROW_SERVER = 'Servidor'
-ROW_CONNECTION = 'Conexión'
-ROW_WHEN = 'Fecha de la prueba'
 MBPS = '{value} Mbps'
 MS = '{value} ms'
-NOT_MEASURED = '–'
 CONNECTION_KINDS = {'wifi': 'Wi-Fi', 'wired': 'cable', 'other': 'otra (VPN o datos del celular)', 'unknown': 'desconocida'}
 UNDER_REPORT_NOTE = ('En conexiones rápidas (desde unos 400 Mbps) esta prueba puede mostrar alrededor de un 10 % '
                      'menos que una prueba en el navegador con el mismo servidor: los servidores de prueba y el '
@@ -32,8 +28,6 @@ UNDER_REPORT_NOTE = ('En conexiones rápidas (desde unos 400 Mbps) esta prueba p
 
 TABLE_HEAD = {'status': 'Estado', 'check': 'Revisión',
               'result': 'Resultado', 'healthy': 'Rango ideal', 'where': 'Dónde está'}
-CHECKING = 'Probando…'
-HEALTHY_INLINE = 'Ideal: {range}'
 HEALTHY_AT_LEAST = 'al menos {value}'
 HEALTHY_UNDER = 'menos de {value}'
 SCALE_TOP = '{value}+ Mbps'
@@ -48,8 +42,6 @@ METRICS = {'speed': 'Descarga y subida', 'delay': 'Ping y jitter'}
 METRIC_LABEL = 'Mostrar'
 RANGES = {'30': 'Últimos 30 días', '90': 'Últimos 90 días', '365': 'Último año', 'all': 'Todo'}
 RANGE_LABEL = 'Periodo'
-AXIS_SPEED = 'Velocidad (Mbps)'
-AXIS_DELAY = 'Retraso (ms)'
 LEGEND_DOWNLOAD = 'Descarga'
 LEGEND_UPLOAD = 'Subida'
 LEGEND_PING = 'Ping'
