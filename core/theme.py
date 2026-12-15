@@ -48,7 +48,9 @@ LIGHT_COLOURS = {
     'on_accent': '#FFFFFF',
     'focus': '#1F5E73',         # the focus ring (6.6:1 on paper): 2px, 2px outside every button (FOCUS_RING)
     'range_track': '#E4E1DA',   # the lab-range strip: the whole scale
-    'range_band': '#CADDCF',    # the healthy part of the scale (it IS the "good" range, so it borrows good's hue)
+    'range_band': '#5A8A67',    # the healthy part of the scale (it IS the "good" range, so it borrows good's hue);
+                                # 3.1:1 against the track: it carries meaning, so it must be seen
+    'chart_band': '#CADDCF',    # the same healthy range as a soft area behind a chart line (decorative)
     'canvas': '#CFCCC5',        # only around the style tile pictures, never in the app
 }
 
@@ -89,7 +91,8 @@ DARK_COLOURS = {
     'on_accent': '#0D1A1F',
     'focus': '#5FA8BF',
     'range_track': '#2A3035',
-    'range_band': '#2A4632',
+    'range_band': '#4F8A5F',    # 3.3:1 against the track
+    'chart_band': '#2A4632',
     'canvas': '#0B0D0F',
 }
 DARK_STATUS = {
@@ -170,6 +173,7 @@ TYPE = {                        # px, weight
     'table': (13, 400),         # dense rows; numbers use tabular figures (QFont feature 'tnum', see widgets.tabular)
     'small': (12, 400),         # table headers, reasons under a row, meta lines
     'label': (12, 500),         # sidebar group labels, badge words
+    'axis': (12, 400),          # chart axis labels and titles (core.widgets.chart_font; px, so the same on a Mac)
 }
 
 # ---------- space, size, radius, motion ----------
@@ -219,6 +223,7 @@ CONTRAST_RULES = [
     ('focus', 'paper', 3.0), ('ink', 'sheet', 4.5), ('rail_strong', 'rail_selected', 4.5),
     ('rail_accent', 'rail', 3.0), ('outline_hover', 'paper', 3.0), ('ink', 'pressed', 4.5),
     ('on_accent', 'accent_hover', 4.5), ('on_accent', 'accent_pressed', 4.5), ('ink', 'accent_tint', 4.5),
+    ('range_band', 'range_track', 3.0),
 ] + [(f'status.{k}', f'tint.{k}', 4.5) for k in LIGHT_STATUS] + [(f'status.{k}', 'paper', 4.5) for k in LIGHT_STATUS]
 
 
@@ -369,6 +374,8 @@ QLabel[role="dim"] {{ color: {c['ink_muted']}; }}
 QLabel[role="small"] {{ color: {c['ink_muted']}; font-size: {t['small'][0]}px; }}
 QLabel[role="head"] {{ color: {c['ink_muted']}; font-size: {t['small'][0]}px; font-weight: 500; }}
 QLabel[role="cell"] {{ font-size: {t['table'][0]}px; }}
+QLabel[role="result"] {{ font-size: {t['table'][0]}px; font-weight: 500; }}
+QLabel[role="result-muted"] {{ font-size: {t['table'][0]}px; color: {c['ink_muted']}; }}
 QLabel[role="data"] {{ font-family: '{FONT_DATA}'; font-size: {t['table'][0]}px; }}
 QLabel[role="badge"] {{ font-size: {t['label'][0]}px; font-weight: {t['label'][1]}; }}
 QLabel[role="error"] {{ color: {s['critical']['fg']}; }}
@@ -389,6 +396,8 @@ QPushButton[nav="true"]:hover {{ background: {c['rail_hover']}; color: {c['rail_
 QPushButton[nav="true"]:checked {{ background: {c['rail_selected']}; color: {c['rail_strong']};
     border-left: 3px solid {c['rail_accent']}; font-weight: 600; }}
 QPushButton[nav="true"]:focus {{ border: 2px solid {c['rail_strong']}; padding-left: 10px; }}
+QPushButton[nav="true"]:checked:focus {{ border: 2px solid {c['rail_strong']};
+    border-left: 3px solid {c['rail_accent']}; padding-left: 9px; }}
 
 QPushButton {{ background: {c['sheet']}; color: {c['ink']}; border: 1px solid {c['outline']};
     border-radius: {RADIUS['control']}px; padding: 0 14px; min-height: {SIZE['control'] - 2}px;
@@ -433,6 +442,8 @@ QProgressBar[role="progress"]::chunk {{ background: {c['accent']}; border-radius
 QScrollArea {{ border: none; background: {c['paper']}; }}
 QScrollArea > QWidget > QWidget {{ background: {c['paper']}; }}
 QScrollArea#SidebarScroll > QWidget > QWidget {{ background: {c['rail']}; }}
+QScrollArea#SidebarScroll QScrollBar:vertical {{ background: {c['rail']}; }}
+QScrollArea#SidebarScroll QScrollBar::handle:vertical {{ background: {c['rail_selected']}; }}
 QScrollBar:vertical {{ background: transparent; width: 10px; margin: 0; }}
 QScrollBar::handle:vertical {{ background: {c['rule_strong']}; border-radius: 4px; min-height: 30px; }}
 QScrollBar:horizontal {{ background: transparent; height: 10px; margin: 0; }}

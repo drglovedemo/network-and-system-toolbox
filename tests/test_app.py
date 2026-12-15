@@ -162,13 +162,36 @@ def test_setup_appearance_cards_apply_live_and_back_keeps_the_choice(qtbot, ctx,
     assert setup.chosen_appearance() == 'light' and setup.programs_step is not old_programs     # rebuilt
 
 
-def test_setup_system_card_names_the_os_and_its_mode(qtbot, ctx):
+def test_setup_system_card_names_the_os_and_follows_it(qtbot, ctx):
     from app.setup import texts as setup_texts
     ctx.theme.os_mode = 'dark'
     setup = SetupWindow(ctx)
     qtbot.addWidget(setup)
     assert setup._system_text() == setup_texts.APPEARANCE_SYSTEM['windows'].format(mode='Dark')
+    setup.choose_language()
+    ctx.theme.os_mode = 'light'                                  # Windows switched while setup is open
+    ctx.theme.os_changed.emit()
+    assert setup.system_card.words.text() == setup_texts.APPEARANCE_SYSTEM['windows'].format(mode='Light')
     ctx.theme.os_mode = None
+
+
+def test_setup_steps_fit_or_scroll_at_the_smallest_size(qtbot, ctx, in_language):
+    from PySide6.QtWidgets import QPushButton, QScrollArea
+    setup = SetupWindow(ctx)
+    qtbot.addWidget(setup)
+    setup.resize(setup.minimumSize())
+    setup.show()
+    setup.choose_language()
+    for step in (setup.language_step, setup.appearance_step, setup.programs_step):
+        setup.stack.setCurrentWidget(step)
+        qtbot.wait(10)
+        scroll = step.findChild(QScrollArea)
+        body = scroll.widget()
+        assert body.minimumSizeHint().height() <= body.height() or scroll.verticalScrollBar().maximum() > 0
+        for widget in step.findChildren(QPushButton):           # the footer buttons are always whole
+            if widget.parent() is step:
+                assert widget.rect().height() >= 28 and widget.isVisible()
+    setup.close()
 
 
 # ----- Run tests -----
