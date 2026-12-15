@@ -19,12 +19,16 @@ HISTORY_UNUSABLE = 'No se pudo usar el archivo del historial, así que no se gua
 PROGRAM_PURPOSE = {
     'nvidia-smi': 'Lee el uso y la temperatura de la tarjeta gráfica NVIDIA.',
     'librespeed-cli': 'Ejecuta la prueba de velocidad.',
+    'smartctl': 'Lee los números de salud de los discos (temperatura, desgaste, sectores dañados) para Salud de discos.',
 }
 PROGRAM_SOURCE = {
     'nvidia-smi': 'Viene con el controlador de gráficos de NVIDIA. No hay nada que instalar aquí.',
     'librespeed-cli': 'Programa gratuito del proyecto LibreSpeed. Instalar descarga la versión {version} ({size}) de '
                       '{publisher} solo en la carpeta propia de esta app: no se instala nada en el sistema y no se '
                       'necesitan permisos de administrador.',
+    'smartctl': 'Opcional, parte de smartmontools. Esta app no lo instala; con Homebrew, escribe '
+                '“brew install smartmontools” en Terminal. Sin él, Salud de discos solo muestra el indicador de '
+                'salud de la propia Mac.',
 }
 
 INSTALL_JOB = 'Instalando {program}'

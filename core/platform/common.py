@@ -268,3 +268,9 @@ class BasePlatform:
         """Run a helper program (never through a shell, no console window) and hand each output line to
         ``on_stdout`` while it runs. Cancel stops it and everything it started. Returns the exit code."""
         return self.streamer(args, on_stdout=on_stdout, on_stderr=on_stderr, cancel=cancel)
+
+    # ----- disk health (M8) -----
+
+    def drive_health(self):
+        """Each physical drive's health (a list of ``DriveHealth``). Windows and Mac answer; elsewhere: not supported."""
+        return Unavailable(NOT_SUPPORTED)
