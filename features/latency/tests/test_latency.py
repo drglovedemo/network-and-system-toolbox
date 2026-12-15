@@ -323,12 +323,11 @@ def test_the_page_shows_a_snapshot_in_both_languages(qtbot, isolated_data, fake_
     mon = logic.Monitor(system, FakeSettings(), None, clock=(clock := Clock()))
     snapshot = run(mon, clock, 12)
     page.apply(snapshot)
-    assert page.loading.isHidden() and not page.header.isHidden()
-    assert snapshot.verdict.text.startswith(page.header.sentence.text().replace('\u00a0', ' ').rstrip('.'))
-    assert page.header.meta.text().startswith(logic.texts.META.format(kind='Wi-Fi')[:12])
+    assert page.state.isHidden() and not page.header.isHidden()
+    assert snapshot.verdict.text.startswith(page.header.sentence.text().rstrip('.'))
+    assert '192.168.1.1' in page.header.meta.text() and 'Wi-Fi' in page.header.meta.text()
     assert set(page.rows) == {'router_delay', 'router_loss', 'public_delay', 'public_loss'}
     assert page.rows['router_delay'].badge.status == Status.GOOD and page.rows['router_delay'].strip is not None
-    assert page.rows['router_delay'].note.text() == '192.168.1.1'
     assert page.intro.text() == logic.texts.INTRO
     for index in range(page.range.count()):
         page.range.setCurrentIndex(index)
@@ -345,10 +344,10 @@ def test_the_page_says_measuring_before_there_is_a_verdict(qtbot, isolated_data,
     qtbot.addWidget(page)
     mon, system, clock = monitor(fake_ps)
     page.apply(run(mon, clock, 1))
-    assert page.header.isHidden() and not page.loading.isHidden() and page.loading_bar.value() == 1
-    assert page.rows['public_delay'].badge.isHidden() and not page.rows['public_delay'].checking.isHidden()
+    assert page.header.isHidden() and page.state.kind == 'loading' and page.state.progress.value() == 20
+    assert page.rows['public_delay'].badge is None and page.rows['public_delay'].strip is None
     page.show_problem('Boom.')
-    assert 'Boom.' in page.problem.message.text()
+    assert 'Boom.' in page.problem.text()
     mon.close()
 
 
@@ -384,7 +383,7 @@ def test_readings_judge_delay_and_loss_against_the_shared_thresholds():
     assert delay.status == Status.WARNING and loss.status == Status.GOOD
     assert (delay.scale.high, delay.scale.band_high) == (logic.ROUTER_DELAY_CRITICAL, logic.ROUTER_DELAY_WARNING)
     assert (loss.scale.high, loss.scale.band_high) == (logic.LOSS_CRITICAL, logic.LOSS_WARNING)
-    assert delay.reading == 40 and delay.reason
+    assert delay.scale.value == 40 and delay.reason
 
 
 def test_the_page_follows_a_mode_switch_like_a_fresh_build(qtbot, isolated_data, fake_ps):

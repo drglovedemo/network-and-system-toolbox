@@ -31,7 +31,7 @@ from core.checks.ping import (DEFAULT_PUBLIC, DOWN_AFTER, LOSS_CRITICAL, LOSS_WA
                               thresholds, typed_router)
 from core.errors import HealthError, explain
 from core.platform import PingResult, Unavailable
-from core.verdict import Status, Verdict
+from core.verdict import Scale, Status, Verdict
 
 from . import texts
 
@@ -73,30 +73,15 @@ class Row:
 
 
 @dataclass(frozen=True)
-class Scale:
-    """Where a reading can sit, and its healthy part, for the page's range strip. The ends are the thresholds:
-    0 to the critical limit, healthy up to the warning limit (lower is better)."""
-    low: float
-    high: float
-    band_low: float
-    band_high: float
-    low_text: str
-    high_text: str
-
-
-@dataclass(frozen=True)
 class Reading:
     """One line of the page's report table: the delay or the lost pings of one target, judged on its own."""
     key: str                    # 'router_delay', 'router_loss', 'public_delay', 'public_loss'
     name: str
-    note: str                   # the address, on the delay line ('' on the lost-pings line)
     value: str
     status: Status | None       # None: still measuring
     reason: str                 # why it is not good ('' when good)
     healthy: str                # the healthy range in words
-    scale: Scale
-    reading: float | None       # where the tick sits on the scale
-    reading_text: str
+    scale: Scale | None         # the range strip with the reading on it; None while measuring or limited
 
 
 @dataclass(frozen=True)
@@ -189,14 +174,16 @@ def _level(value: float, warning: float, critical: float) -> Status:
     return Status.CRITICAL if value >= critical else Status.WARNING if value >= warning else Status.GOOD
 
 
-def delay_scale(key: str) -> Scale:
+def delay_scale(key: str, value: float | None, value_text: str = '') -> Scale:
+    """0 to the critical delay, healthy up to the warning delay (lower is better)."""
     warning, critical = thresholds(key)
-    return Scale(0, critical, 0, warning, texts.MS.format(ms=0), texts.MS.format(ms=format_ms(critical)))
+    return Scale(0, critical, 0, warning, texts.MS.format(ms=0), texts.MS.format(ms=format_ms(critical)), value,
+                 value_text)
 
 
-def loss_scale() -> Scale:
+def loss_scale(value: float | None, value_text: str = '') -> Scale:
     return Scale(0, LOSS_CRITICAL, 0, LOSS_WARNING, texts.PERCENT.format(n=0),
-                 texts.PERCENT.format(n=format_percent(LOSS_CRITICAL)))
+                 texts.PERCENT.format(n=format_percent(LOSS_CRITICAL)), value, value_text)
 
 
 def readings_for(target: Target, silent: bool = False) -> tuple[Reading, Reading]:
@@ -204,16 +191,15 @@ def readings_for(target: Target, silent: bool = False) -> tuple[Reading, Reading
     thresholds as the verdict: ``core.checks.ping``)."""
     router = target.key == ROUTER
     names = (texts.ROUTER_DELAY, texts.ROUTER_LOSS) if router else (texts.PUBLIC_DELAY, texts.PUBLIC_LOSS)
-    address = target.address or texts.NO_ADDRESS
     warning, _critical = thresholds(target.key)
     healthy = (texts.HEALTHY_DELAY.format(ms=format_ms(warning)),
                texts.HEALTHY_LOSS.format(percent=format_percent(LOSS_WARNING)))
-    scales = (delay_scale(target.key), loss_scale())
 
-    def pair(statuses, values, reasons, ticks=(None, None), tick_texts=('', '')):
-        return tuple(Reading(f'{target.key}_{kind}', names[i], address if i == 0 else '', values[i], statuses[i],
-                             reasons[i], healthy[i], scales[i], ticks[i], tick_texts[i])
-                     for i, kind in enumerate(('delay', 'loss')))
+    def pair(statuses, values, reasons, ticks=None, tick_texts=('', '')):
+        scales = (None, None) if ticks is None else (delay_scale(target.key, ticks[0], tick_texts[0]),
+                                                      loss_scale(ticks[1], tick_texts[1]))
+        return tuple(Reading(f'{target.key}_{kind}', names[i], values[i], statuses[i], reasons[i], healthy[i],
+                             scales[i]) for i, kind in enumerate(('delay', 'loss')))
 
     if target.reason:
         return pair((Status.LIMITED, Status.LIMITED), (texts.NOT_READ, texts.NOT_READ),

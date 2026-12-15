@@ -9,24 +9,25 @@ takes its colours from the style sheet.
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QProgressBar, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QWidget
 
 from core import history, theme
 from core.checks import format_ms
 from core.checks.ping import MIN_SAMPLES, PUBLIC_DELAY_WARNING
 from core.jobs import Ticker
-from core.widgets import VerdictHeader, label, scrolling_page
+from core.verdict import Status
+from core.widgets import PageState, ReportTable, VerdictHeader, label, restyle, scrolling_page, split_verdict
 
 from . import logic, texts
-from .report_table import ProblemLine, ReportRow, ReportTable, keep_units, split_sentence
 from .timeline import FlowLayout, LegendKey, Timeline
 
 INTERVAL = 1.0      # seconds between pings
 
 
-def report_row(reading: logic.Reading) -> ReportRow:
-    return ReportRow(reading.key, reading.status, reading.name, reading.value, reading.healthy, reading.reason,
-                     reading.note, reading.scale, reading.reading, reading.reading_text)
+def _shape(readings) -> tuple:
+    """What decides the table's widgets (badge, reason line, strip): the same shape is updated in place."""
+    return tuple((r.key, r.status is None, r.status == Status.LIMITED, bool(r.reason), r.scale is not None)
+                 for r in readings)
 
 
 class LatencyPage(QWidget):
@@ -39,33 +40,21 @@ class LatencyPage(QWidget):
         self._samples = ()
 
         outer = scrolling_page(self)
-        # ----- measuring: until the first verdict -----
-        self.loading = QWidget()
-        column = QVBoxLayout(self.loading)
-        column.setContentsMargins(0, 0, 0, 0)
-        column.setSpacing(theme.SPACE[2])
-        column.addWidget(label(texts.MEASURING, 'title'))
-        self.loading_bar = QProgressBar()
-        self.loading_bar.setProperty('role', 'progress')
-        self.loading_bar.setTextVisible(False)
-        self.loading_bar.setRange(0, MIN_SAMPLES)
-        self.loading_bar.setValue(0)
-        self.loading_bar.setMaximumWidth(360)
-        column.addWidget(self.loading_bar)
-        column.addWidget(label(texts.LOADING_TEXT.format(total=MIN_SAMPLES), 'small'))
-        outer.addWidget(self.loading)
-
+        self.state = PageState()                            # measuring: until the first verdict
+        outer.addWidget(self.state)
         self.header = VerdictHeader()
-        self.header.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)   # grows to fit a
-        self.header.hide()                                  # wrapped verdict (core's Maximum clips it when tight)
+        self.header.hide()
         outer.addWidget(self.header)
         self.intro = label(texts.INTRO, 'dim', wrap=True)
         outer.addWidget(self.intro)
-        self.problem = ProblemLine()
+        self.problem = label('', 'error', wrap=True, selectable=True)
+        self.problem.hide()
         outer.addWidget(self.problem)
         outer.addSpacing(theme.SPACE[2])
-        self.table = ReportTable(texts.TABLE_HEAD.values(), texts.CHECKING, texts.HEALTHY_INLINE)
+        self.table = ReportTable(texts.TABLE_HEAD.values())
         outer.addWidget(self.table)
+        self._shape = None
+        self.rows: dict = {}                                # key -> core.widgets.ReportRow
 
         # ----- the timeline -----
         heading = QHBoxLayout()
@@ -96,14 +85,15 @@ class LatencyPage(QWidget):
             pair.setContentsMargins(0, 0, 0, 0)
             pair.setSpacing(theme.SPACE[1])
             pair.addWidget(LegendKey(kind), 0, Qt.AlignmentFlag.AlignVCenter)
-            pair.addWidget(label(keep_units(text), 'small'))
+            pair.addWidget(label(text, 'small'))
             legend.addWidget(item)
             self.legend_items[kind] = item
         self.legend_items['band'].hide()
         outer.addWidget(self.legend)
         outer.addWidget(label(texts.HISTORY_NOTE, 'small', wrap=True))
         self.range.currentIndexChanged.connect(self._range_changed)
-        self.table.set_rows(report_row(r) for r in self._waiting_readings())
+        self._show_rows(self._waiting_readings())
+        self.state.loading(texts.MEASURING, texts.LOADING_TEXT.format(total=MIN_SAMPLES), 0)
 
         self.ticker = Ticker(self._read, INTERVAL, parent=self)
         self.ticker.ticked.connect(self.apply)
@@ -148,29 +138,44 @@ class LatencyPage(QWidget):
         self.timeline.set_range(self.range.currentData())
         self._show_samples(self._samples)
 
-    @property
-    def rows(self):
-        """The table's rows by key (for tests)."""
-        return self.table.rows
-
     def apply(self, snapshot: logic.Snapshot):
         verdict = snapshot.verdict
-        kind = texts.CONNECTION_KINDS.get(snapshot.connection, texts.CONNECTION_KINDS['unknown'])
         if verdict is None:
             self.header.hide()
-            self.loading.show()
-            self.loading_bar.setValue(min(MIN_SAMPLES, len(snapshot.samples)))
+            self.state.loading(texts.MEASURING, texts.LOADING_TEXT.format(total=MIN_SAMPLES),
+                               100 * min(MIN_SAMPLES, len(snapshot.samples)) / MIN_SAMPLES)
         else:
-            sentence, rest = split_sentence(verdict.text)
-            self.header.set_verdict(verdict.status, keep_units(sentence), keep_units(rest),
-                                    texts.META.format(kind=kind))
-            self.loading.hide()
+            kind = texts.CONNECTION_KINDS.get(snapshot.connection, texts.CONNECTION_KINDS['unknown'])
+            router, public = (row.address for row in snapshot.rows)
+            self.header.set_verdict(verdict.status, *split_verdict(verdict.text),
+                                    texts.META.format(router=router, public=public, kind=kind))
+            self.state.clear()
             self.header.show()
             self.setAccessibleDescription(self.header.accessibleName())
-        self.problem.set_text(snapshot.history_problem)
+        self.problem.setText(snapshot.history_problem)
+        self.problem.setVisible(bool(snapshot.history_problem))
         if snapshot.readings:
-            self.table.set_rows(report_row(r) for r in snapshot.readings)
+            self._show_rows(snapshot.readings)
         self._show_samples(snapshot.samples)
+
+    def _show_rows(self, readings):
+        """Rebuild the table when its shape changes; otherwise update the numbers in place (a ping every second)."""
+        shape = _shape(readings)
+        if shape != self._shape:
+            self.table.clear()
+            self.rows = {r.key: self.table.add_row(r.status, r.name, r.value, r.healthy, r.reason, r.scale, r.reason)
+                         for r in readings}
+            self._shape = shape
+        for r in readings:
+            widgets = self.rows[r.key]
+            if widgets.badge is not None:
+                widgets.badge.set_status(r.status, r.reason)
+            widgets.result.setText(r.value)
+            restyle(widgets.result, 'role', 'result' if r.status not in (None, Status.LIMITED) else 'result-muted')
+            if widgets.why is not None:
+                widgets.why.setText(r.reason)
+            if widgets.strip is not None:
+                widgets.strip.set_value(r.scale.value, r.status, r.scale.value_text)
 
     def _show_samples(self, samples):
         self._samples = samples
@@ -178,4 +183,5 @@ class LatencyPage(QWidget):
         self.legend_items['band'].setVisible(self.timeline.band_shown)
 
     def show_problem(self, message: str):
-        self.problem.set_text(texts.SAMPLE_FAILED.format(detail=message))
+        self.problem.setText(texts.SAMPLE_FAILED.format(detail=message))
+        self.problem.show()

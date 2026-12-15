@@ -47,8 +47,6 @@ INTRO = ('Envía cada segundo un mensaje de prueba pequeño (un “ping”) a tu
          'nada.')
 TABLE_HEAD = {'status': 'Estado', 'check': 'Revisión',
               'result': 'Resultado', 'healthy': 'Rango ideal', 'where': 'Dónde está'}
-CHECKING = 'Midiendo…'
-HEALTHY_INLINE = 'Ideal: {range}'
 ROUTER_DELAY = 'Router: retraso'
 ROUTER_LOSS = 'Router: pings perdidos'
 PUBLIC_DELAY = 'Internet: retraso'
@@ -61,7 +59,7 @@ HEALTHY_DELAY = 'menos de {ms} ms en promedio'
 HEALTHY_LOSS = 'menos de {percent} % perdido'
 SLOW_REASON = 'Los pings tardan {ms} ms en promedio.'
 LOSS_REASON = '{lost} de los últimos {sent} pings no recibieron respuesta.'
-META = 'Conexión: {kind} · se juzga con el último minuto de pings'
+META = 'Router {router} · servidor de internet {public} · {kind} · se juzga con el último minuto de pings'
 LOADING_TEXT = 'El primer resultado llega después de {total} pings, uno por segundo.'
 CHART_HEADING = 'Retraso en el tiempo'
 LEGEND_LOST_PUBLIC = 'Perdidos, internet (cantidad)'

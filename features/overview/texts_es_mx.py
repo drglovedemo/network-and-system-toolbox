@@ -39,8 +39,6 @@ OK = 'Normal.'
 
 TABLE_HEAD = {'status': 'Estado', 'check': 'Revisión',
               'result': 'Resultado', 'healthy': 'Rango ideal', 'where': 'Dónde está'}
-CHECKING = 'Revisando…'
-HEALTHY_INLINE = 'Ideal: {range}'
 HEALTHY_CPU = 'menos de {limit} % ocupado (promedio de {seconds} s)'
 HEALTHY_MEMORY = 'menos de {limit} % en uso'
 HEALTHY_DRIVE = 'al menos {limit} % libre'

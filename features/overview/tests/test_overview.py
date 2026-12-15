@@ -169,13 +169,13 @@ def test_page_shows_a_snapshot_and_rebuilds_when_drives_change(qtbot, fake_ps):
     sampler, clock = make_sampler(fake_ps)
     page = OverviewPage(Context(None, JobManager(), sampler.system))
     qtbot.addWidget(page)
-    assert not page.loading.isHidden() and page.header.isHidden()            # the loading state until a reading
+    assert page.state.kind == 'loading' and page.header.isHidden()            # the loading state until a reading
     page.apply(sampler.sample(), now=0)
-    assert page.loading.isHidden()
+    assert page.state.isHidden()
     assert page.header.sentence.text() == 'Everything looks normal.' and page.header.status == Status.GOOD
     assert page.rows['cpu_temperature'].badge.status == Status.LIMITED
-    assert not page.rows['cpu_temperature'].reason.isHidden()
-    assert page.rows['memory'].reason.isHidden()
+    assert page.rows['cpu_temperature'].why is not None
+    assert page.rows['memory'].why is None
     assert page.rows['memory'].strip is not None and page.rows['cpu_temperature'].strip is None
     assert not page.limited.isHidden() and '2 checks cannot see' in page.limited.message.text()
     fake_ps.parts.append(part('D:\\', opts='rw,removable'))
@@ -184,10 +184,10 @@ def test_page_shows_a_snapshot_and_rebuilds_when_drives_change(qtbot, fake_ps):
     page.apply(sampler.sample(), now=0)
     assert page.rows['disk:D:\\'].badge.status == Status.CRITICAL
     assert page.header.status == Status.CRITICAL
-    assert page.header.sentence.text() == 'Drive D: is almost full (1\u00a0% free).'      # the first sentence only
+    assert page.header.sentence.text() == 'Drive D: is almost full (1 % free).'      # the first sentence only
     assert page.header.summary.text().startswith('Free up space soon')
     page.show_problem('Boom.')
-    assert not page.problem.isHidden() and 'Boom.' in page.problem.message.text()
+    assert not page.problem.isHidden() and 'Boom.' in page.problem.text()
 
 
 def test_a_problem_before_any_reading_is_the_page_verdict(qtbot, fake_ps):
@@ -197,8 +197,7 @@ def test_a_problem_before_any_reading_is_the_page_verdict(qtbot, fake_ps):
     page = OverviewPage(Context(None, JobManager(), None))
     qtbot.addWidget(page)
     page.show_problem('Boom.')
-    assert page.loading.isHidden() and page.header.status == Status.CRITICAL
-    assert 'Boom.' in page.header.summary.text()
+    assert page.state.kind == 'error' and 'Boom.' in page.state.sentence.text()
 
 
 def test_rows_carry_their_healthy_range_from_the_thresholds(fake_ps):
@@ -206,7 +205,7 @@ def test_rows_carry_their_healthy_range_from_the_thresholds(fake_ps):
     found = rows(sampler.sample())
     memory, drive = found['memory'], found['disk:C:\\']
     assert memory.healthy == f'under {logic.MEMORY_HIGH} % in use'
-    assert (memory.scale.band_low, memory.scale.band_high) == (0, logic.MEMORY_HIGH) and memory.reading == 50
+    assert (memory.scale.band_low, memory.scale.band_high) == (0, logic.MEMORY_HIGH) and memory.scale.value == 50
     assert (drive.scale.band_low, drive.scale.band_high) == (logic.DRIVE_LOW, 100)    # higher is better
     assert found['network'].scale is None and found['cpu_temperature'].scale is None
 

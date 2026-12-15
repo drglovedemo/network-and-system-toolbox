@@ -11,24 +11,23 @@ from __future__ import annotations
 import time
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QProgressBar, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QWidget
 
 from core import theme
 from core.jobs import Ticker
 from core.verdict import Status, problems
-from core.widgets import LimitedNote, VerdictHeader, label, scrolling_page
+from core.widgets import (LimitedNote, PageState, ReportTable, VerdictHeader, label, restyle, scrolling_page,
+                          split_verdict)
 
 from . import logic, texts
-from .report_table import ProblemLine, ReportRow, ReportTable, keep_units, split_sentence
 
 INTERVAL = 1.0      # seconds between readings
 
 
-def report_row(row: logic.Row) -> ReportRow:
-    verdict = row.verdict
-    return ReportRow(row.key, verdict.status, row.name, row.value, row.healthy,
-                     '' if verdict.status == Status.GOOD else verdict.text, scale=row.scale, value=row.reading,
-                     value_text=row.reading_text)
+def _shape(rows) -> tuple:
+    """What decides the table's widgets (a badge, a reason line, a strip): the same shape is updated in place."""
+    return tuple((r.key, r.verdict.status == Status.LIMITED, r.verdict.status != Status.GOOD, r.scale is not None)
+                 for r in rows)
 
 
 class OverviewPage(QWidget):
@@ -39,31 +38,21 @@ class OverviewPage(QWidget):
         self.ctx = ctx
         self._sampler: logic.Sampler | None = None
         self.snapshot: logic.Snapshot | None = None
+        self._shape = None
+        self.rows: dict = {}                                # key -> core.widgets.ReportRow
 
         outer = scrolling_page(self)
-        # ----- loading: until the first reading -----
-        self.loading = QWidget()
-        column = QVBoxLayout(self.loading)
-        column.setContentsMargins(0, 0, 0, 0)
-        column.setSpacing(theme.SPACE[2])
-        column.addWidget(label(texts.LOADING_TITLE, 'title'))
-        self.loading_bar = QProgressBar()
-        self.loading_bar.setProperty('role', 'progress')
-        self.loading_bar.setTextVisible(False)
-        self.loading_bar.setRange(0, 0)
-        self.loading_bar.setMaximumWidth(360)
-        column.addWidget(self.loading_bar)
-        column.addWidget(label(texts.LOADING_TEXT, 'small'))
-        outer.addWidget(self.loading)
-
+        self.state = PageState()
+        self.state.loading(texts.LOADING_TITLE, texts.LOADING_TEXT)
+        outer.addWidget(self.state)
         self.header = VerdictHeader()
-        self.header.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)   # grows to fit a
-        self.header.hide()                                  # wrapped verdict (core's Maximum clips it when tight)
+        self.header.hide()
         outer.addWidget(self.header)
-        self.problem = ProblemLine()
+        self.problem = label('', 'error', wrap=True, selectable=True)
+        self.problem.hide()
         outer.addWidget(self.problem)
         outer.addSpacing(theme.SPACE[2])
-        self.table = ReportTable(texts.TABLE_HEAD.values(), texts.CHECKING, texts.HEALTHY_INLINE)
+        self.table = ReportTable(texts.TABLE_HEAD.values())
         self.table.hide()
         outer.addWidget(self.table)
         self.limited = LimitedNote()
@@ -96,37 +85,55 @@ class OverviewPage(QWidget):
         """Called by the window when it closes."""
         self.ticker.stop()
 
-    @property
-    def rows(self):
-        """The table's rows by key (for tests and the window)."""
-        return self.table.rows
-
     def apply(self, snapshot: logic.Snapshot, now: float | None = None):
         self.snapshot = snapshot
-        self.problem.set_text('')
-        self.loading.hide()
+        self.problem.hide()
+        self.state.clear()
         verdicts = [row.verdict for row in snapshot.rows]
         found = problems(verdicts)
         worst = found[0] if found else snapshot.verdict
-        sentence, rest = split_sentence(worst.text)
+        headline, rest = split_verdict(worst.text)
         more = texts.MORE.format(count=len(found) - 1) if len(found) > 1 else ''
-        self.header.set_verdict(worst.status, keep_units(sentence),
-                                keep_units(' '.join(part for part in (rest, more) if part)))
+        self.header.set_verdict(worst.status, headline, ' '.join(part for part in (rest, more) if part))
         stamp = time.strftime('%H:%M:%S', time.localtime(time.time() if now is None else now))
         self.header.set_meta(texts.CHECKED.format(time=stamp))
         self.header.show()
         self.setAccessibleDescription(self.header.accessibleName())
-        self.table.set_rows([report_row(row) for row in snapshot.rows])
-        self.table.show()
+        self._show_rows(snapshot.rows)
         limited = sum(1 for v in verdicts if v.status == Status.LIMITED)
         self.limited.set_text(texts.LIMITED_SOME.format(count=limited) if limited else '')
         self.limited.setVisible(bool(limited))
 
+    def _show_rows(self, rows):
+        """Rebuild the table when its rows change (a drive plugged in); otherwise update the numbers in place, so
+        a reading every second does not rebuild every widget."""
+        shape = _shape(rows)
+        if shape != self._shape:
+            self.table.clear()
+            self.rows = {}
+            for row in rows:
+                status = row.verdict.status
+                reason = '' if status == Status.GOOD else row.verdict.text
+                self.rows[row.key] = self.table.add_row(status, row.name, row.value, row.healthy, reason, row.scale,
+                                                        reason)
+            self._shape = shape
+            self.table.show()
+            return
+        for row in rows:
+            widgets, status = self.rows[row.key], row.verdict.status
+            reason = '' if status == Status.GOOD else row.verdict.text
+            widgets.badge.set_status(status, reason)
+            widgets.result.setText(row.value)
+            widgets.healthy.setText(row.healthy)
+            if widgets.why is not None:
+                widgets.why.setText(reason)
+            if widgets.strip is not None:
+                widgets.strip.set_value(row.scale.value, status, row.scale.value_text)
+            restyle(widgets.result, 'role', 'result-muted' if status == Status.LIMITED else 'result')
+
     def show_problem(self, message: str):
-        text = texts.SAMPLE_FAILED.format(detail=message)
-        if self.snapshot is None:                         # nothing read yet: the error is the page's verdict
-            self.loading.hide()
-            self.header.set_verdict(Status.CRITICAL, texts.ERROR_TITLE, texts.ERROR_RETRY.format(detail=message))
-            self.header.show()
+        if self.snapshot is None:                         # nothing read yet: the error is the page's state
+            self.state.error(texts.ERROR_TITLE, texts.ERROR_RETRY.format(detail=message))
         else:
-            self.problem.set_text(text)
+            self.problem.setText(texts.SAMPLE_FAILED.format(detail=message))
+            self.problem.show()

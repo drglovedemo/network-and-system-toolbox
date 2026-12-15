@@ -53,8 +53,6 @@ INTRO = ('Sends a small test message (a “ping”) to your router and to the in
          'Nothing is changed.')
 TABLE_HEAD = {'status': 'Status', 'check': 'Check',
               'result': 'Result', 'healthy': 'Healthy range', 'where': 'Where it sits'}
-CHECKING = 'Measuring…'
-HEALTHY_INLINE = 'Healthy: {range}'
 ROUTER_DELAY = 'Router: delay'
 ROUTER_LOSS = 'Router: lost pings'
 PUBLIC_DELAY = 'Internet: delay'
@@ -67,7 +65,7 @@ HEALTHY_DELAY = 'under {ms} ms average'
 HEALTHY_LOSS = 'under {percent} % lost'
 SLOW_REASON = 'Pings take {ms} ms on average.'
 LOSS_REASON = '{lost} of the last {sent} pings got no answer.'
-META = 'Connection: {kind} · judged on the last minute of pings'
+META = 'Router {router} · internet server {public} · {kind} · judged on the last minute of pings'
 LOADING_TEXT = 'The first result comes after {total} pings, one a second.'
 CHART_HEADING = 'Delay over time'
 LEGEND_LOST_PUBLIC = 'Lost, internet (count)'
