@@ -17,6 +17,8 @@ from . import (CONNECTION_OTHER, CONNECTION_UNKNOWN, CONNECTION_WIFI, CONNECTION
                PingResult, Unavailable, WifiLink, signal_from_rssi)
 from .common import BasePlatform
 from ..errors import ProgramProblem
+from . import Neighbour                                                  # M7 Home devices
+from .common import hardware_text, unicast_hardware                     # M7 Home devices
 
 NVIDIA_QUERY = ['--query-gpu=name,utilization.gpu,temperature.gpu,memory.used,memory.total',
                 '--format=csv,noheader,nounits']
@@ -472,3 +474,76 @@ class WindowsPlatform(BasePlatform):
             return wifi_from_reading(self.wlan.read())
         except (OSError, AttributeError):       # no wlanapi.dll (Windows without Wi-Fi support) or no such function
             return Unavailable(NO_WIFI)
+
+    # ----- M7 Home devices: the neighbour table -----
+
+    neighbour_table = None          # a NeighbourTable, made on first use; tests put a fake with ``read()`` here
+
+    def neighbours(self):
+        if self.neighbour_table is None:
+            self.neighbour_table = NeighbourTable()
+        try:
+            rows = self.neighbour_table.read()
+        except (OSError, AttributeError):
+            return Unavailable(NOT_SUPPORTED)
+        return neighbours_from_rows(rows)
+
+
+# ----- M7 Home devices: the neighbour table (IP Helper's GetIpNetTable2, numbers only: no text, no language) -----
+AF_INET = 2
+NL_UNREACHABLE, NL_INCOMPLETE = 0, 1        # NL_NEIGHBOR_STATE values that mean "nobody answered (yet)"
+
+
+def _neighbour_row_type():
+    """MIB_IPNET_ROW2 (88 bytes on 64-bit Windows). Built on first use."""
+    import ctypes
+
+    class Row(ctypes.Structure):
+        _fields_ = [('Address', ctypes.c_ubyte * 28),               # SOCKADDR_INET: family (2 bytes), port, IPv4 at 4
+                    ('InterfaceIndex', ctypes.c_ulong), ('InterfaceLuid', ctypes.c_uint64),
+                    ('PhysicalAddress', ctypes.c_ubyte * 32), ('PhysicalAddressLength', ctypes.c_ulong),
+                    ('State', ctypes.c_int), ('Flags', ctypes.c_ubyte), ('ReachabilityTime', ctypes.c_ulong)]
+    return Row
+
+
+class NeighbourTable:
+    """Reads the IPv4 neighbour table through ``iphlpapi.dll`` (no admin rights). Tests use a fake with ``read``."""
+
+    def read(self) -> list[tuple[str, bytes, int]]:
+        """(IPv4 address text, hardware address bytes, NL_NEIGHBOR_STATE) for every entry. Raises OSError on failure."""
+        import ctypes
+        import socket
+        dll = ctypes.WinDLL('iphlpapi')
+        dll.GetIpNetTable2.argtypes = [ctypes.c_ushort, ctypes.POINTER(ctypes.c_void_p)]
+        dll.GetIpNetTable2.restype = ctypes.c_ulong
+        dll.FreeMibTable.argtypes = [ctypes.c_void_p]
+        table = ctypes.c_void_p()
+        status = dll.GetIpNetTable2(AF_INET, ctypes.byref(table))
+        if status != 0 or not table.value:
+            raise OSError(status, 'GetIpNetTable2')
+        row_type = _neighbour_row_type()
+        try:
+            count = ctypes.c_ulong.from_address(table.value).value       # MIB_IPNET_TABLE2.NumEntries, rows at 8
+            rows = (row_type * count).from_address(table.value + 8)
+            found = []
+            for row in rows:
+                raw = bytes(row.Address)
+                if int.from_bytes(raw[0:2], 'little') != AF_INET:
+                    continue
+                length = min(int(row.PhysicalAddressLength), 32)
+                found.append((socket.inet_ntoa(raw[4:8]), bytes(row.PhysicalAddress[:length]), int(row.State)))
+            return found
+        finally:
+            dll.FreeMibTable(table)
+
+
+def neighbours_from_rows(rows) -> list[Neighbour]:
+    """The entries of a device that answered: a state other than unreachable / incomplete and a real hardware
+    address (broadcast and multicast entries left out)."""
+    found = []
+    for address, raw, state in rows:
+        hardware = hardware_text(raw)
+        if state in (NL_UNREACHABLE, NL_INCOMPLETE) or not unicast_hardware(hardware):
+            continue
+        found.append(Neighbour(address, hardware))
+    return found

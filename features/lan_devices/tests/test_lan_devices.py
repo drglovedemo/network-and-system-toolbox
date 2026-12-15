@@ -1,0 +1,301 @@
+"""Home devices: what is scanned (private ranges only, capped at /24), the scan with a fake home network (no real
+network: a fake platform answers), Cancel, the refusals as Limited, both languages, and the page.
+Made-up addresses only: 10.0.0.x / 192.168.0.x for home networks, hardware addresses from the documentation range
+00:00:5e:00:53:xx (and 02:… for a made-up private one)."""
+from __future__ import annotations
+
+import time
+
+import pytest
+
+from core.cancel import CancelToken
+from core.context import Context
+from core.errors import Cancelled
+from core.jobs import JobManager
+from core.platform import (LOCAL_NETWORK, NO_GATEWAY, NO_HOME_NETWORK, NOT_SUPPORTED, HomeNetwork, Neighbour,
+                           Unavailable)
+from core.platform.common import BasePlatform
+from core.verdict import Status
+from features.lan_devices import logic, texts, ui
+
+HOME = HomeNetwork('192.168.0.20', 24, '192.168.0.1', '00:00:5e:00:53:20')
+
+
+def hw(last: int) -> str:
+    return f'00:00:5e:00:53:{last:02x}'
+
+
+class Home(BasePlatform):
+    """A fake home network: ``present`` devices (last number → hardware address) answer hello; the neighbour table
+    lists those that were greeted (the router is always in it). ``shy`` answer only the second hello."""
+
+    def __init__(self, home=HOME, present=None, shy=(), names=None, touch_answer=True, table=None, **kwargs):
+        super().__init__(**kwargs)
+        self.home = home
+        self.present = {1: hw(1), 5: hw(5), 9: hw(9), 10: hw(10), 77: '02:00:5e:00:53:77'} if present is None else present
+        self.shy = set(shy)
+        self.names = {'192.168.0.1': 'router.home', '192.168.0.20': 'this-pc.home', '192.168.0.9': 'printer.home'} \
+            if names is None else names
+        self.touch_answer = touch_answer
+        self.table = table
+        self.greeted: list[str] = []
+        self.met: set[str] = set()
+
+    def home_network(self):
+        return self.home
+
+    def touch(self, address):
+        self.greeted.append(address)
+        if isinstance(self.touch_answer, Unavailable):
+            return self.touch_answer
+        last = int(address.rsplit('.', 1)[1])
+        if last in self.present and (last not in self.shy or self.greeted.count(address) > 1):
+            self.met.add(address)
+        return True
+
+    def neighbours(self):
+        if self.table is not None:
+            return self.table
+        prefix = self.home.address.rsplit('.', 1)[0]
+        found = [Neighbour(address, self.present[int(address.rsplit('.', 1)[1])]) for address in sorted(self.met)]
+        found.append(Neighbour('203.0.113.9', hw(99)))                  # another network's entry: left out
+        found.append(Neighbour(f'{prefix}.255', hw(98)))                # the network's last address: left out
+        return found
+
+    def host_name(self, address):
+        return self.names.get(address, '')
+
+
+def scan(system, **kwargs):
+    return logic.run(system, sleep=lambda seconds: None, **kwargs)
+
+
+# ----- what is scanned -----
+
+@pytest.mark.parametrize('address, prefix', [('8.8.8.8', 24), ('198.51.100.7', 24), ('100.64.3.3', 24),
+                                             ('172.32.0.5', 24), ('169.254.10.10', 16), ('9.255.255.1', 7)])
+def test_anything_but_a_private_network_is_refused(address, prefix):
+    found = logic.plan_for(HomeNetwork(address, prefix, address))
+    assert found == Unavailable(logic.NOT_PRIVATE)
+
+
+@pytest.mark.parametrize('address, prefix, network, capped', [
+    ('192.168.0.20', 24, '192.168.0.0/24', False), ('10.0.0.70', 26, '10.0.0.64/26', False),
+    ('172.16.5.9', 24, '172.16.5.0/24', False),
+    ('10.0.7.20', 16, '10.0.7.0/24', True), ('10.2.3.4', 8, '10.2.3.0/24', True),
+    ('172.20.10.2', 12, '172.20.10.0/24', True)])
+def test_private_networks_are_scanned_and_big_ones_capped_to_the_computers_own_254(address, prefix, network, capped):
+    plan = logic.plan_for(HomeNetwork(address, prefix, address))
+    assert str(plan.network) == network and plan.capped is capped
+    assert len(logic.targets(plan, HomeNetwork(address, prefix, address))) <= 253
+
+
+def test_targets_leave_out_this_computer_and_the_networks_edges():
+    plan = logic.plan_for(HOME)
+    found = logic.targets(plan, HOME)
+    assert len(found) == 253 and HOME.address not in found
+    assert '192.168.0.0' not in found and '192.168.0.255' not in found and found[0] == '192.168.0.1'
+
+
+# ----- the scan -----
+
+def test_a_scan_of_a_fake_home_network_lists_who_is_there():
+    system = Home()
+    result = scan(system)
+    assert result.verdict == logic.Verdict(Status.GOOD, '6 devices found on your home network.')
+    assert [row.address for row in result.rows] == ['192.168.0.1', '192.168.0.5', '192.168.0.9', '192.168.0.10',
+                                                    '192.168.0.20', '192.168.0.77']    # in address order, by number
+    rows = {row.address: row for row in result.rows}
+    assert rows['192.168.0.1'].name == 'router.home' and rows['192.168.0.1'].note == 'Your router'
+    assert rows['192.168.0.20'].note == 'This computer' and rows['192.168.0.20'].hardware == HOME.hardware
+    assert rows['192.168.0.5'].name == texts.NO_NAME and rows['192.168.0.5'].hardware == hw(5)
+    assert rows['192.168.0.77'].note == texts.PRIVATE_HARDWARE
+    assert texts.NOTE_ASLEEP in result.note and 'bigger' not in result.note
+    assert system.greeted[0] == HOME.gateway and HOME.address not in system.greeted
+
+
+def test_only_missing_addresses_get_a_second_hello_and_shy_devices_are_found():
+    system = Home(shy={10})
+    result = scan(system)
+    assert '192.168.0.10' in [row.address for row in result.rows]
+    assert system.greeted.count('192.168.0.10') == 2 and system.greeted.count('192.168.0.5') == 1
+    assert system.greeted.count('192.168.0.1') == 1                     # the router is greeted once, first
+    assert len(system.greeted) == 1 + 252 + (252 - 3)
+
+
+def test_the_router_is_listed_even_when_the_table_forgets_it():
+    system = Home(present={5: hw(5)})
+    result = scan(system)
+    rows = {row.address: row for row in result.rows}
+    assert rows['192.168.0.1'].note == 'Your router' and rows['192.168.0.1'].hardware == texts.NO_HARDWARE
+    assert result.verdict.text == '3 devices found on your home network.'
+
+
+def test_a_big_network_is_scanned_capped_and_says_so():
+    system = Home(home=HomeNetwork('10.0.7.20', 16, '10.0.0.1'), present={})
+    result = scan(system)
+    assert '10.0.7.0/24' in result.note and len(set(system.greeted)) == 1 + 253
+
+
+def test_progress_runs_from_zero_to_a_hundred():
+    seen = []
+    scan(Home(), progress=lambda percent, text: seen.append(percent))
+    assert seen[0] == 0 and seen[-1] == 100 and seen == sorted(seen)
+
+
+def test_cancel_stops_the_scan_midway():
+    token, calls = CancelToken(), []
+
+    def check():
+        calls.append(1)
+        if len(calls) == 4:
+            token.cancel()
+        token.check()
+    system = Home()
+    with pytest.raises(Cancelled):
+        scan(system, check=check)
+    assert len(system.greeted) < 253                                    # it stopped during the first round
+
+
+def test_names_that_take_too_long_are_left_out():
+    clock = iter([0.0, 0.0, 99.0, 99.0, 99.0])
+    import threading
+    gate = threading.Event()
+
+    class Slow(Home):
+        def host_name(self, address):
+            gate.wait(2)
+            return 'late'
+    try:
+        names = logic.find_names(Slow(), ['192.168.0.5'], check=lambda: None, clock=lambda: next(clock, 99.0))
+    finally:
+        gate.set()
+    assert names == {}
+
+
+# ----- refusals: a plain reason with a Limited badge, never a crash -----
+
+@pytest.mark.parametrize('reason, words', [(NO_GATEWAY, 'not on a home network'), (NO_HOME_NETWORK, 'VPN'),
+                                           (NOT_SUPPORTED, 'list of nearby devices')])
+def test_no_home_network_is_limited_with_a_reason(reason, words):
+    result = scan(Home(home=Unavailable(reason)))
+    assert result.verdict.status == Status.LIMITED and words in result.verdict.text + result.note
+    assert not result.rows
+
+
+def test_a_public_network_is_refused_before_anything_is_sent():
+    system = Home(home=HomeNetwork('198.51.100.7', 24, '198.51.100.1'))
+    result = scan(system)
+    assert result.verdict.status == Status.LIMITED and 'home addresses' in result.verdict.text
+    assert '192.168.' in result.note
+    assert system.greeted == []
+
+
+def test_local_network_refused_on_a_mac_is_limited_and_stops_at_once():
+    system = Home(touch_answer=Unavailable(LOCAL_NETWORK))
+    result = scan(system)
+    assert result.verdict.status == Status.LIMITED and 'Local Network' in result.note
+    assert system.greeted == [HOME.gateway]
+
+
+def test_an_unreadable_neighbour_table_is_limited():
+    result = scan(Home(table=Unavailable(NOT_SUPPORTED)))
+    assert result.verdict.status == Status.LIMITED and not result.rows
+
+
+def test_texts_in_both_languages(in_language):
+    result = scan(Home())
+    assert '6' in result.verdict.text and '{' not in result.verdict.text + result.note
+    one = logic.judge([logic.Device('192.168.0.20', role=logic.THIS_COMPUTER)], logic.plan_for(HOME))
+    assert '1' in one.verdict.text and '{' not in one.verdict.text
+    for reason in texts.REASONS:
+        assert logic.limited(reason).verdict.text == texts.REASONS[reason]
+    assert logic.limited('something_new').verdict.text == texts.REASONS[NOT_SUPPORTED]
+
+
+# ----- the page -----
+
+@pytest.fixture
+def make_page(qtbot, isolated_data, monkeypatch):
+    real = logic.run
+    monkeypatch.setattr(logic, 'run', lambda system, **kwargs: real(system, sleep=lambda s: None, **kwargs))
+    managers = []
+
+    def make(system):
+        manager = JobManager()
+        managers.append(manager)
+        widget = ui.LanDevicesPage(Context(isolated_data, manager, system))
+        qtbot.addWidget(widget)
+        return widget
+    yield make
+    qtbot.waitUntil(lambda: not any(m.active() for m in managers), timeout=5000)
+
+
+def finished(qtbot, page):
+    qtbot.waitUntil(lambda: page.job is not None and not page.job.active and page.scan_button.isEnabled(),
+                    timeout=5000)
+
+
+def cells(page):
+    return [[page.table.item(r, c).text() for c in range(page.table.columnCount())] for r in range(page.table.rowCount())]
+
+
+def test_nothing_is_scanned_until_scan_is_clicked(qtbot, make_page):
+    system = Home()
+    page = make_page(system)
+    page.show()
+    assert page.job is None and system.greeted == [] and page.table.rowCount() == 0 and page.verdict.isHidden()
+
+
+def test_scan_fills_the_table_and_the_verdict(qtbot, make_page, in_language):
+    page = make_page(Home())
+    page.show()
+    page.scan_button.click()
+    finished(qtbot, page)
+    assert page.table.rowCount() == 6 and not page.verdict.isHidden() and page.progress.isHidden()
+    assert page.cancel_button.isHidden() and '{' not in page.verdict.text() + page.note.text()
+    assert cells(page)[0][1] == '192.168.0.1' and cells(page)[0][3] == texts.ROLES['router']
+
+
+def test_addresses_sort_as_numbers(qtbot, make_page):
+    page = make_page(Home())
+    page.show()
+    page.scan_button.click()
+    finished(qtbot, page)
+    page.table.sortItems(1, ui.Qt.SortOrder.DescendingOrder)
+    assert [row[1] for row in cells(page)][:3] == ['192.168.0.77', '192.168.0.20', '192.168.0.10']
+
+
+def test_a_limited_scan_shows_the_badge_and_reason(qtbot, make_page):
+    page = make_page(Home(touch_answer=Unavailable(LOCAL_NETWORK)))
+    page.show()
+    page.scan_button.click()
+    finished(qtbot, page)
+    assert 'Limited' in page.status.text() and 'Mac' in page.verdict.text() and page.table.rowCount() == 0
+    assert 'Local Network' in page.note.text() and not page.note.isHidden()
+
+
+def test_a_scan_that_breaks_shows_a_plain_message(qtbot, make_page, monkeypatch):
+    def broken(system, **kwargs):
+        raise RuntimeError('boom')
+    page = make_page(Home())
+    monkeypatch.setattr(logic, 'run', broken)
+    page.show()
+    page.scan_button.click()
+    finished(qtbot, page)
+    assert not page.problem.isHidden() and page.scan_button.isEnabled()
+
+
+def test_cancel_on_the_page_ends_without_a_result(qtbot, make_page, monkeypatch):
+    def slow(system, *, check, progress, **kwargs):
+        while True:
+            check()
+            time.sleep(0.01)
+    page = make_page(Home())
+    monkeypatch.setattr(logic, 'run', slow)
+    page.show()
+    page.scan_button.click()
+    assert not page.cancel_button.isHidden()
+    page.cancel_button.click()
+    finished(qtbot, page)
+    assert page.verdict.isHidden() and page.problem.isHidden()
