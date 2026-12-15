@@ -16,7 +16,7 @@ from datetime import datetime
 from core.platform import BATTERY_SERVICE, BATTERY_WORN, NO_BATTERY, NOT_SUPPORTED, BatteryInfo, Unavailable
 from core.errors import HealthError
 from core.history import BatteryRow, History
-from core.verdict import RANK, Status, Verdict
+from core.verdict import RANK, Scale, Status, Verdict
 
 from . import texts
 
@@ -25,19 +25,6 @@ from . import texts
 # warranties use the same line). Below 60 % a day's use is gone by early afternoon: replace it.
 GOOD_FROM = 80
 CRITICAL_BELOW = 60
-
-
-@dataclass(frozen=True)
-class Scale:
-    """Where a reading sits on its scale (the page's range strip); the band comes from the thresholds above."""
-    low: float
-    high: float
-    band_low: float
-    band_high: float
-    low_text: str
-    high_text: str
-    value: float
-    value_text: str
 
 
 @dataclass(frozen=True)

@@ -20,7 +20,7 @@ from core.errors import HealthError
 from core.history import DiskHealthRow, History
 from core.platform import (DRIVE_HDD, DRIVE_NVME, DRIVE_SSD, NOT_SUPPORTED, OS_FAILING, OS_HEALTHY, OS_WARNING,
                            DriveHealth, Unavailable)
-from core.verdict import RANK, Status, Verdict, overall
+from core.verdict import RANK, Scale, Status, Verdict, overall
 
 from . import smartctl, texts
 
@@ -39,20 +39,6 @@ SANE_LIMITS = (40.0, 125.0)                 # a reported limit outside this is i
 # NVMe critical-warning bits (NVMe spec, health log byte 0)
 CW_SPARE, CW_TEMPERATURE, CW_RELIABILITY, CW_READ_ONLY, CW_BACKUP = 1, 2, 4, 8, 16
 GROWING_FIELDS = ('reallocated', 'pending', 'uncorrectable', 'media_errors')
-
-
-@dataclass(frozen=True)
-class Scale:
-    """Where a reading sits on its scale (for the page's range strip): the ends and the healthy band come from the
-    thresholds above, never from new numbers."""
-    low: float
-    high: float
-    band_low: float
-    band_high: float
-    low_text: str
-    high_text: str
-    value: float
-    value_text: str
 
 
 @dataclass(frozen=True)

@@ -217,8 +217,8 @@ def test_a_folder_that_cannot_be_opened_shows_the_error_state_with_try_again(qtb
     page._set_folder(str(tmp_path / 'gone'))
     page.start()
     qtbot.waitUntil(lambda: bool(page.error) and not page._busy(), timeout=5000)
-    assert page.header.isVisible() and page.header.status == Status.CRITICAL
-    assert page.header.sentence.text() == texts.FAILED_TITLE and 'gone' in page.header.summary.text()
+    assert page.error_state.kind == 'error' and page.error_state.isVisible() and not page.header.isVisible()
+    assert page.error_state.title.text() == texts.FAILED_TITLE and 'gone' in page.error_state.sentence.text()
     assert not page.body.isVisible() and not page.empty_block.isVisible() and page.scan is None
     assert visible_primaries(page) == [page.scan_button] and page.scan_button.isEnabled()
     assert page.scan_button.text().strip() == texts.TRY_AGAIN

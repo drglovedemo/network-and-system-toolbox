@@ -5,6 +5,7 @@ import pytest
 
 from core.platform import DRIVE_SSD, NOT_SUPPORTED, DriveHealth, Unavailable
 from core.verdict import Status
+from core.widgets import split_verdict
 from features.disk_health import feature, logic, texts
 from features.disk_health.tests.test_disk_health import NVME, SATA_FLAG_ONLY, Computer
 
@@ -37,7 +38,7 @@ def test_the_feature_spec():
 
 def test_nothing_is_read_until_the_page_is_shown(qtbot, make_page):
     page = make_page(Computer([NVME]))
-    assert page.job is None and page.header.isHidden() and page.loading.isHidden()
+    assert page.job is None and page.header.isHidden() and page.state.isHidden()
 
 
 def strips(block):
@@ -51,8 +52,10 @@ def test_the_page_builds_and_shows_each_drive_in_both_languages(qtbot, make_page
     page.show()
     finished(qtbot, page)
     assert page.snapshot is not None and page.snapshot.verdict.status == Status.WARNING
-    assert not page.header.isHidden() and page.loading.isHidden() and page.busy.isHidden()
-    assert page.header.sentence.text() == page.snapshot.verdict.text and page.header.meta.text()
+    assert not page.header.isHidden() and page.state.isHidden() and page.busy.isHidden()
+    headline, rest = split_verdict(page.snapshot.verdict.text)
+    assert page.header.sentence.text() == headline and page.header.summary.text() == rest
+    assert page.header.meta.text()
     assert [b.name.text() for b in page.blocks] == [d.name for d in page.snapshot.drives]
     nvme, sata, ssd = page.blocks
     assert len(strips(nvme)) == 3                             # temperature, lifespan used, spare: each has a scale
@@ -69,9 +72,9 @@ def test_the_page_builds_and_shows_each_drive_in_both_languages(qtbot, make_page
 def test_the_first_check_shows_the_loading_state_then_the_result(qtbot, make_page):
     page = make_page(Computer([NVME]))
     page.show()
-    assert not page.loading.isHidden() and page.header.isHidden()
+    assert page.state.kind == 'loading' and not page.state.isHidden() and page.header.isHidden()
     finished(qtbot, page)
-    assert page.loading.isHidden() and not page.header.isHidden()
+    assert page.state.isHidden() and not page.header.isHidden()
 
 
 def test_check_again_reads_again_and_replaces_the_blocks(qtbot, make_page):
@@ -82,7 +85,7 @@ def test_check_again_reads_again_and_replaces_the_blocks(qtbot, make_page):
     assert len(page.blocks) == 2
     system.drives = [NVME]
     page.check_button.click()
-    assert page.loading.isHidden()                            # the old result stays while it reads again
+    assert page.state.isHidden() and not page.busy.isHidden()     # the old result stays while it reads again
     finished(qtbot, page)
     assert len(page.snapshot.drives) == 1 and len(page.blocks) == 1
 
@@ -101,10 +104,10 @@ def test_a_failed_read_is_the_error_state_with_try_again(qtbot, make_page, in_la
             raise RuntimeError('broken')
     page = make_page(Broken([]))
     page.show()
-    qtbot.waitUntil(lambda: page.failed, timeout=5000)
-    assert page.header.status == Status.CRITICAL and page.header.sentence.text() == texts.FAILED_TITLE
-    assert page.check_button.isEnabled() and page.check_button.text() == texts.TRY_AGAIN
-    assert page.loading.isHidden()
+    qtbot.waitUntil(lambda: page.failed and page.try_button.isEnabled(), timeout=5000)
+    assert page.state.kind == 'error' and page.state.title.text() == texts.FAILED_TITLE
+    assert 'broken' in page.state.sentence.text() and page.state.action is page.try_button
+    assert page.try_button.text().strip() == texts.TRY_AGAIN and page.header.isHidden()
 
 
 def test_a_narrow_window_drops_columns_instead_of_squeezing_them(qtbot, make_page):
@@ -151,3 +154,16 @@ def test_after_a_light_dark_switch_the_page_looks_exactly_like_a_fresh_build(qtb
     finally:
         appearance.manager().set_choice('light')
         appearance.manager().settings = None
+
+
+def test_any_window_width_settles_without_a_resize_loop(qtbot, make_page):
+    from PySide6.QtWidgets import QApplication
+    sick = DriveHealth('PhysicalDrive2', 'Sample SATA SSD', 'S9', DRIVE_SSD, volumes=('E:',), reallocated=14)
+    page = make_page(Computer([]))
+    page._loaded = True
+    page.show_snapshot(logic.read(Computer([NVME, SATA_FLAG_ONLY, sick]), now=1_800_000_000))
+    page.show()
+    for width in range(420, 1200, 17):
+        page.resize(width, 600)
+        QApplication.processEvents()
+    assert all(block.table.width() <= page.width() for block in page.blocks)

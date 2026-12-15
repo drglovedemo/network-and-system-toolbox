@@ -3,21 +3,22 @@ computer" (a filter, the table, and a "Limited:" note under it when the system h
 background" (a line of totals and a table). Reading runs as a background job (``ctx.jobs``), started when the page is
 first shown. Nothing is changed or saved.
 
-States: loading (first read: a title and a thin bar), result, error (critical verdict, the button says "Try again"). A
-later Refresh keeps the result and shows only the thin bar. Colours come only from the style sheet and, for the muted
+States (``core.widgets.PageState``): loading (first read: a title and a thin bar), result, error (critical shape +
+what to do + "Try again"). A later Refresh keeps the result and shows only the thin bar. Colours come only from the style sheet and, for the muted
 cells (the program path, turned-off rows), from ``theme.COLOURS`` read at paint time by ``_CellLook``.
 """
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QPalette
-from PySide6.QtWidgets import (QAbstractItemView, QHeaderView, QLineEdit, QProgressBar, QSizePolicy,
+from PySide6.QtWidgets import (QAbstractItemView, QHeaderView, QLineEdit, QProgressBar,
                                QStyledItemDelegate, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from core import theme
 from core.jobs import DONE
 from core.verdict import Status, word as status_word
-from core.widgets import LimitedNote, VerdictHeader, button, label, scrolling_page, tidy_table
+from core.widgets import (LimitedNote, PageState, VerdictHeader, button, label, scrolling_page, split_verdict,
+                          tidy_table)
 
 from . import logic, texts
 
@@ -110,15 +111,14 @@ class StartupAppsPage(QWidget):
         self.job = None
         self.snapshot: logic.Snapshot | None = None
         self.failed = False
+        self.error_text = ''
         self._loaded = False
 
         body = scrolling_page(self)
-        self.working = label(texts.WORKING, 'title', wrap=True)          # loading: the first read, nothing shown yet
-        body.addWidget(self.working)
+        self.state = PageState()                # loading (the first read) and error
+        self.try_button = button(texts.TRY_AGAIN, 'primary', on_click=self.refresh)
+        body.addWidget(self.state)
         self.header = VerdictHeader()
-        # Its own policy caps it at the height of its one-line layout, so in a narrow window the wrapped verdict was
-        # squeezed; Preferred lets it take the height its words need (the stretch below takes the spare room).
-        self.header.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
         self.refresh_button = button(texts.REFRESH, 'primary', on_click=self.refresh)
         self.header.add_action(self.refresh_button)
         body.addWidget(self.header)
@@ -172,8 +172,6 @@ class StartupAppsPage(QWidget):
     def refresh(self):
         if self.job is not None and self.job.active:
             return
-        self.failed = False
-        self.refresh_button.setText(texts.REFRESH)
         self.job = self.ctx.jobs.submit(texts.WORKING, TOOL, lambda job: logic.read(self.ctx.platform), start=False)
         self.job.finished.connect(self._finished)
         self.job.failed.connect(self.show_problem)
@@ -191,12 +189,17 @@ class StartupAppsPage(QWidget):
     def _show_state(self):
         """Loading (nothing to show yet), error, or a result; a later Refresh keeps the result and adds the bar."""
         result = self.snapshot is not None and not self.failed
-        first = not result and not self.failed
-        self.working.setVisible(first)
-        self.header.setVisible(not first)
-        self.progress.setVisible(self.busy() or first)
+        if self.busy() and not result:
+            self.state.loading(texts.WORKING)
+        elif self.failed:
+            self.state.error(texts.FAILED, self.error_text, self.try_button)
+        else:
+            self.state.clear()
+        self.header.setVisible(result)
+        self.progress.setVisible(self.busy() and result)
         self.content.setVisible(result)
         self.refresh_button.setEnabled(not self.busy())
+        self.try_button.setEnabled(not self.busy())
 
     # ----- window thread -----
 
@@ -207,19 +210,18 @@ class StartupAppsPage(QWidget):
             self._show_state()
 
     def show_problem(self, message: str):
-        """The read failed: a critical verdict that says what to do, and the button offers to try again."""
-        self.failed = True
+        """The read failed: the error state says what to do and offers to try again."""
+        self.failed, self.snapshot = True, None
         detail = (message or '').strip().rstrip('.') or texts.FAILED
-        self.header.set_verdict(Status.CRITICAL, texts.FAILED, texts.FAILED_DETAIL.format(detail=detail))
-        self.refresh_button.setText(texts.TRY_AGAIN)
-        self.setAccessibleDescription(self.header.accessibleName())
+        self.error_text = texts.FAILED_DETAIL.format(detail=detail)
+        self.setAccessibleDescription(f'{status_word(Status.CRITICAL)}. {texts.FAILED} {self.error_text}')
         self._show_state()
 
     def show_snapshot(self, snapshot: logic.Snapshot):
         self.failed = False
         self.snapshot = snapshot
-        self.refresh_button.setText(texts.REFRESH)
-        self.header.set_verdict(snapshot.verdict.status, snapshot.verdict.text, snapshot.info)
+        headline, rest = split_verdict(snapshot.verdict.text)
+        self.header.set_verdict(snapshot.verdict.status, headline, ' '.join(p for p in (rest, snapshot.info) if p))
         self.limited.set_text(snapshot.limited)
         self.limited.setVisible(bool(snapshot.limited))
         has_starts = bool(snapshot.starts)                  # none: the verdict already says so, no empty table

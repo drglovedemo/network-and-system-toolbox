@@ -185,16 +185,16 @@ def test_nothing_is_read_until_the_page_is_shown(qtbot, make_page):
 def test_page_shows_the_verdict_and_rows(qtbot, make_page, in_language):
     page = make_page(Computer(battery(34000)))
     page.show()
-    assert not page.loading.isHidden()                       # the first reading: title + thin bar
+    assert page.state.kind == 'loading' and not page.state.isHidden()     # the first reading: title + thin bar
     finished(qtbot, page)
-    assert page.loading.isHidden() and page.busy.isHidden() and not page.header.isHidden()
+    assert page.state.isHidden() and page.busy.isHidden() and not page.header.isHidden()
     assert page.header.sentence.text() == texts.WORN.format(percent=68) and page.header.status == Status.WARNING
     assert page.header.meta.text().startswith(texts.CHECKED_AT.split('{')[0])
     health = page.rows['health']
     assert health.result.text() == '68 %' and health.badge.status == Status.WARNING
     assert health.strip is not None and health.strip.value == 68.0 and health.strip.band_low == logic.GOOD_FROM
     assert page.rows['time'].result.text() == '2 h 15 min' and page.rows['time'].badge is None
-    assert page.rows['time'].strip is None and page.limited.isHidden() and page.calm.isHidden()
+    assert page.rows['time'].strip is None and page.limited.isHidden()
 
 
 def test_unknown_health_is_limited_with_the_reason_in_the_limited_note(qtbot, make_page, in_language):
@@ -209,9 +209,11 @@ def test_page_on_a_computer_without_a_battery_is_a_calm_fact(qtbot, make_page, i
     page = make_page(Computer(Unavailable(NO_BATTERY)))
     page.show()
     finished(qtbot, page)
-    assert not page.calm.isHidden() and page.header.isHidden() and page.body.isHidden()
-    assert page.calm_title.text() == texts.NO_BATTERY and page.calm_text.text() == texts.NO_BATTERY_NOTE
-    assert page.calm_icon.role == 'ink_muted'                 # neutral, not a status colour
+    assert page.state.kind == 'empty' and page.header.isHidden() and page.body.isHidden()
+    assert page.state.title.text() == texts.NO_BATTERY and page.state.sentence.text() == texts.NO_BATTERY_NOTE
+    assert page.state.icon.isHidden() and page.state.action is None      # a calm fact: no status shape, no action
+    page.refresh_button.click() if page.refresh_button.isVisible() else page.refresh()
+    assert page.state.kind == 'empty'                         # reading again does not flash the loading state
 
 
 def test_refresh_and_showing_again_read_again(qtbot, make_page):
@@ -221,7 +223,7 @@ def test_refresh_and_showing_again_read_again(qtbot, make_page):
     finished(qtbot, page)
     system.answer = battery(percent=40.0)
     page.refresh_button.click()
-    assert page.loading.isHidden()                           # the old result stays while it reads again
+    assert page.state.isHidden() and not page.busy.isHidden()    # the old result stays while it reads again
     qtbot.waitUntil(lambda: page.rows['charge'].result.text() == '40 %', timeout=5000)
     page.hide()
     page.show()
@@ -234,9 +236,10 @@ def test_a_failing_read_is_the_error_state_with_try_again(qtbot, make_page, in_l
             raise RuntimeError('driver went away')
     page = make_page(Broken())
     page.show()
-    qtbot.waitUntil(lambda: page.failed and page.refresh_button.isEnabled(), timeout=5000)
-    assert page.header.status == Status.CRITICAL and page.header.sentence.text() == texts.FAILED_TITLE
-    assert 'driver went away' in page.header.summary.text() and page.refresh_button.text() == texts.TRY_AGAIN
+    qtbot.waitUntil(lambda: page.failed and page.try_button.isEnabled(), timeout=5000)
+    assert page.state.kind == 'error' and page.state.title.text() == texts.FAILED_TITLE
+    assert 'driver went away' in page.state.sentence.text() and page.state.action is page.try_button
+    assert page.try_button.text().strip() == texts.TRY_AGAIN and page.header.isHidden()
 
 
 def test_after_a_light_dark_switch_the_page_looks_exactly_like_a_fresh_build(qtbot, make_page, qapp):

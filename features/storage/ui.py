@@ -17,14 +17,14 @@ from __future__ import annotations
 import os
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QFileDialog, QGridLayout, QHBoxLayout, QHeaderView,
-                               QLabel, QProgressBar, QSizePolicy, QStyledItemDelegate, QTableWidget,
+from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QFileDialog, QHBoxLayout, QHeaderView,
+                               QLabel, QSizePolicy, QStyledItemDelegate, QTableWidget,
                                QTableWidgetItem, QVBoxLayout, QWidget)
 
 from core import theme
 from core.jobs import CANCELLED, DONE
-from core.verdict import Status, word as status_word
-from core.widgets import (TABLE_MIN_HEIGHT, LimitedNote, RangeStrip, StatusBadge, VerdictHeader, button, label, rule,
+from core.verdict import Scale, Status, word as status_word
+from core.widgets import (TABLE_MIN_HEIGHT, LimitedNote, PageState, ReportTable, VerdictHeader, button, label,
                           scrolling_page, tabular, tidy_table)
 
 from . import logic, texts
@@ -39,7 +39,6 @@ SHARE_ROLE = Qt.ItemDataRole.UserRole + 1    # the % of the folder, for the bar
 KIND_ROLE = Qt.ItemDataRole.UserRole + 1     # picker entries: 'folder' for the chosen folder
 NAME_ROLE = Qt.ItemDataRole.UserRole + 2     # picker entries: the drive's short name ('C:')
 BAR_HEIGHT = 3                               # px
-PROGRESS_WIDTH = 420                         # px: the loading bar's widest
 PICKER_WIDTH = 360                           # px: the picker's widest
 COMPACT_BELOW = 700                          # px of page width: below it, the narrow arrangement
 REPORT_COLUMNS = ('status', 'check', 'result', 'range', 'where')
@@ -90,83 +89,32 @@ class PathLabel(QLabel):
 
 
 class DriveReport(QWidget):
-    """One report row for a whole scanned drive: Status | Check | Result | Healthy range | Where it sits (the range
-    strip). Narrower than ``NARROW`` px, the Healthy range column goes (the strip's tooltip still says it) and the
-    strip moves under the row."""
-
-    NARROW = 600
+    """One report row for a whole scanned drive (the shared ``ReportTable``): Status | Check | Result | Healthy range |
+    Where it sits, how full the drive is against its healthy range. A narrow table drops columns by itself."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.grid = QGridLayout(self)
-        self.grid.setContentsMargins(0, 0, 0, 0)
-        self.grid.setHorizontalSpacing(theme.SPACE[3])
-        self.grid.setVerticalSpacing(theme.SPACE[2])
-        self.heads = {key: label(texts.REPORT_HEADERS[key], 'head', wrap=True) for key in REPORT_COLUMNS}
-        self.top_rule = rule(strong=True)
-        self.bottom_rule = rule()
-        self.badge = StatusBadge(Status.GOOD)
-        self.check = label('', 'cell', wrap=True)
-        self.result = tabular(label('', 'cell', wrap=True))
-        self.range = tabular(label('', 'small', wrap=True))
-        for cell in (self.check, self.result, self.range):
-            cell.setMinimumHeight(theme.SIZE['badge'])
-            cell.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        self.reason = label('', 'small', wrap=True)
-        self.reason.hide()
-        self.strip = RangeStrip(0, 100, 0, logic.WARNING_FULL, '0 %', texts.DRIVE_SCALE_HIGH,
-                                texts.DRIVE_HEALTHY.format(limit=logic.WARNING_FULL))
-        self.wide: bool | None = None
-        self._arrange(True)
+        col = QVBoxLayout(self)
+        col.setContentsMargins(0, 0, 0, 0)
+        self.table = ReportTable([texts.REPORT_HEADERS[key] for key in REPORT_COLUMNS])
+        # The shared table picks its columns from its own width; its width must not follow its content, or hiding a
+        # column changes the width again and the two chase each other (stack overflow). TODO: drop when core fixes it.
+        self.table.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        col.addWidget(self.table)
+        self.row = self.badge = self.strip = self.check = self.reason = None
 
     def set_drive(self, disk, percent: int, status: Status, base: int) -> None:
         reason = texts.DRIVE_REASON if status != Status.GOOD else ''
-        self.badge.set_status(status, reason)
-        self.check.setText(texts.DRIVE_CHECK.format(drive=disk.name))
-        self.result.setText(texts.DRIVE_USED.format(used=logic.format_bytes(disk.total - disk.free, base),
-                                                    total=logic.format_bytes(disk.total, base)))
-        self.range.setText(texts.DRIVE_HEALTHY.format(limit=logic.WARNING_FULL))
-        self.reason.setText(reason)
-        self.reason.setVisible(bool(reason))
-        self.strip.set_value(percent, status, texts.DRIVE_VALUE.format(percent=percent))
-        self.setAccessibleName(f'{status_word(status)}. {self.check.text()}: {self.result.text()}. {reason}'.strip())
-
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        wide = event.size().width() >= self.NARROW
-        if wide != self.wide:
-            self._arrange(wide)
-
-    def _arrange(self, wide: bool) -> None:
-        grid = self.grid
-        cells = (*self.heads.values(), self.top_rule, self.bottom_rule, self.badge, self.check, self.result,
-                 self.range, self.reason, self.strip)
-        for widget in cells:
-            grid.removeWidget(widget)
-        top = Qt.AlignmentFlag.AlignTop
-        left_top = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop
-        keys = REPORT_COLUMNS if wide else REPORT_COLUMNS[:3]
-        for column, key in enumerate(keys):
-            grid.addWidget(self.heads[key], 0, column)
-        span = len(keys)
-        grid.addWidget(self.top_rule, 1, 0, 1, span)
-        grid.addWidget(self.badge, 2, 0, left_top)
-        grid.addWidget(self.check, 2, 1, top)
-        grid.addWidget(self.result, 2, 2, top)
-        if wide:
-            grid.addWidget(self.range, 2, 3, top)
-            grid.addWidget(self.strip, 2, 4, 2, 1, left_top)
-            grid.addWidget(self.reason, 3, 1, 1, 3)
-            grid.addWidget(self.bottom_rule, 4, 0, 1, span)
-        else:
-            grid.addWidget(self.reason, 3, 1, 1, 2)
-            grid.addWidget(self.strip, 4, 1, 1, 2, left_top)
-            grid.addWidget(self.bottom_rule, 5, 0, 1, span)
-        for widget in (self.heads['range'], self.heads['where'], self.range):
-            widget.setVisible(wide)
-        for column, stretch in enumerate((0, 3, 3, 2, 0) if wide else (0, 1, 1, 0, 0)):
-            grid.setColumnStretch(column, stretch)
-        self.wide = wide
+        used = texts.DRIVE_USED.format(used=logic.format_bytes(disk.total - disk.free, base),
+                                       total=logic.format_bytes(disk.total, base))
+        name = texts.DRIVE_CHECK.format(drive=disk.name)
+        scale = Scale(0, 100, 0, logic.WARNING_FULL, '0 %', texts.DRIVE_SCALE_HIGH, percent,
+                      texts.DRIVE_VALUE.format(percent=percent))
+        self.table.clear()
+        self.row = self.table.add_row(status, name, used, texts.DRIVE_HEALTHY.format(limit=logic.WARNING_FULL),
+                                      (reason,), scale, reason)
+        self.badge, self.strip, self.check, self.reason = self.row.badge, self.row.strip, self.row.name, self.row.why
+        self.setAccessibleName(f'{status_word(status)}. {name}: {used}. {reason}'.strip())
 
 
 class StoragePage(QWidget):
@@ -214,15 +162,12 @@ class StoragePage(QWidget):
         col = QVBoxLayout(self.loading)
         col.setContentsMargins(0, theme.SPACE[3], 0, 0)
         col.setSpacing(theme.SPACE[2])
-        col.addWidget(label(texts.SCANNING, 'title'))
-        self.progress = QProgressBar()
-        self.progress.setProperty('role', 'progress')
-        self.progress.setTextVisible(False)
-        self.progress.setMaximumWidth(PROGRESS_WIDTH)
+        self.loading_state = PageState()
+        self.loading_state.loading(texts.SCANNING)
+        self.progress = self.loading_state.progress
         self.progress.setAccessibleName(texts.SCANNING)
-        col.addWidget(self.progress)
-        self.message = tabular(label('', 'small'))
-        col.addWidget(self.message)
+        self.message = tabular(self.loading_state.sentence)
+        col.addWidget(self.loading_state)
         self.cancel_button = button(texts.CANCEL, on_click=self.cancel)
         col.addWidget(self.cancel_button, 0, Qt.AlignmentFlag.AlignLeft)
         self.loading.hide()
@@ -234,16 +179,10 @@ class StoragePage(QWidget):
         outer.addWidget(self.notice)
 
         # ----- empty: nothing scanned yet -----
-        self.empty_block = QWidget()
-        col = QVBoxLayout(self.empty_block)
-        col.setContentsMargins(0, theme.SPACE[3], 0, 0)
-        col.setSpacing(theme.SPACE[2])
-        self.empty_title = label(texts.EMPTY_TITLE, 'title')
-        col.addWidget(self.empty_title)
-        col.addWidget(label(texts.EMPTY_TEXT, wrap=True))
-        col.addSpacing(theme.SPACE[1])
+        self.empty_block = PageState()
         self.empty_scan = button(texts.SCAN, 'primary', icon='folder-tree', on_click=self.start)
-        col.addWidget(self.empty_scan, 0, Qt.AlignmentFlag.AlignLeft)
+        self.empty_block.empty(texts.EMPTY_TITLE, texts.EMPTY_TEXT, self.empty_scan)
+        self.empty_title = self.empty_block.title
         outer.addWidget(self.empty_block)
 
         # ----- the result (or the error) -----
@@ -251,6 +190,8 @@ class StoragePage(QWidget):
         col = QVBoxLayout(self.result)
         col.setContentsMargins(0, theme.SPACE[3], 0, 0)
         col.setSpacing(theme.SPACE[4])
+        self.error_state = PageState()                  # the scan failed: what went wrong, what to do
+        col.addWidget(self.error_state)
         self.header = VerdictHeader()
         col.addWidget(self.header)
         self.body = QWidget()
@@ -412,6 +353,11 @@ class StoragePage(QWidget):
         self.empty_block.setVisible(empty)
         self.result.setVisible(has_result and not (scanning and self.scan is None))
         self.body.setVisible(self.current is not None and not self.error)
+        self.header.setVisible(not self.error)
+        if self.error:
+            self.error_state.error(texts.FAILED_TITLE, texts.FAILED_HELP.format(detail=_sentence(self.error)))
+        else:
+            self.error_state.clear()
         self.scan_button.setVisible(not empty)
         _set_text(self.scan_button, texts.TRY_AGAIN if self.error and not scanning else texts.SCAN)
         ready = self.picker.count() > 0 and not scanning
@@ -437,8 +383,7 @@ class StoragePage(QWidget):
             self.current = None                             # nothing to keep under the loading block
         self.problem.hide()
         self.notice.hide()
-        self.progress.setRange(0, 0)                        # busy until a real percentage arrives
-        self.message.setText('')
+        self.loading_state.loading(texts.SCANNING)          # busy until a real percentage arrives
         self.job = self.ctx.jobs.submit(texts.SCANNING, TOOL, lambda job: self._work(job, path, expected), start=False)
         self.job.changed.connect(self._progress)
         self.job.finished.connect(self._finished)
@@ -471,13 +416,7 @@ class StoragePage(QWidget):
         job = self.job
         if job is None:
             return
-        if job.progress is None:
-            self.progress.setRange(0, 0)
-        else:
-            self.progress.setRange(0, 100)
-            self.progress.setValue(int(job.progress))
-        if job.message:
-            self.message.setText(job.message)
+        self.loading_state.loading(texts.SCANNING, job.message or self.message.text(), job.progress)
 
     def _finished(self, result):
         job = self.job
@@ -494,7 +433,6 @@ class StoragePage(QWidget):
         """The error state: what went wrong and what to do; the Scan button says "Try again"."""
         self.error = message or texts.FAILED_TITLE
         self.scan = self.current = None
-        self.header.set_verdict(Status.CRITICAL, texts.FAILED_TITLE, texts.FAILED_HELP.format(detail=_sentence(message)))
         self.setAccessibleDescription(f'{texts.FAILED_TITLE} {message}'.strip())
         self._refresh()
 

@@ -207,9 +207,10 @@ def test_the_first_show_fills_both_tables_in_both_languages(qtbot, make_page, in
     page = make_page(Computer(StartupList((CHAT, UPDATER, LEGACY)), RUNNING))
     page.show()
     finished(qtbot, page)
-    assert page.header.isVisible() and page.working.isHidden() and page.progress.isHidden()
+    assert page.header.isVisible() and page.state.isHidden() and page.progress.isHidden()
     assert page.header.status is Status.GOOD and page.header.sentence.text().startswith('3 program')
-    assert page.header.summary.text() == texts.WINDOWS_TASKS and page.refresh_button.text() == texts.REFRESH
+    assert page.header.summary.text().endswith(texts.WINDOWS_TASKS) and page.refresh_button.text() == texts.REFRESH
+    assert page.header.sentence.text().endswith('.') and 'Task Manager' not in page.header.sentence.text()
     start = cells(page.starts)
     assert [row[0] for row in start] == ['Example Legacy', 'Example Updater', 'Example Chat']
     assert start[1][1] == 'Example Corp' and start[1][4] == 'C:\\Program Files\\Example\\updater.exe'
@@ -234,16 +235,16 @@ def test_loading_shows_a_title_and_a_bar_until_the_result_arrives(qtbot, make_pa
 
     page = make_page(Slow(StartupList((UPDATER,)), RUNNING))
     page.show()
-    assert page.working.isVisible() and page.working.text() == texts.WORKING and page.progress.isVisible()
+    assert page.state.kind == 'loading' and page.state.title.text() == texts.WORKING and page.state.isVisible()
     assert page.header.isHidden() and page.content.isHidden()
     gate.set()
     finished(qtbot, page)
-    assert page.working.isHidden() and page.progress.isHidden() and page.header.isVisible()
+    assert page.state.isHidden() and page.progress.isHidden() and page.header.isVisible()
     assert page.content.isVisible() and page.starts.rowCount() == 1
     gate.clear()
     page.refresh_button.click()                                        # a later read keeps the result on screen
     assert page.progress.isVisible() and not page.refresh_button.isEnabled()
-    assert page.working.isHidden() and page.header.isVisible() and page.starts.rowCount() == 1
+    assert page.state.isHidden() and page.header.isVisible() and page.starts.rowCount() == 1
     gate.set()
     finished(qtbot, page)
     assert page.progress.isHidden() and page.refresh_button.isEnabled()
@@ -346,16 +347,16 @@ def test_a_reading_that_fails_shows_a_critical_verdict_and_try_again(qtbot, make
     page = make_page(system)
     page.show()
     finished(qtbot, page)
-    assert page.header.isVisible() and page.header.status is Status.CRITICAL
-    assert page.header.sentence.text() == texts.FAILED and texts.FAILED_DETAIL.split('{detail}')[1] in \
-        page.header.summary.text()
-    assert page.refresh_button.text() == texts.TRY_AGAIN and page.refresh_button.isEnabled()
-    assert page.content.isHidden() and page.working.isHidden() and page.progress.isHidden()
+    assert page.state.kind == 'error' and page.state.isVisible() and page.header.isHidden()
+    assert page.state.title.text() == texts.FAILED and texts.FAILED_DETAIL.split('{detail}')[1] in \
+        page.state.sentence.text()
+    assert page.state.action is page.try_button and page.try_button.text().strip() == texts.TRY_AGAIN
+    assert page.try_button.isEnabled() and page.content.isHidden() and page.progress.isHidden()
     system.__class__ = Computer                                          # it works the next time
     system.starts = StartupList((UPDATER,))
-    page.refresh_button.click()
-    assert page.refresh_button.text() == texts.REFRESH
+    page.try_button.click()
     finished(qtbot, page)
+    assert page.state.isHidden()
     assert page.header.status is Status.GOOD and page.starts.rowCount() == 1 and page.content.isVisible()
 
 

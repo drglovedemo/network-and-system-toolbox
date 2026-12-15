@@ -16,22 +16,13 @@ from PySide6.QtWidgets import QHBoxLayout, QProgressBar, QSizePolicy, QVBoxLayou
 from core import theme
 from core.jobs import DONE
 from core.verdict import Status, word as status_word
-from core.widgets import LimitedNote, VerdictHeader, button, label, scrolling_page, tabular
+from core.widgets import (LimitedNote, PageState, ReportTable, VerdictHeader, button, label, scrolling_page,
+                          split_verdict, tabular)
 
 from . import logic, texts
-from .report import ReportTable
 
 TOOL = 'disk_health'
-BAR_WIDTH = 420                     # px: the thin progress bar of the loading state
-
-
-def _bar() -> QProgressBar:
-    bar = QProgressBar()
-    bar.setProperty('role', 'progress')
-    bar.setRange(0, 0)                  # "busy": how long the drives take is not known
-    bar.setTextVisible(False)
-    bar.setMaximumWidth(BAR_WIDTH)
-    return bar
+BAR_WIDTH = 420                     # px: the thin bar under the verdict while a later check runs
 
 
 class DriveBlock(QWidget):
@@ -50,6 +41,9 @@ class DriveBlock(QWidget):
         head.addWidget(self.kind, 1, Qt.AlignmentFlag.AlignBottom)
         col.addLayout(head)
         self.table = ReportTable(list(texts.HEADERS.values()))
+        # The shared table picks its columns from its own width; its width must not follow its content, or hiding a
+        # column changes the width again and the two chase each other (stack overflow). TODO: drop when core fixes it.
+        self.table.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         for check in drive.checks:
             self.table.add_row(check.status, check.name, check.result, check.healthy, check.reasons, check.scale,
                                ' '.join(check.reasons))
@@ -75,24 +69,20 @@ class DiskHealthPage(QWidget):
         self._loaded = False
 
         outer = scrolling_page(self)
-        self.loading = QWidget()
-        load = QVBoxLayout(self.loading)
-        load.setContentsMargins(0, 0, 0, 0)
-        load.setSpacing(theme.SPACE[3])
-        load.addWidget(label(texts.WORKING, 'title'))
-        load.addWidget(_bar())
-        self.loading.hide()
-        outer.addWidget(self.loading)
+        self.state = PageState()                # loading (the first check) and error
+        self.try_button = button(texts.TRY_AGAIN, 'primary', on_click=self.check)
+        outer.addWidget(self.state)
 
         self.header = VerdictHeader()
-        # The shared header caps its height at one line (size policy Maximum): a long verdict in a narrow window
-        # would be cut. Until core/widgets.py changes, let it grow.
-        self.header.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
         self.check_button = button(texts.CHECK, 'primary', on_click=self.check)
         self.header.add_action(self.check_button)
         self.header.hide()
         outer.addWidget(self.header)
-        self.busy = _bar()                  # a later check: the result stays, a thin bar says it is busy
+        self.busy = QProgressBar()              # a later check: the result stays, a thin bar says it is busy
+        self.busy.setProperty('role', 'progress')
+        self.busy.setRange(0, 0)
+        self.busy.setTextVisible(False)
+        self.busy.setMaximumWidth(BAR_WIDTH)
         self.busy.hide()
         outer.addWidget(self.busy)
 
@@ -132,9 +122,11 @@ class DiskHealthPage(QWidget):
             self.job.cancel()
 
     def _busy(self, busy: bool):
-        first = self.snapshot is None and not self.failed
+        first = self.snapshot is None
         self.check_button.setEnabled(not busy)
-        self.loading.setVisible(busy and first)
+        self.try_button.setEnabled(not busy)
+        if busy and first:
+            self.state.loading(texts.WORKING)
         self.busy.setVisible(busy and not first)
         if busy and not first:
             self.header.set_meta(texts.WORKING)
@@ -145,16 +137,17 @@ class DiskHealthPage(QWidget):
         self._busy(False)
         if self.job is not None and self.job.state == DONE and snapshot is not None:
             self.show_snapshot(snapshot)
-        elif self.snapshot is not None and not self.failed:
+        elif self.snapshot is not None:
             self.header.set_meta(self._meta(self.snapshot))
+        elif not self.failed:
+            self.state.clear()
 
     def show_problem(self, detail: str):
         """The error state: critical shape, what went wrong, what to do, and "Try again"."""
         self._busy(False)
-        self.failed = True
-        self.header.set_verdict(Status.CRITICAL, texts.FAILED_TITLE, texts.FAILED_WHAT.format(detail=detail))
-        self.check_button.setText(texts.TRY_AGAIN)
-        self.header.show()
+        self.failed, self.snapshot = True, None
+        self.state.error(texts.FAILED_TITLE, texts.FAILED_WHAT.format(detail=detail), self.try_button)
+        self.header.hide()
         self.drives.hide()
         self.setAccessibleDescription(f'{status_word(Status.CRITICAL)}. {texts.FAILED_TITLE}')
 
@@ -164,10 +157,10 @@ class DiskHealthPage(QWidget):
 
     def show_snapshot(self, snapshot: logic.Snapshot):
         self.snapshot, self.failed = snapshot, False
-        self.check_button.setText(texts.CHECK)
-        self.header.set_verdict(snapshot.verdict.status, snapshot.verdict.text, meta=self._meta(snapshot))
+        self.state.clear()
+        headline, rest = split_verdict(snapshot.verdict.text)
+        self.header.set_verdict(snapshot.verdict.status, headline, rest, self._meta(snapshot))
         self.header.show()
-        self.loading.hide()
         self.setAccessibleDescription(f'{status_word(snapshot.verdict.status)}. {snapshot.verdict.text}')
         for block in self.blocks:
             self.list.removeWidget(block)
@@ -176,15 +169,3 @@ class DiskHealthPage(QWidget):
         for block in self.blocks:
             self.list.addWidget(block)
         self.drives.show()
-        self._fit()
-
-    # ----- narrow windows drop table columns instead of squeezing them -----
-
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        self._fit()
-
-    def _fit(self):
-        width = self.width() - 2 * theme.SIZE['page_margin']
-        for block in self.blocks:
-            block.table.fit(width)
