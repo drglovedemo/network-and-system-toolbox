@@ -60,8 +60,8 @@ def test_set_mode_refills_the_same_dicts_including_the_old_names():
     theme.set_mode('dark')
     try:
         assert theme.COLOURS is colours and theme.STATUS is status and theme.PALETTE is palette
-        assert colours['paper'] == theme.DARK_COLOURS['paper'] == palette['background']
-        assert theme.STATUS_COLOURS['good'] == theme.DARK_STATUS['good']['fg']
+        assert colours['paper'] == theme.DARK_COLOURS['paper'] and palette['background'] == colours['paper'].lower()
+        assert theme.STATUS_COLOURS['good'] == theme.DARK_STATUS['good']['fg'].lower()
         assert theme.PALETTE['accent'] not in theme.STATUS_COLOURS.values()
     finally:
         theme.set_mode('light')

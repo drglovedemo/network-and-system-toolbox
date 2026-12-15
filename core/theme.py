@@ -120,9 +120,9 @@ STATUS_COLOURS: dict = {}
 
 def _fill_legacy() -> None:
     PALETTE.clear()
-    PALETTE.update({old: COLOURS[new] for old, new in _LEGACY.items()})
+    PALETTE.update({old: COLOURS[new].lower() for old, new in _LEGACY.items()})    # lower case, like QColor.name()
     STATUS_COLOURS.clear()
-    STATUS_COLOURS.update({k: v['fg'] for k, v in STATUS.items()})
+    STATUS_COLOURS.update({k: v['fg'].lower() for k, v in STATUS.items()})
 
 
 _fill_legacy()
