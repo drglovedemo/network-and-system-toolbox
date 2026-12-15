@@ -14,8 +14,12 @@ import ipaddress
 from . import (CONNECTION_OTHER, CONNECTION_UNKNOWN, CONNECTION_WIFI, CONNECTION_WIRED, MAC_GPU, NO_GATEWAY, NO_PING,
                NO_WIFI, NOT_SUPPORTED, ROUTE_LOCAL, ROUTE_NORMAL, ROUTE_VPN, WIFI_LOCATION, GpuInfo, Unavailable,
                WifiLink, icmp, signal_from_rssi)
+from . import BAND_2_4, BAND_5, BAND_6, WifiDetails, WifiNetwork, band_guess
 from .common import BasePlatform
 from ..errors import ProgramProblem
+import errno                                                            # M7 Home devices
+from . import LOCAL_NETWORK, Neighbour                                  # M7 Home devices
+from .common import hardware_text, unicast_hardware                     # M7 Home devices
 
 IOREG = ['-r', '-d', '1', '-w', '0', '-c', 'IOAccelerator']
 _MODEL = re.compile(r'"model"\s*=\s*(?:"([^"]+)"|<"?([^">]+)"?>)')
@@ -97,6 +101,80 @@ def parse_airport(text: str):
                 continue
             return WifiLink(signal_from_rssi(rssi) if rssi is not None else None, rssi, rate or None)
     return Unavailable(WIFI_LOCATION if connected else NO_WIFI)
+
+
+# ----- the Wi-Fi tool: channel and nearby radios (M7) -----
+_CHANNEL = re.compile(r'^\s*(\d+)(?:\s*\(\s*(\d+(?:\.\d+)?)\s*GHz)?', re.I)
+_MAC_BANDS = {'2': BAND_2_4, '2.4': BAND_2_4, '5': BAND_5, '6': BAND_6}
+
+
+def parse_channel(value) -> tuple[int, str | None] | None:
+    """(channel, band) from system_profiler's channel text ('149 (5GHz, 80MHz)' → (149, '5'), '6 (2GHz, 20MHz)' →
+    (6, '2.4')); a bare number gets the band guessed from it. None when there is no number."""
+    found = _CHANNEL.match(str(value if value is not None else ''))
+    if not found:
+        return None
+    channel = int(found.group(1))
+    band = _MAC_BANDS.get(found.group(2)) if found.group(2) else None
+    return channel, band or band_guess(channel)
+
+
+def _airport_interfaces(text: str):
+    """The Wi-Fi interface entries of ``system_profiler -json SPAirPortDataType`` (dicts), or None if unreadable."""
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return None
+    entries = data.get('SPAirPortDataType') if isinstance(data, dict) else None
+    found = []
+    for entry in entries if isinstance(entries, list) else []:
+        interfaces = entry.get('spairport_airport_interfaces') if isinstance(entry, dict) else None
+        found += [i for i in (interfaces if isinstance(interfaces, list) else []) if isinstance(i, dict)]
+    return found
+
+
+def _strength(info: dict) -> int | None:
+    found = _DBM.search(str(info.get('spairport_signal_noise') or ''))
+    return int(found.group()) if found else None
+
+
+def parse_airport_details(text: str):
+    """The connected Wi-Fi link with its channel and band (WifiDetails), or Unavailable like ``parse_airport``. Never
+    the network's name."""
+    link = parse_airport(text)
+    if isinstance(link, Unavailable):
+        return link
+    for interface in _airport_interfaces(text) or []:
+        current = interface.get('spairport_current_network_information')
+        placed = parse_channel(current.get('spairport_network_channel')) if isinstance(current, dict) else None
+        if placed:
+            return WifiDetails(link, placed[0], placed[1])
+    return WifiDetails(link)
+
+
+def parse_airport_scan(text: str):
+    """The radios this Mac has heard, from the same answer: the connected one (marked ``current``) and the "other
+    local wireless networks", each as channel + band + strength (never name or hardware address). Unavailable like
+    ``parse_airport`` when nothing at all is listed."""
+    interfaces = _airport_interfaces(text)
+    if interfaces is None:
+        return Unavailable(NOT_SUPPORTED)
+    found = []
+    for interface in interfaces:
+        current = interface.get('spairport_current_network_information')
+        if isinstance(current, dict):
+            placed = parse_channel(current.get('spairport_network_channel'))
+            if placed and placed[1]:
+                found.append(WifiNetwork(placed[0], placed[1], _strength(current), current=True))
+        others = interface.get('spairport_airport_other_local_wireless_networks')
+        for other in others if isinstance(others, list) else []:
+            placed = parse_channel(other.get('spairport_network_channel')) if isinstance(other, dict) else None
+            if placed and placed[1]:
+                found.append(WifiNetwork(placed[0], placed[1], _strength(other)))
+    if found:
+        return tuple(found)
+    link = parse_airport(text)
+    return link if isinstance(link, Unavailable) else ()
 
 
 def parse_ioreg(text: str) -> list[GpuInfo]:
@@ -217,6 +295,28 @@ class MacPlatform(BasePlatform):
             return Unavailable(NOT_SUPPORTED)
         return parse_airport(result.out) if result.code == 0 else Unavailable(NOT_SUPPORTED)
 
+    def _airport_text(self):
+        """The text of ``system_profiler -json SPAirPortDataType``, or Unavailable(NOT_SUPPORTED)."""
+        program = self.find_program('system_profiler')
+        if program is None:
+            return Unavailable(NOT_SUPPORTED)
+        try:
+            result = self.runner([program, '-json', 'SPAirPortDataType'], timeout=30)
+        except ProgramProblem:
+            return Unavailable(NOT_SUPPORTED)
+        return result.out if result.code == 0 else Unavailable(NOT_SUPPORTED)
+
+    def wifi_details(self):
+        """The Wi-Fi link with its channel and band (WifiDetails), or Unavailable (NO_WIFI, WIFI_LOCATION,
+        NOT_SUPPORTED)."""
+        text = self._airport_text()
+        return text if isinstance(text, Unavailable) else parse_airport_details(text)
+
+    def wifi_scan(self):
+        """The radios this Mac lists nearby (its own last look; nothing extra is sent), ours marked ``current``."""
+        text = self._airport_text()
+        return text if isinstance(text, Unavailable) else parse_airport_scan(text)
+
     def gpus(self):
         program = self.find_program('ioreg')
         if program is None:
@@ -227,3 +327,38 @@ class MacPlatform(BasePlatform):
             return Unavailable(MAC_GPU)
         found = parse_ioreg(result.out) if result.code == 0 else []
         return found or Unavailable(MAC_GPU)
+
+    # ----- M7 Home devices: Local Network permission and the neighbour table -----
+
+    def touch_refused(self, error: OSError):
+        """macOS 15+ blocks an app without Local Network permission (refused, or the question not answered yet) from
+        sending to the home network: the send fails at once with "no route to host" (or "not permitted")."""
+        if error.errno in (errno.EHOSTUNREACH, errno.EPERM, errno.EACCES):
+            return Unavailable(LOCAL_NETWORK)
+        return False
+
+    def neighbours(self):
+        """``arp -an``: numbers only (-n: no names looked up), the same in every language."""
+        program = self.find_program('arp')
+        if program is None:
+            return Unavailable(NOT_SUPPORTED)
+        try:
+            result = self.runner([program, '-an'], timeout=10)
+        except ProgramProblem:
+            return Unavailable(NOT_SUPPORTED)
+        return parse_arp(result.out) if result.code == 0 else Unavailable(NOT_SUPPORTED)
+
+
+# ----- M7 Home devices: reading ``arp -an`` -----
+_ARP = re.compile(r'\((\d+\.\d+\.\d+\.\d+)\) at ([0-9A-Fa-f]{1,2}(?::[0-9A-Fa-f]{1,2}){5})\b')
+
+
+def parse_arp(text: str) -> list[Neighbour]:
+    """The complete entries of ``arp -an`` ("? (10.0.0.1) at 0:0:5e:0:53:1 on en0 ifscope [ethernet]"); lines with
+    "(incomplete)", broadcast and multicast entries are left out."""
+    found = []
+    for address, raw in _ARP.findall(text):
+        hardware = hardware_text(raw)
+        if unicast_hardware(hardware):
+            found.append(Neighbour(address, hardware))
+    return found

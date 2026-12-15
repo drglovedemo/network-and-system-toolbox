@@ -2,8 +2,8 @@ This file is how the code is built today. For goals, scope and roadmap, see PROJ
 
 # Health Multitool: Architecture
 
-**Status (13 December 2026) — v.0.6.1 (M6).** Eight tools (M6 added Traceroute, Public IP and leak check and
-Connections) plus packaged installation, offline diagnostics and optional GitHub updates. [Build and release
+**Status (14 December 2026) — v.0.7.0 (M7).** Ten tools (M7 added Wi-Fi and Home devices; M6 Traceroute, Public IP
+and leak check and Connections) plus packaged installation, offline diagnostics and optional GitHub updates. [Build and release
 checks](docs/RELEASE.md) include manual Mac first-open checks. M5 (v.0.5.0) was published and then withdrawn for a missing licence;
 v.0.6.1 is the first download that includes the licence.
 
@@ -75,6 +75,7 @@ core/
                                 Finding (kind + status + numbers) per comparison; thresholds; the tools word it themselves
     speed.py                    run_test() (librespeed-cli `--json-stream`), assess() + ACTIVITIES (what a speed is good for)
     names.py                    clean_name(): what was typed or pasted → a host name (DNS and Traceroute)
+    wifi.py                     SIGNAL_WEAK / SIGNAL_VERY_WEAK and signal_status() (the wizard and the Wi-Fi tool, M7)
     texts.py (+ _es_mx)         the speed test's progress, failure and verdict texts
   programs.py                   helper programs per OS, whether each is found, and for installable ones the pinned download
                                 (address, SHA-256, size) per system: nvidia-smi (detected only), librespeed-cli (installable)
@@ -93,13 +94,17 @@ core/
   platform/                     the ONLY OS-specific code
     bundle.py                   package layouts, installation paths, Mac HTTPS roots, launching children, helper errors
     __init__.py                 data types (MemoryInfo, DiskInfo, NetTotals, GpuInfo, PingResult, WifiLink, Unavailable +
-                                reason codes), signal_from_rssi(), current(), use() (tests)
+                                reason codes), signal_from_rssi(), current(), use() (tests); M7: WifiDetails (link +
+                                channel + band), WifiNetwork (channel, band, strength; never a name), band_and_channel(),
+                                band_guess(), HomeNetwork, Neighbour, NO_HOME_NETWORK / LOCAL_NETWORK reasons
     common.py                   BasePlatform: psutil numbers, drive/loopback filtering, find_program / program_path (the app's
                                 programs folder first), stream_program (runs a helper program through process.stream), ping through an
                                 ICMP socket, dns_servers() (dnspython), default router / connection type / Wi-Fi link (none),
                                 set_app_identity (no-op), connections(): psutil's whole-computer list, else (when the system
                                 refuses it) each of the person's own programs one by one; what stays hidden is named in
-                                ConnectionList.hidden
+                                ConnectionList.hidden; wifi_details / wifi_scan (NOT_SUPPORTED by default); M7 Home
+                                devices: home_network() (the adapter that holds the router, psutil), touch() (an empty
+                                UDP message to port 9), neighbours() (NOT_SUPPORTED by default), host_name() (reverse DNS)
     icmp.py                     unprivileged ICMP socket ping and traceroute probe (a hop limit, answers read by their
                                 number and destination), ping-program output reader (Mac); no Windows code
     windows.py                  APPDATA, drive letters, nvidia-smi; IpHelper = ping (IcmpSendEcho), router and kind of
@@ -108,13 +113,18 @@ core/
                                 the traceroute probe is IcmpSendEcho with a TTL (reply status 11013 = a router's answer); route_to() =
                                 GetBestRoute + the adapter's type and description (a PPP / tunnel type or a VPN
                                 program's words such as "TAP-Windows", "WireGuard" = a VPN; "Hyper-V virtual" is not);
-                                set_app_identity (own AppUserModelID: the taskbar shows the app's icon, not Python's)
+                                set_app_identity (own AppUserModelID: the taskbar shows the app's icon, not Python's);
+                                M7: WlanApi channel (opcode 8) and scan (WlanScan + WlanGetNetworkBssList, only the
+                                frequency and strength fields read) → wifi_details / wifi_scan; NeighbourTable =
+                                GetIpNetTable2 (the neighbour table, numbers only) → neighbours()
     mac.py                      ~/Library/Application Support, /Volumes, ioreg GPU use, sizes in 1000s like Finder;
                                 router + interface (`route -n get default`), Wi-Fi or cable (`networksetup`), ping,
                                 traceroute probe (ICMP socket with IP_TTL: routers' "time exceeded" answers arrive);
                                 route_to() = `route -n get <address>` → its interface (utun / ipsec / ppp / tun / tap /
                                 wg = a VPN, lo = this computer, else the normal connection); nothing is sent;
-                                Wi-Fi signal + link speed (`system_profiler -json SPAirPortDataType`, never the name)
+                                Wi-Fi signal + link speed (`system_profiler -json SPAirPortDataType`, never the name);
+                                M7: channel, band and nearby radios from the same report (never `_name`); neighbours =
+                                `arp -an`; a refused touch() (EHOSTUNREACH / EPERM) = LOCAL_NETWORK (permission)
     process.py                  run()/stream(): no shell, no console window, whole tree stopped on timeout/cancel
 features/overview/              the Overview tool
   feature.py                    spec read by the registry: ID, ORDER, title(), build(ctx)
@@ -164,6 +174,19 @@ features/connections/           Connections (ORDER 70)
                                 as "×N"), filtered(), sort_key()
   ui.py                         ConnectionsPage: reads when first shown and on Refresh (a job), filter box, note, table
   texts.py (+ _es_mx), tests/test_connections.py (inside the feature folder)
+features/wifi/                  Wi-Fi (ORDER 25, M7)
+  feature.py                    spec read by the registry
+  logic.py                      no Qt: read() / scan() from the platform, judge() = verdict + "What to do" + rows (signal,
+                                channel, link speed, networks nearby) + channel rows; quietest(), the crowding constants
+  ui.py                         WifiPage: Scan + busy bar, verdict, rows, "Channels nearby" table; Ticker 5 s while visible
+  texts.py (+ _es_mx), tests/test_wifi.py
+features/lan_devices/           Home devices (ORDER 80, M7)
+  feature.py                    spec read by the registry
+  logic.py                      no Qt: plan_for() (private ranges only, at most a /24), targets(), say_hello(), met(),
+                                find_names() (16 threads, 5 s cap), judge(), run()
+  ui.py                         LanDevicesPage: Scan / Cancel + progress, verdict, note, table (Name | Address | Hardware
+                                address | Note); addresses sort by number
+  texts.py (+ _es_mx), tests/test_lan_devices.py
 features/traceroute/            Traceroute (ORDER 50)
   feature.py                    spec read by the registry
   logic.py                      no Qt: resolve() the name, trace() hop by hop (3 probes per hop at the same time, Cancel
@@ -172,8 +195,11 @@ features/traceroute/            Traceroute (ORDER 50)
   ui.py                         TraceroutePage: site, Trace / Cancel, verdict, table that fills in hop by hop
   texts.py (+ _es_mx), tests/test_traceroute.py
 tests/                          test_package, test_releases, test_core, test_jobs, test_platform, test_network_platform, test_probes, test_routes, test_history, test_install,
-                                test_connections_platform, test_verdict, test_language, test_app, test_checks_ping / _dns / _speed (core.checks;
+                                test_connections_platform, test_wifi_platform, test_lan_platform (M7), test_verdict,
+                                test_language, test_app, test_checks_ping / _dns / _speed / _wifi (core.checks;
                                 the tools' tests import the fakes and samples from these)
+docs/FLOWS.md                   the longer tools step by step (speed test, installs, wizard, traceroute)
+docs/RELEASE.md                 build and release checks
 docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...); local only, git-ignored, not in the repo
 ```
 
@@ -188,7 +214,8 @@ docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...); 
 4. **Features never import each other** (nor `app`). A tool that fails to load or build shows an error page; the rest
    keeps working. Deleting a tool's folder breaks nothing else. Tools that combine others (the wizard) go through `core`:
    a rule or runner that a second tool needs moves into `core/checks/` with its tests (decided in M4: the ping
-   thresholds and targets, asking and judging DNS servers, running and judging a speed test), so each threshold exists
+   thresholds and targets, asking and judging DNS servers, running and judging a speed test; M7: the Wi-Fi signal
+   limits), so each threshold exists
    once. `core.checks` returns statuses and numbers (DNS: a `Finding` kind); each tool keeps its own words. Only the
    speed test's texts moved too, because its progress and verdict sentences are the same in both tools.
 5. **`logic.py` has no Qt.** Slow work (commands, network, scans) runs as a `Job` or `Ticker`; nothing slow before the
@@ -203,7 +230,11 @@ docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...); 
    HTTPS request to `https://1.1.1.1/cdn-cgi/trace`, Cloudflare, chosen by the owner on 12 December 2026; it sees the
    public IP address, the time and the program name "Health-Multitool"; nothing is saved), DNS queries the user
    triggers, helper-program downloads from each program's publisher (pinned versions, checksums, only after the
-   owner clicks Install), GitHub Releases only on a manual check or update. No telemetry: librespeed-cli is not given `--share`, so
+   owner clicks Install), GitHub Releases only on a manual check or update, the Wi-Fi tool's scan (only when Scan is
+   clicked: the adapter listens for nearby radios; the link itself is read every 5 s while the page is open, nothing
+   sent), Home devices (only when Scan is clicked: one empty UDP message to port 9 to each address of the home network
+   the computer is on, only private ranges, at most a /24, two rounds; then the computer's own neighbour table is read
+   and names are asked of the computer's own DNS server, which may be a public one). No telemetry: librespeed-cli is not given `--share`, so
    nothing is uploaded to librespeed.org.
 9. **Errors are plain-language messages**; "no internet" is a verdict, not a crash. An unexpected error shows a plain
    message box (`app/main.py` crash handler) and the app keeps running.
@@ -246,66 +277,17 @@ docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...); 
   DNS ≥ 100 ms (≥ 300 critical) and a public one at least twice as fast → named; own answers share no address with all
   public ones → warning (shared address = match, because big sites rotate addresses); a name that exists nowhere is a
   spelling warning, not an outage. Flush DNS is a fix and waits for M11 (owner's decision, 12 December 2026).
-- **Speed test:** Start → a job (`ctx.jobs`) → `logic.run_test`: `platform.program_path('librespeed-cli')` (None → the
-  page shows "Limited" + Install) → `platform.stream_program([...,'--json-stream','--concurrent','6'(,'--server',id)])`.
-  The program prints one JSON object per line: a `phase` line (ping / download / upload), a `progress` line every second
-  (percent of the 15 s stage, Mbps so far) and a final `result` line; progress bar: ping 0-8 %, download 8-54 %, upload
-  54-100 %. Anything else it prints (for people) goes to stderr and is only kept to explain a failure. The result becomes
-  a `SpeedRow` (the report's client address and provider are dropped), is saved in `core.history` and old history is pruned
-  (`history_days`), then the page shows it and reloads the chart (the history is read in a job). Cancel stops the program
-  and its children at once; nothing is saved. A history that cannot be written does not hide the result: the page says so.
-  Verdict (`logic.ACTIVITIES`, named constants): browsing and email ≥ 1 / 0.5 Mbps down/up, ping ≤ 300 ms, jitter ≤ 100;
-  HD video ≥ 5 Mbps down; video calls ≥ 3 / 3 Mbps, ping ≤ 150, jitter ≤ 40; online games ≥ 5 / 1 Mbps, ping ≤ 60, jitter
-  ≤ 30; 4K video ≥ 25 Mbps down. Fails browsing → critical; fails HD video or video calls → warning; only games / 4K
-  missing → good (still named). From 400 Mbps the page adds a note that the program can read about 10 % below a browser
-  test (PROJECT-PLAN risk 2: measured). The server list (`librespeed-cli --list`, lines `12: Name (url) [Sponsor…]`) is
-  only loaded on a click in Settings; the pick is saved as `speedtest_server`.
-- **Install a helper program:** Install button (setup window / Settings / Speed test page) → job `core.install.install`:
-  download the pinned https file (`core.programs.Download`: address, SHA-256, size) to `programs/<name>.download` → check
-  the SHA-256 (a mismatch is thrown away with a plain message) → copy only the program out of the archive (zip on Windows,
-  tar.gz on Mac; never a path from inside the archive, never extractall) → `programs/<name>.exe.new` → replace. Cancel or a
-  failure removes the partial files. librespeed-cli 1.0.15: Windows `windows_amd64.zip` (4.1 MB), Mac `darwin_arm64.tar.gz`
-  (3.8 MB); the checksums are those of the release's own `checksums.txt` and of GitHub's asset digests (both checked).
-- **Slow-internet wizard (M4):** the button → one job (`ctx.jobs`) → `wizard.logic.run`; each check is sent to the page
-  as it starts and ends (a Qt signal relays it from the job's thread), `job.report` moves one progress bar (connection
-  0-2 %, router 2-10, internet 10-18, DNS 18-24, speed 24-100). In order, stopping at the first clear cause:
-  1. **Connection:** `platform.connection_type()` + `default_gateway()` (the computer's own router, even when another
-     one is typed). No kind of connection and no route out (`NO_GATEWAY`) = "not connected", a critical verdict. On
-     Wi-Fi also `platform.wifi_link()`: signal < 40 % (about -80 dBm) warning, < 20 % (about -90 dBm) critical; hidden
-     details (Location permission) or no reading = Limited with the reason. A weak signal never stops the wizard: it is
-     added to a later home-network or speed cause, or becomes the verdict if nothing else is found.
-  2. **Router:** 60 pings 0.1 s apart (the Latency monitor's 60-ping window, faster), stopping after 5 unanswered from
-     the start or once 6 are lost (already critical). Same thresholds (`core.checks.ping`). Answers but lossy / slow →
-     "your home network" (internet not pinged). Never answers → decided with step 3.
-  3. **Internet:** the same to the public server. Router silent + internet fine = the router ignores pings: Limited
-     ("check the address you typed in Settings" when one is typed). Both silent → home network (critical). Router fine,
-     internet silent / lossy / slow → "beyond your router: your internet provider". Router unknown (no address, VPN) →
-     the internet alone, worded as unsure. No pings allowed at all → both Limited, the wizard goes on.
-  4. **DNS:** `core.checks.dns` asks `one.one.one.one` (the same addresses everywhere) 3 times of your DNS (up to 3) and
-     Cloudflare, Google, Quad9. Your DNS silent, much slower than a public one, giving other answers, or nobody
-     answering → a cause with what to do. Slow everywhere → a hint only.
-  5. **Speed:** `core.checks.speed.run_test` (saved in the history like any test; not installed → Limited, not a
-     cause), then compared with earlier tests over the same kind of connection in the last 90 days (at least 3; usual =
-     median): download or upload ≥ 30 % below usual → warning, "about 40 % below your usual" (rounded to 5); plus
-     `assess()` (what the speed is good for). Warning / critical → the cause.
-  The verdict: the cause (what is wrong, why) + "What to do" (the wizard only suggests; it changes nothing), the rows
-  after it "Not checked". No cause: the worst hint, else "No problem found" (worded without the router when it could not
-  be checked). Cancel stops the pings within about a second, DNS at once and the speed test's program at once (stopped
-  on a thread of its own so the window never waits). The wizard's own result is not saved (only its speed test).
-
-- **Traceroute (M6):** Trace → a job → `logic.run`: the typed text → `clean_name` → an IPv4 address (typed addresses are
-  used as they are; a name is asked of the computer's own DNS, then Cloudflare, Google, Quad9 through `core.checks.dns`).
-  `trace` asks `platform.probe(address, ttl, 1 s)` three times at the same time for hop 1, 2, 3 …: Mac = an unprivileged
-  ICMP datagram socket with `IP_TTL` (the router where the hop limit runs out sends "time exceeded" quoting our packet;
-  matched by its sequence number and destination); Windows = `IcmpSendEcho` with a TTL option (status 11013 + the
-  router's address). A hop with no answer is normal. It ends when the site answers, a router says "destination
-  unreachable", 8 hops in a row stay silent ("goes quiet") or 30 hops are reached. No text of any program is read, so
-  Windows' language does not matter. Verdict, in order: nothing answered (not connected when the computer knows no route
-  out, else Limited); a router says no way on (warning; "your own router" or "beyond your router"); your router ≥ 30 ms
-  warning, ≥ 100 critical (`core.checks.ping` thresholds) = "your home network"; the end ≥ 100 ms warning, ≥ 250
-  critical = slow, naming the hop where the delay jumps (the biggest rise ≥ 30 ms that the later hops never fall back
-  below, so a router that is only slow to answer about itself is not blamed) and "beyond your router"; fast but never
-  reached = Limited, "goes quiet" (many servers ignore these packets). Reverse names are not looked up. Nothing is saved.
+- **Speed test (M3):** Start → a job → `platform.stream_program(librespeed-cli --json-stream --concurrent 6)` → one
+  JSON object per line (phase, progress, result) → a `SpeedRow` saved in `core.history` → verdict by what the speed is
+  good for (`core.checks.speed.assess`). Missing program → Limited + Install. Details: [docs/FLOWS.md](docs/FLOWS.md).
+- **Install a helper program:** Install → a job → pinned https download → SHA-256 check → only the program copied into
+  `programs/`; Cancel or a failure leaves nothing behind. Details: [docs/FLOWS.md](docs/FLOWS.md).
+- **Slow-internet wizard (M4):** one job, checks in order, stopping at the first clear cause: connection (+ the Wi-Fi
+  signal, `core.checks.wifi`), router, internet (pings, `core.checks.ping`), DNS (`core.checks.dns`), speed (compared
+  with your usual). The verdict is the cause + "What to do"; it changes nothing. Details: [docs/FLOWS.md](docs/FLOWS.md).
+- **Traceroute (M6):** Trace → a job → three probes per hop at the same time (`platform.probe`, a hop limit; no program
+  text read), up to 30 hops or 8 silent ones → verdict names where it slows down (home network or beyond the router).
+  Details: [docs/FLOWS.md](docs/FLOWS.md).
 
 - **Public IP and leak check (M6):** Check → a job → `logic.run`: this computer's side first (`platform.route_to` for
   1.1.1.1, the path the check itself takes: a tunnel adapter = "a VPN looks on"; and for each DNS server the computer uses,
@@ -327,6 +309,26 @@ docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...); 
   state (waiting / connected / connecting / closing / open) and details ("reachable by: only this computer / anyone on
   your network", or "203.0.113.5:443 · the internet"); identical rows are merged ("name (×3)"). Windows is expected to
   list every program (some without a name, shown as "Unknown program") but was not tried.
+
+- **Wi-Fi (M7):** while the page is visible a `Ticker` (5 s) calls `logic.read` → `platform.wifi_details()` (signal,
+  strength, link speed, channel, band; Windows takes the band from the adapter's last list of radios heard, else guesses
+  it from the channel). Scan → one job → `platform.wifi_scan()` (Windows: `WlanScan`, 4 s wait, the BSS list; Mac: the
+  nearby networks in `system_profiler`), ~4-5 s, no Cancel. `judge` → verdict: signal < 40 % warning, < 20 % critical
+  (`core.checks.wifi`, same as the wizard); crowded = 3 or more other radios heard at -82 dBm or stronger on your
+  channel (2.4 GHz: also within 4 channels) → warning, never critical; the worst leads, "What to do" gives every tip.
+  Suggestions: 2.4 GHz → 5 GHz first, else the quietest of 1 / 6 / 11; 5 GHz → the quietest of 36-48 / 149-161 (no
+  DFS); 6 GHz none; only when strictly quieter. Not on Wi-Fi, no adapter, or hidden without Location permission
+  (Windows 11, Mac) = Limited with where to allow it. Network names and hardware addresses are never read; nearby
+  networks are counted per channel. Nothing is saved.
+
+- **Home devices (M7):** Scan → a job → `logic.run`: `platform.home_network()` (the adapter that holds the router;
+  none → Limited) → `plan_for` (only 10/8, 172.16/12, 192.168/16; a bigger network is cut to the computer's own /24,
+  with a note) → `touch(router)` (refused on a Mac = Local Network permission → Limited) → an empty UDP message to
+  every address in batches of 32 (0.05 s apart) → wait 1 s → `platform.neighbours()` (Windows: GetIpNetTable2; Mac:
+  `arp -an`), only entries on the scanned network → a second round to the missing ones → wait 1.5 s → read again →
+  reverse names (16 at a time, 5 s cap) → "N devices found on your home network." + a note (asleep devices are missed;
+  the network was cut). Rows: name, address, hardware address, note (your router, this computer, a private
+  (randomised) hardware address). Cancel stops between batches. Nothing on disk; hardware addresses only on screen.
 
 ## 6. Data on disk
 
@@ -404,7 +406,10 @@ with a fake WLAN library and a saved-style `system_profiler` JSON; the speed tes
 The traceroute with a scripted path (made-up routers on documentation addresses), ICMP packets built like the real
 "time exceeded" a Mac delivers (checked by hand on a real Mac: the first 8 bytes of our message are quoted, not the
 payload), and the Windows status codes with a fake IP Helper (one test calls the real IP Helper, skipped elsewhere).
-The Public IP check with fake routes and a fake opener (tests never connect). Not tried with a real VPN on either OS:
+The Public IP check with fake routes and a fake opener (tests never connect). Wi-Fi (M7) with fake platforms, a fake
+WLAN library and fixed-width BSS entries built like Windows' (`tests/test_wifi_platform.py`), saved-style Mac
+`system_profiler` JSON; Home devices with a fake home network on documentation / private addresses, a fake neighbour
+table and `arp -an` text, fake names and clocks (one test reads the real Windows neighbour table: shape only). Not tried with a real VPN on either OS:
 only "no VPN" was read for real (Mac). Connections with a fake psutil (`conftest.FakePsutil`: a refused whole list, programs
 that refuse, programs that vanish) and made-up connections on documentation addresses; the Mac's real answer was read by
 hand (not stored: it holds the owner's programs).
@@ -412,8 +417,10 @@ Not covered by automatic tests: the look (checked by eye on Windows), real Mac b
 socket, `route`, `networksetup`, `ping`, `ioreg`), ping and DNS on a Spanish Windows (nothing parsed from text, so no
 difference expected, but not run there), the real network (tests never connect; a real test and a real install were run
 by hand on Windows), the Mac download (`darwin_arm64.tar.gz`) and running librespeed-cli on a Mac, a GPU other than NVIDIA
-on Windows, Run tests' button in the real window, a real Wi-Fi signal reading (the Windows test PC is wired: only "no
-Wi-Fi" was read for real; the Mac's `system_profiler` keys are from its documentation, not from a real run).
+on Windows, Run tests' button in the real window, a real Wi-Fi signal reading or scan (the Windows test PC is wired: only "no
+Wi-Fi" was read for real; the Mac's `system_profiler` keys, also for nearby networks, are from its documentation, not a
+real run), Home devices on a Mac (the Local Network prompt; the Windows scan was run by hand: 14 devices in about 9 s),
+and the Location / Local Network prompts of the packaged Mac app.
 
 **Add a tool:** make `features/<name>/` with `feature.py` (`ID`, `ORDER`, `title()`, `build(ctx)`), `logic.py` (no Qt),
 `ui.py`, `texts.py` + `texts_es_mx.py` (add the module to `TEXT_MODULES` in `tests/test_language.py`) and `tests/`.

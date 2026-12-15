@@ -138,6 +138,57 @@ def signal_from_rssi(rssi: int) -> int:
     return max(0, min(100, 2 * (rssi + 100)))
 
 
+# Wi-Fi bands (``WifiDetails.band``, ``WifiNetwork.band``), in GHz.
+BAND_2_4, BAND_5, BAND_6 = '2.4', '5', '6'
+
+
+@dataclass(frozen=True)
+class WifiDetails:
+    """The Wi-Fi link in use and the channel it runs on (``platform.wifi_details``). Never the network's name."""
+    link: WifiLink
+    channel: int | None = None          # the channel number, when given
+    band: str | None = None             # BAND_2_4 / BAND_5 / BAND_6, when known
+
+
+@dataclass(frozen=True)
+class WifiNetwork:
+    """One Wi-Fi radio heard nearby (``platform.wifi_scan``): only its channel, band and strength. Never its name nor
+    its hardware (MAC / BSSID) address."""
+    channel: int
+    band: str
+    rssi: int | None = None             # dBm, when given
+    current: bool = False               # the one this computer is connected to (as far as the system lets us tell)
+
+
+def band_and_channel(megahertz: float) -> tuple[str, int] | None:
+    """(band, channel) from a radio's centre frequency in MHz (2412 → ('2.4', 1), 5180 → ('5', 36), 5955 → ('6', 1));
+    None for a frequency outside the Wi-Fi bands."""
+    mhz = int(round(megahertz))
+    if mhz == 2484:
+        return BAND_2_4, 14
+    if 2412 <= mhz <= 2472:
+        return BAND_2_4, (mhz - 2407) // 5
+    if 5160 <= mhz <= 5885:
+        return BAND_5, (mhz - 5000) // 5
+    if mhz == 5935:
+        return BAND_6, 2
+    if 5955 <= mhz <= 7115:
+        return BAND_6, (mhz - 5950) // 5
+    return None
+
+
+def band_guess(channel: int | None) -> str | None:
+    """The band a channel number most likely belongs to when the system does not say: 1-14 → 2.4 GHz, 32-177 → 5 GHz.
+    (6 GHz reuses these numbers, so a 6 GHz link is only known when the system names the band or frequency.)"""
+    if channel is None:
+        return None
+    if 1 <= channel <= 14:
+        return BAND_2_4
+    if 32 <= channel <= 177:
+        return BAND_5
+    return None
+
+
 _current = None
 
 
@@ -164,3 +215,26 @@ def use(platform):
     """Use this platform from now on (tests; None goes back to the real one)."""
     global _current
     _current = platform
+
+
+# ----- M7 Home devices: the home network and the devices the computer has met on it -----
+NO_HOME_NETWORK = 'no_home_network'         # the router is not on a network this computer is directly part of (a VPN…)
+LOCAL_NETWORK = 'local_network'             # macOS: the app may not talk to devices on the home network (Local Network
+                                            # permission refused or not given yet)
+
+
+@dataclass(frozen=True)
+class HomeNetwork:
+    """The network that leads to the router: this computer's own place on it."""
+    address: str                # this computer's IPv4 address on it
+    prefix: int                 # the network's size as a prefix length (24 = 256 addresses)
+    gateway: str                # the router's IPv4 address
+    hardware: str = ''          # this computer's hardware (MAC) address on it, 'aa:bb:cc:dd:ee:ff'; '' when unknown
+
+
+@dataclass(frozen=True)
+class Neighbour:
+    """One device in the computer's neighbour (ARP) table. The hardware address is only ever shown on the owner's own
+    screen: never saved, logged or put in tests."""
+    address: str                # IPv4 text
+    hardware: str               # 'aa:bb:cc:dd:ee:ff', lower case

@@ -21,6 +21,7 @@ from statistics import median
 from core import history as histories
 from core import platform as platforms
 from core.checks import dns, format_mbps, format_ms, format_percent, ping, speed
+from core.checks.wifi import SIGNAL_VERY_WEAK, SIGNAL_WEAK, signal_status  # noqa: F401 (shared with the Wi-Fi tool)
 from core.errors import Cancelled, HealthError, explain
 from core.platform import Unavailable, WifiLink
 from core.verdict import RANK, Status, Verdict, worst
@@ -35,8 +36,6 @@ PINGS = 60                  # the same 60 pings the Latency monitor judges a min
 PING_EVERY = 0.1            # seconds between pings (the Latency monitor sends one a second; a wizard can't wait a minute)
 GIVE_UP_LOST = math.ceil(PINGS * ping.LOSS_CRITICAL / 100)  # this many lost pings already make it critical: stop there
 DNS_NAME = 'one.one.one.one'    # the name asked of every DNS server: its addresses are the same everywhere
-SIGNAL_WEAK = 40            # Wi-Fi signal below this % (about -80 dBm) → warning
-SIGNAL_VERY_WEAK = 20       # below this % (about -90 dBm) → critical
 HISTORY_DAYS = 90           # earlier speed tests from this many days count as "your usual"
 MIN_HISTORY = 3             # earlier tests over the same kind of connection needed before comparing
 BELOW_USUAL = 30.0          # % below your usual download or upload → warning
@@ -122,13 +121,10 @@ def wifi_check(link) -> Check:
     if link.rate:
         parts.append(texts.WIFI_RATE.format(rate=format_mbps(link.rate)))
     value = texts.VALUE_JOIN.join(parts)
-    if link.signal is None:
-        return Check(WIFI, DONE, Verdict(Status.LIMITED, texts.WIFI_NO_SIGNAL), value)
-    if link.signal < SIGNAL_VERY_WEAK:
-        return Check(WIFI, DONE, Verdict(Status.CRITICAL, texts.WIFI_VERY_WEAK), value)
-    if link.signal < SIGNAL_WEAK:
-        return Check(WIFI, DONE, Verdict(Status.WARNING, texts.WIFI_WEAK), value)
-    return Check(WIFI, DONE, Verdict(Status.GOOD, texts.WIFI_GOOD), value)
+    status = signal_status(link.signal)
+    words = {Status.LIMITED: texts.WIFI_NO_SIGNAL, Status.CRITICAL: texts.WIFI_VERY_WEAK, Status.WARNING: texts.WIFI_WEAK,
+             Status.GOOD: texts.WIFI_GOOD}[status]
+    return Check(WIFI, DONE, Verdict(status, words), value)
 
 
 def weak_signal(link) -> int | None:
