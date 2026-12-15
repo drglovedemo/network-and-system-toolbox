@@ -184,7 +184,7 @@ def test_page_shows_a_snapshot_and_rebuilds_when_drives_change(qtbot, fake_ps):
     page.apply(sampler.sample(), now=0)
     assert page.rows['disk:D:\\'].badge.status == Status.CRITICAL
     assert page.header.status == Status.CRITICAL
-    assert page.header.sentence.text() == 'Drive D: is almost full (1 % free).'      # the first sentence only
+    assert page.header.sentence.text() == 'Drive D: is almost full (1% free).'      # the first sentence only
     assert page.header.summary.text().startswith('Free up space soon')
     page.show_problem('Boom.')
     assert not page.problem.isHidden() and 'Boom.' in page.problem.text()
