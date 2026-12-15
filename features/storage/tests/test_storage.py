@@ -15,6 +15,12 @@ from core.verdict import Status
 from features.storage import logic, texts
 
 
+def pct(value) -> str:
+    """A percentage as the current language writes it: '92%' in English, '92 %' in Spanish (Mexico)."""
+    from core import language
+    return f'{value}%' if language.current() == language.ENGLISH else f'{value} %'
+
+
 def make_tree(root):
     """Makes ``root`` and, in it: top.bin 10 B, docs/ (a.txt 100, notes/ (b.txt 1000, c.txt 20)), media/ (movie.bin 5000), empty/"""
     root.mkdir()
@@ -282,7 +288,7 @@ def test_numbers_in_words():
     assert logic.format_bytes(0) == '0 B' and logic.format_bytes(1500) == '1 KB'
     assert logic.format_bytes(5 * 1024 ** 2) == '5.0 MB' and logic.format_bytes(210 * 1000 ** 3, 1000) == '210.0 GB'
     assert logic.format_bytes(3 * 1024 ** 4) == '3.0 TB'
-    assert [logic.format_percent(v) for v in (0, 0.2, 49.6, 100)] == ['0 %', '< 1 %', '50 %', '100 %']
+    assert [logic.format_percent(v) for v in (0, 0.2, 49.6, 100)] == [pct(0), pct('< 1'), pct(50), pct(100)]
     assert logic.format_count(1234567) == '1,234,567'
 
 
@@ -306,7 +312,7 @@ def test_a_whole_drive_says_how_full_it_is_and_what_is_biggest(in_language):
     assert verdict.status == Status.GOOD
     assert '82' in verdict.text and 'Users' in verdict.text and '210.0 GB' in verdict.text
     if in_language == 'en':
-        assert verdict.text == 'Drive C: is 82 % full. The biggest folder here is Users (210.0 GB).'
+        assert verdict.text == 'Drive C: is 82% full. The biggest folder here is Users (210.0 GB).'
     assert logic.details_for(run_stub(top), top, drive)           # numbers under the verdict, in the same language
 
 

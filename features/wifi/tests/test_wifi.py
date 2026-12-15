@@ -40,7 +40,7 @@ def test_good_signal_before_any_scan_invites_a_scan():
     assert [r.key for r in found.rows] == ['signal', 'channel', 'rate']
     assert row(found, 'channel').value == '36' and texts.SCAN_TO_CHECK in row(found, 'channel').detail
     assert row(found, 'channel').verdict is None
-    assert row(found, 'signal').value == '80 %' and '-60 dBm' in row(found, 'signal').detail
+    assert row(found, 'signal').value == '80%' and '-60 dBm' in row(found, 'signal').detail
     assert row(found, 'rate').value == '867 Mbps'
 
 

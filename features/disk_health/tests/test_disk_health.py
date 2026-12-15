@@ -188,7 +188,7 @@ def test_temperature_limits_per_kind_of_drive(kind, warm, hot):
 
 def test_worn_nvme_from_smartctl_is_a_warning():
     found = logic.judge(smartctl.parse_report(samples.WORN_NVME))
-    assert [v.status for v in found] == [Status.WARNING] and '93 %' in found[0].text
+    assert [v.status for v in found] == [Status.WARNING] and '93%' in found[0].text
 
 
 def test_only_the_systems_flag_is_limited_with_the_reason():
@@ -206,7 +206,7 @@ def test_a_failing_flag_is_not_hidden_by_missing_numbers():
 
 
 def test_numbers_line():
-    assert logic.numbers(NVME) == ('53 °C · on for 7,901 hours · 9 % of expected lifespan used · 100 % spare left · '
+    assert logic.numbers(NVME) == ('53 °C · on for 7,901 hours · 9% of expected lifespan used · 100% spare left · '
                                    '0 data errors · 113 unsafe shutdowns · read by the system')
 
 

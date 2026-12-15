@@ -104,8 +104,8 @@ def format_bytes(count: float, base: int = 1024) -> str:
 
 def format_percent(value: float) -> str:
     if value <= 0:
-        return '0 %'
-    return '< 1 %' if value < 1 else f'{value:.0f} %'
+        return texts.PERCENT.format(value=0)
+    return texts.UNDER_ONE_PERCENT if value < 1 else texts.PERCENT.format(value=f'{value:.0f}')
 
 
 def format_count(count: int) -> str:

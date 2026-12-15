@@ -25,14 +25,14 @@ OS_FAILING = 'The system says {drive} is failing: back it up now and plan to rep
 OS_WARNING = 'The system warns about {drive}: back it up and check it again soon.'
 SMART_FAILED = '{drive} failed its own health check: back it up now and plan to replace it.'
 FAILING_PARTS = '{drive} reports failing parts ({names}): back it up now.'
-LOW_SPARE = ('{drive} is running out of spare space to replace worn-out cells ({spare} % left): back it up now and plan '
+LOW_SPARE = ('{drive} is running out of spare space to replace worn-out cells ({spare}% left): back it up now and plan '
              'to replace it.')
 DEGRADED = '{drive} says its reliability is degraded: back it up now and plan to replace it.'
 READ_ONLY = '{drive} has switched itself to read-only to protect your files: copy them off it now.'
 WAS_HOT = '{drive} says it has been too hot: check the cooling and the airflow around it.'
 BACKUP_FAILED = '{drive} says its protection against power loss has failed: back it up.'
-WORN_OUT = '{drive} has used {percent} % of its expected lifespan: back it up and plan to replace it.'
-WEARING = '{drive} has used {percent} % of its expected lifespan: plan to replace it in the coming months.'
+WORN_OUT = '{drive} has used {percent}% of its expected lifespan: back it up and plan to replace it.'
+WEARING = '{drive} has used {percent}% of its expected lifespan: plan to replace it in the coming months.'
 GROWING = ('{drive}: {what} went up from {before} to {now} since the last check on {date}: back it up now; the drive '
            'is getting worse.')
 REALLOCATED = Plural('{drive} has 1 reallocated sector: back it up now.',
@@ -64,8 +64,8 @@ REASONS = {
 # ----- the numbers under each drive -----
 TEMPERATURE = '{value} °C'
 HOURS = Plural('on for 1 hour', 'on for {count} hours')
-USED = '{value} % of expected lifespan used'
-SPARE = '{value} % spare left'
+USED = '{value}% of expected lifespan used'
+SPARE = '{value}% spare left'
 MEDIA_ERROR_COUNT = Plural('1 data error', '{count} data errors')
 UNSAFE = Plural('1 unsafe shutdown', '{count} unsafe shutdowns')
 REALLOCATED_COUNT = Plural('1 reallocated sector', '{count} reallocated sectors')

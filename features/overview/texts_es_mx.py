@@ -15,7 +15,7 @@ GPU = 'Tarjeta gráfica (GPU)'
 DRIVE = 'Unidad {name}'
 NETWORK = 'Red'
 
-CPU_VALUE = '{percent} % en uso · {count} procesadores lógicos'
+CPU_VALUE = '{percent} % en uso · {count} hilos'
 MEMORY_VALUE = '{used} de {total} en uso ({percent} %)'
 GPU_USAGE = '{percent} % en uso'
 GPU_TEMPERATURE = '{degrees} °C'

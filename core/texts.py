@@ -7,14 +7,14 @@ from . import language
 STATUS_WORDS = {'good': 'Good', 'warning': 'Warning', 'critical': 'Critical', 'limited': 'Limited'}
 
 # ----- core.errors -----
-CANCELLED = 'Cancelled'
+CANCELLED = 'Canceled'
 DISK_FULL = 'The drive is full, so the app could not save. Free up some space and try again.'
 ACCESS = 'The app was not allowed to open a file or folder it needs.'
 IN_USE = 'A file the app needs is open in another program. Close it there and try again.'
 UNEXPECTED = 'Something unexpected went wrong. The rest of the app keeps working. Details: {detail}'
 
 # ----- core.jobs -----
-JOB_CANCELLING = 'Cancelling…'
+JOB_CANCELLING = 'Canceling…'
 JOB_FAILED = 'Failed'
 
 # ----- core.platform.process -----
@@ -48,7 +48,7 @@ INSTALL_DOWNLOADING = 'Downloading {program} ({size})…'
 INSTALL_CHECKING = 'Checking the download…'
 INSTALL_UNPACKING = 'Unpacking…'
 INSTALL_DONE = '{program} is installed.'
-INSTALL_CANCELLED = 'Install cancelled. Nothing was kept.'
+INSTALL_CANCELLED = 'Install canceled. Nothing was kept.'
 INSTALL_FAILED = 'Could not install {program}: {reason}'
 INSTALL_NOT_HTTPS = 'The download address is not secure, so nothing was downloaded.'
 INSTALL_NOT_AVAILABLE = '{program} is not available for this computer.'

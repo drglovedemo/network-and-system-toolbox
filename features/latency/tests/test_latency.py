@@ -54,7 +54,7 @@ def test_router_losing_pings_blames_the_home_network_even_if_the_internet_is_bad
     router = target('router', [3, None] * 15)
     public = target('public', [20, None] * 15)
     result = verdict(router, public)
-    assert result.status == Status.CRITICAL and 'home network' in result.text and '50 %' in result.text
+    assert result.status == Status.CRITICAL and 'home network' in result.text and '50%' in result.text
 
 
 def test_slow_router_is_a_warning_about_the_home_network():

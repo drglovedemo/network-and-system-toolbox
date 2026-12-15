@@ -18,7 +18,7 @@ and gives plain-language verdicts. One window, a sidebar of tools, slow work in 
 
 | Part | Choice | Why | Rejected |
 |---|---|---|---|
-| Language + UI | Python 3.12+ (tested on 3.15), PySide6 6.12 | Same as Audio Multitool; its shell (jobs, setup, language, theme, Run tests) is proven | Electron/web UI: heavier, new stack |
+| Language + UI | Python 3.12 or newer (CI tests 3.12 and 3.15; packages are built with 3.15), PySide6 6.12 | Same as Audio Multitool; its shell (jobs, setup, language, theme, Run tests) is proven | Electron/web UI: heavier, new stack |
 | System numbers | psutil | CPU, RAM, disks, network, processes on both OSes from one library | Separate per-OS code for every number |
 | DNS (M2) | dnspython | Lookups and resolver comparison without reading `nslookup` text, which changes with the Windows language; also reads the computer's own DNS servers | Parsing `nslookup` |
 | Speed test (M3) | librespeed-cli 1.0.15 (installed by the setup window, Settings or the Speed test page), `--json-stream` output | Open, uses public LibreSpeed servers, small binary for both OSes; one JSON object per line, nothing parsed from text | Ookla (owner's rule); iperf3 parked (needs a second machine) |
@@ -39,7 +39,7 @@ make_shortcut.py                makes the Windows desktop shortcut (icon drawn b
 Start Health Multitool.app  Mac source launcher (double-click; no Terminal; runs .venv/bin/python run.pyw)
 LICENSE                         GPL-3.0 text; the project is GPL-3.0-or-later
 THIRD-PARTY-NOTICES.md          libraries and helper programs with their licences (both files are packaged: core.LICENSE_FILES)
-requirements.txt                PySide6, psutil, dnspython, pytest, pytest-qt
+requirements.txt                PySide6, psutil, dnspython, pytest, pytest-qt: exact pins, equal to requirements-build.txt
 requirements-build.txt          pinned app and packaging dependencies, Mac HTTPS certificate bundle
 build_app.py                    native build, icons, ZIP with Mac links, verification (fails without a licence file), SHA-256
 packaging/Health.spec           PyInstaller tool markers, dynamic imports, translations, licence files (in _internal / Resources: the ZIP format allows nothing else at the top), Mac identity and purpose strings
@@ -142,9 +142,9 @@ features/storage/               Storage (120, M9): scan() (iterative os.scandir 
 features/startup_apps/          Startup apps (130, M9): read() = Snapshot (verdict, limited, info, starts, running,
                                 running_text), read_starts(), read_running() (top 25 by memory, grouped), filtered();
                                 page: Refresh, filter, startup table and background table
-tests/                          app, language, versions, version_tag, package, releases, core, jobs, history, install,
-                                verdict; platform tests: test_platform, _network_, _probes, _routes, _connections_,
-                                _wifi_, _lan_ (M7), _disk_, _battery_ (M8), _storage_, _startup_ (M9);
+tests/                          app, app_parts, language, versions, version_tag, requirements, package, releases, core,
+                                jobs, history, install, verdict; platform tests: test_platform, _network_, _probes, _routes,
+                                _connections_, _wifi_, _lan_ (M7), _disk_, _battery_ (M8), _storage_, _startup_ (M9);
                                 test_checks_ping / _dns / _speed / _wifi (core.checks; the tools' tests import their fakes)
 docs/FLOWS.md                   the longer tools step by step (speed test, installs, wizard, latency, DNS, traceroute,
                                 public IP, connections, Wi-Fi, home devices, disk health, battery, storage, startup apps)
@@ -254,7 +254,7 @@ Every tool after the Overview is told step by step, with every threshold, in [do
 - **Storage (M9):** first show lists the drives (a job); Scan → one job → `logic.scan` walks the folder (Cancel,
   progress, short rests; links and junctions never followed; another drive inside not entered; Mac firmlinks counted
   once) → biggest first, drill down, Up; refused folders → Limited note. Verdict: a whole drive's fullness (≥ 90 %
-  warning, ≥ 95 % critical), else the folder's size, + the biggest thing inside. "Show in Explorer / Finder" →
+  warning, ≥ 95 % critical), else the folder's size, + the biggest thing inside. "Show in File Explorer / Finder" →
   `platform.reveal`. Only `storage_folder` is saved.
 - **Startup apps (M9):** first show and Refresh → a job → `platform.startup_items()` (Windows: Run / RunOnce keys,
   StartupApproved, Startup folders, sign-in / start-up tasks, automatic services counted; Mac: launchd plists +
@@ -318,7 +318,8 @@ below; no spinners or step graphics, the one progress bar shows activity; steps 
 Every owner-facing text is a constant in a `texts.py` (English) with the same name and `{fields}` in `texts_es_mx.py`
 (informal "tú"). Each `texts.py` ends with `language.register(__name__)`; `language.use(code)` copies the Spanish over
 the English. Plurals: `Plural(one, other)`. `tests/test_language.py` lists every texts module and fails when a text,
-a dict entry or a `{field}` is missing in Spanish. Development text (code, docs, commits, pytest's own summary line in
+a dict entry or a `{field}` is missing in Spanish, or a name is assigned twice. English is US English ("Canceled") and
+writes `92%`; Spanish (Mexico) writes `92 %`. Development text (code, docs, commits, pytest's own summary line in
 Run tests) stays English.
 
 ## 9. Running and testing
@@ -347,5 +348,7 @@ reason. A `settings_section(ctx)` (a widget with a `heading`) appears in Setting
 ## 10. Versions
 
 Semantic Versioning, shown as `v.X.Y.Z` in the window title, CHANGELOG.md and commit messages. M1 = v.0.1.0, M2 = v.0.2.0, M3 = v.0.3.0; each
-later milestone bumps MINOR. Every version is tagged on main as `v.X.Y.Z` and the tag is pushed. Updates accept
-only this exact format, including the dot after v.
+later milestone bumps MINOR. Every version is tagged `v.X.Y.Z` (annotated) on the commit `origin/main` points to right
+after the release is pushed (the `v.X.Y.Z:` commit when main is fast-forwarded to it), and the tag is pushed and then
+published as a GitHub release, which the update button reads. Pushed tags are never moved (v.0.7.0 sits on a merge
+commit, older ones on the version commit). Updates accept only this exact format, including the dot after v.

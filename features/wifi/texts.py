@@ -43,9 +43,9 @@ LOCATION_MAC = ('macOS hides some Wi-Fi details from this app, so nearby channel
                 'app never changes this setting itself.')
 
 # ----- the rows -----
-PERCENT = '{signal} %'
+PERCENT = '{signal}%'
 DBM = '{rssi} dBm'
-SIGNAL_SCALE = 'weak below 40 % (about -80 dBm)'
+SIGNAL_SCALE = 'weak below 40% (about -80 dBm)'
 SIGNAL_GOOD = 'Good signal.'
 SIGNAL_WEAK_SHORT = 'Weak signal.'
 SIGNAL_VERY_WEAK_SHORT = 'Very weak signal.'
@@ -62,17 +62,17 @@ MBPS = '{rate} Mbps'
 RATE_DETAIL = 'between this computer and the router, not your internet speed'
 BAND_COUNT = '{count} on {band} GHz'
 NONE_HEARD = 'none heard'
-STRENGTH = '{rssi} dBm ({signal} %)'
+STRENGTH = '{rssi} dBm ({signal}%)'
 
 # ----- verdicts -----
 NOT_ON_WIFI = ('This computer is not using Wi-Fi right now (a cable, or Wi-Fi is off), so there is no Wi-Fi link to '
                'check.')
-GOOD_SIGNAL = 'Your Wi-Fi signal is good ({signal} %). Click Scan to check how crowded your channel is.'
-GOOD_SIGNAL_UNCHECKED = ('Your Wi-Fi signal is good ({signal} %). How crowded your channel is could not be checked '
+GOOD_SIGNAL = 'Your Wi-Fi signal is good ({signal}%). Click Scan to check how crowded your channel is.'
+GOOD_SIGNAL_UNCHECKED = ('Your Wi-Fi signal is good ({signal}%). How crowded your channel is could not be checked '
                          '(see Channel below).')
-ALL_GOOD = 'Your Wi-Fi signal is good ({signal} %) and your channel is not crowded.'
-WEAK = 'Your Wi-Fi signal is weak ({signal} %): the connection can slow down or drop.'
-VERY_WEAK = 'Your Wi-Fi signal is very weak ({signal} %): the connection will be slow and unreliable.'
+ALL_GOOD = 'Your Wi-Fi signal is good ({signal}%) and your channel is not crowded.'
+WEAK = 'Your Wi-Fi signal is weak ({signal}%): the connection can slow down or drop.'
+VERY_WEAK = 'Your Wi-Fi signal is very weak ({signal}%): the connection will be slow and unreliable.'
 CROWDED = Plural(
     'Your channel is crowded: {count} other network shares channel {channel} ({band}), so they take turns and '
     'everything slows down.',

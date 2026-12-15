@@ -74,7 +74,7 @@ def test_on_wifi_the_signal_row_appears(qtbot, isolated_data, fake_ps, monkeypat
     idle(qtbot, page)
     row = page.rows[logic.WIFI]
     assert not row.name.isHidden() and row.badge.status == Status.WARNING
-    assert 'Signal 30 % (-85 dBm)' in row.numbers.text()
+    assert 'Signal 30% (-85 dBm)' in row.numbers.text()
     assert page.status.text() == status_label(Status.WARNING)
 
 

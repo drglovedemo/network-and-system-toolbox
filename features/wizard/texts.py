@@ -9,7 +9,7 @@ CANCEL = 'Cancel'
 INTRO = ('Checks your connection step by step and stops at the first problem it finds: the connection, your router, '
          'the internet beyond it, DNS, then a speed test compared with your earlier ones. It takes about a minute; the '
          'speed test uses your whole connection for about 45 seconds. Nothing on your computer is changed.')
-CANCELLED = 'Check cancelled. Nothing was changed or saved.'
+CANCELLED = 'Check canceled. Nothing was changed or saved.'
 FAILED = 'The check could not finish. {detail}'
 WHAT_TO_DO = 'What to do'
 
@@ -50,7 +50,7 @@ WIFI_GOOD = 'Good signal.'
 WIFI_WEAK = 'Weak signal: the connection can slow down or drop.'
 WIFI_VERY_WEAK = 'Very weak signal: the connection will be slow and unreliable.'
 WIFI_NO_SIGNAL = 'The signal strength is not reported.'
-WIFI_SIGNAL = 'Signal {signal} %'
+WIFI_SIGNAL = 'Signal {signal}%'
 WIFI_DBM = '{rssi} dBm'
 WIFI_RATE = 'link speed {rate} Mbps'
 
@@ -59,7 +59,7 @@ PING_GOOD = 'Answers quickly, nothing lost.'
 PING_VALUE = 'Average {average} ms · {lost} of {sent} pings lost'
 PING_VALUE_NONE = 'No answer · {lost} of {sent} pings lost'
 NO_ANSWER = 'Does not answer.'
-DETAIL_LOSS = '{percent} % of pings are lost'
+DETAIL_LOSS = '{percent}% of pings are lost'
 DETAIL_SLOW = 'pings take {ms} ms on average'
 DETAIL_AND = '{first} and {second}'
 ROUTER_SILENT = 'Does not answer pings. Many routers ignore them, so this alone is not a problem.'
@@ -86,8 +86,8 @@ SPEED_VALUE = 'Download {down} Mbps · upload {up} Mbps · ping {ping} ms'
 USUAL_VALUE = 'Usually {down} / {up} Mbps ({count} tests over {kind} in the last 90 days)'
 FEW_TESTS = 'Not enough earlier tests over {kind} to compare ({count} of {need}).'
 AS_USUAL = 'About as fast as usual.'
-BELOW_DOWNLOAD = 'Download is about {percent} % below your usual ({usual} Mbps).'
-BELOW_UPLOAD = 'Upload is about {percent} % below your usual ({usual} Mbps).'
+BELOW_DOWNLOAD = 'Download is about {percent}% below your usual ({usual} Mbps).'
+BELOW_UPLOAD = 'Upload is about {percent}% below your usual ({usual} Mbps).'
 CONNECTION_WORDS = {'wifi': 'Wi-Fi', 'wired': 'cable', 'other': 'a VPN or mobile connection',
                     'unknown': 'this connection'}
 SPEED_NOT_INSTALLED = ('Not measured: the speed test needs librespeed-cli. Install it on the Speed test page or in '
@@ -100,7 +100,7 @@ NOT_CONNECTED = 'This computer is not connected to any network, so there is no i
 ROUTER_DOWN = ('Your router does not answer and there is no internet: the problem is in your home network (the '
                'router, its cable or the Wi-Fi).')
 ROUTER_BAD = 'The problem is in your home network: on the way to your router, {detail}.'
-WEAK_WIFI_REASON = 'Your Wi-Fi signal is weak ({signal} %), which is the likely reason.'
+WEAK_WIFI_REASON = 'Your Wi-Fi signal is weak ({signal}%), which is the likely reason.'
 INTERNET_DOWN = ('Your router works, but the internet does not answer: the problem is beyond your router, with your '
                  'internet provider.')
 INTERNET_BAD = 'Your router works, but beyond it {detail}: the problem is with your internet provider.'
@@ -118,7 +118,7 @@ DNS_SLOW_EVERYWHERE = 'Every DNS server answers slowly (yours: {ms} ms), so the 
 DNS_NONE = ('No DNS server answers, not even public ones, although pings get through: something blocks DNS (a firewall, '
             'a VPN or a security program).')
 DNS_NOT_FOUND = 'The DNS servers say the test name does not exist, so their answers cannot be trusted.'
-WIFI_HINT = ('Everything works, but your Wi-Fi signal is weak ({signal} %): that can make the connection slow or drop '
+WIFI_HINT = ('Everything works, but your Wi-Fi signal is weak ({signal}%): that can make the connection slow or drop '
              'at times.')
 ALL_GOOD = 'No problem found: the connection, your router, the internet and DNS all work. {speed}'
 ALL_GOOD_NO_SPEED = 'No problem found in the connection, your router, the internet and DNS. The speed was not measured.'

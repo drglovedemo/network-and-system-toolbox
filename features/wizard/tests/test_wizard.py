@@ -162,7 +162,7 @@ def test_wifi_signal_limits(signal, status):
 
 def test_wifi_row_shows_signal_strength_and_link_speed_only():
     row = logic.wifi_check(WifiLink(78, -61, 866.7))
-    assert row.value == 'Signal 78 % (-61 dBm) · link speed 867 Mbps'
+    assert row.value == 'Signal 78% (-61 dBm) · link speed 867 Mbps'
 
 
 def test_hidden_wifi_details_are_limited_with_the_reason():
@@ -230,9 +230,9 @@ def test_router_and_internet_fine():
 
 
 @pytest.mark.parametrize('router, status, words', [
-    (steady(ping.ROUTER, 2, lost=2), Status.WARNING, '3.3 % of pings are lost'),
+    (steady(ping.ROUTER, 2, lost=2), Status.WARNING, '3.3% of pings are lost'),
     (steady(ping.ROUTER, 45), Status.WARNING, 'pings take 45 ms on average'),
-    (steady(ping.ROUTER, 120, lost=6), Status.CRITICAL, '10 % of pings are lost and pings take 120 ms')])
+    (steady(ping.ROUTER, 120, lost=6), Status.CRITICAL, '10% of pings are lost and pings take 120 ms')])
 def test_a_bad_router_blames_the_home_network(router, status, words):
     cause = logic.router_cause(router, None)
     assert cause.status == status and words in cause.text and 'home network' in cause.text
@@ -241,7 +241,7 @@ def test_a_bad_router_blames_the_home_network(router, status, words):
 
 def test_a_bad_router_on_weak_wifi_names_the_signal():
     cause = logic.router_cause(steady(ping.ROUTER, 2, lost=3), 30)
-    assert 'Wi-Fi signal is weak (30 %)' in cause.text and cause.advice == texts.ADVICE_HOME_WIFI
+    assert 'Wi-Fi signal is weak (30%)' in cause.text and cause.advice == texts.ADVICE_HOME_WIFI
 
 
 def test_a_router_that_ignores_pings_while_the_internet_works_is_not_a_problem():
@@ -341,8 +341,8 @@ def test_about_40_percent_below_your_usual_is_a_warning():
     check, status, said = logic.speed_check(row(600, 550), speed.assess(row(600, 550)),
                                             logic.usual_of(earlier_tests(5), 'wired'))
     assert status == Status.WARNING and check.verdict.status == Status.WARNING
-    assert 'Download is about 40 % below your usual (1000 Mbps).' in said
-    assert 'Upload is about 40 % below your usual (900 Mbps).' in said
+    assert 'Download is about 40% below your usual (1000 Mbps).' in said
+    assert 'Upload is about 40% below your usual (900 Mbps).' in said
     assert 'Usually 1000 / 900 Mbps (5 tests over cable in the last 90 days)' in check.value
 
 
@@ -431,8 +431,8 @@ def test_a_slow_speed_on_weak_wifi(fake_ps, tmp_path):
                              earlier=earlier_tests(5, 100, 20, connection='wifi'),
                              test=speed_test(40.0, 10.0, connection='wifi'))
     assert result.verdict.status == Status.WARNING
-    assert 'Download is about 60 % below your usual (100 Mbps).' in result.verdict.text
-    assert 'Wi-Fi signal is weak (30 %)' in result.verdict.text and result.advice == texts.ADVICE_SPEED_WIFI
+    assert 'Download is about 60% below your usual (100 Mbps).' in result.verdict.text
+    assert 'Wi-Fi signal is weak (30%)' in result.verdict.text and result.advice == texts.ADVICE_SPEED_WIFI
     assert [c.key for c in result.checks] == ['link', 'wifi', 'router', 'internet', 'dns', 'speed']
     assert by_key(result)['wifi'].verdict.status == Status.WARNING
 

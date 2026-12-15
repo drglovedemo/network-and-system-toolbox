@@ -44,7 +44,7 @@ language. Version **v.0.9.0** has fourteen tools (see [PROJECT-PLAN.md](PROJECT-
   left, with a plain verdict (worn below 80 %, replace soon below 60 %). The first reading of each day is kept in the
   history. A computer without a battery just says so.
 - **Storage:** pick a drive or a folder and **Scan** to see what takes the space, biggest first; open a folder to go
-  deeper, **Up** to go back, and **Show in Explorer** (Finder on a Mac) to see the item in your file manager. It only
+  deeper, **Up** to go back, and **Show in File Explorer** (Finder on a Mac) to see the item in your file manager. It only
   reads sizes: it never deletes, moves or renames anything. A big drive takes a while; **Cancel** stops the scan.
 - **Startup apps:** what starts with your computer (whether it is turned on or off; on Windows also its publisher) and which
   programs are running in the background right now, with their processor and memory use. It only reads: turn things

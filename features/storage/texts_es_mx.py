@@ -15,7 +15,7 @@ CANCEL = 'Cancelar'
 UP = 'Subir un nivel'
 OPEN = 'Abrir'
 SHOW_IN = 'Mostrar en {manager}'
-MANAGERS = {'windows': 'el Explorador', 'mac': 'el Finder', 'other': 'el administrador de archivos'}
+MANAGERS = {'windows': 'el Explorador de archivos', 'mac': 'el Finder', 'other': 'el administrador de archivos'}
 SCANNING = 'Escaneando…'
 PROGRESS = Plural('Se escaneó 1 carpeta · {size} hasta ahora', 'Se escanearon {count:,} carpetas · {size} hasta ahora')
 FAILED = 'El escaneo no pudo terminar. ({detail})'
@@ -50,3 +50,6 @@ UNREADABLE = Plural('No se pudo leer 1 carpeta o archivo (sin permiso), así que
 SKIPPED = Plural('Se omitió 1 acceso directo u otra unidad para no contar nada dos veces.',
                  'Se omitieron {count} accesos directos u otras unidades para no contar nada dos veces.')
 LIMITED_REASON = 'No se pudieron leer algunas carpetas, así que las cifras pueden ser menores que las de la unidad.'
+PERCENT = '{value} %'
+UNDER_ONE_PERCENT = '< 1 %'
+

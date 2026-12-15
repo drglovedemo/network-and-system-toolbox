@@ -1,13 +1,15 @@
-# What Health Multitool needs (Python 3.12 or newer; tested with 3.15).
+# What Health Multitool needs (Python 3.12 or newer; CI tests 3.12 and 3.15).
 # Install into the project's own .venv:  python -m pip install -r requirements.txt
+# Exact pins, the same as requirements-build.txt where both list a package, so a source install runs exactly what the
+# packaged app ships (tests/test_requirements.py checks they agree). Upgrade both files together.
 
 # App
-PySide6>=6.12
-psutil>=7.0
-dnspython>=2.7
+PySide6==6.12.1
+psutil==7.2.2
+dnspython==2.9.2
 
 # Tests (also used by Settings -> Advanced -> Run tests)
-pytest>=9.2
-pytest-qt>=4.5
+pytest==9.2.0
+pytest-qt==4.5.0
 
 # Helper programs (not pip packages): nvidia-smi comes with the NVIDIA driver (Windows); nothing else in v.0.2.0.

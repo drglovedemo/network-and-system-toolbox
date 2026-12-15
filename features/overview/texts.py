@@ -19,23 +19,23 @@ DRIVE = 'Drive {name}'
 NETWORK = 'Network'
 
 # ----- row values -----
-CPU_VALUE = '{percent} % in use · {count} logical processors'
-MEMORY_VALUE = '{used} of {total} in use ({percent} %)'
-GPU_USAGE = '{percent} % in use'
+CPU_VALUE = '{percent}% in use · {count} threads'
+MEMORY_VALUE = '{used} of {total} in use ({percent}%)'
+GPU_USAGE = '{percent}% in use'
 GPU_TEMPERATURE = '{degrees} °C'
 GPU_MEMORY = '{used} of {total} video memory'
-DRIVE_VALUE = '{free} free of {total} ({percent} % free)'
+DRIVE_VALUE = '{free} free of {total} ({percent}% free)'
 NETWORK_VALUE = '↓ {down} download · ↑ {up} upload right now'
 NOT_READ = '–'
 
 # ----- verdicts (only shown when something needs a look) -----
-CPU_BUSY = ('The processor has been over {limit} % busy for {seconds} seconds, so programs may feel slow.')
-MEMORY_FULL = 'Memory is almost full ({percent} % in use). Close programs you are not using.'
-MEMORY_HIGH = 'Memory is getting full ({percent} % in use).'
+CPU_BUSY = ('The processor has been over {limit}% busy for {seconds} seconds, so programs may feel slow.')
+MEMORY_FULL = 'Memory is almost full ({percent}% in use). Close programs you are not using.'
+MEMORY_HIGH = 'Memory is getting full ({percent}% in use).'
 GPU_VERY_HOT = 'The graphics card is very hot ({degrees} °C). Check that its fans spin and air can flow.'
 GPU_HOT = 'The graphics card is running hot ({degrees} °C).'
-DRIVE_FULL = 'Drive {name} is almost full ({percent} % free). Free up space soon: updates and programs may fail.'
-DRIVE_LOW = 'Drive {name} is getting full ({percent} % free).'
+DRIVE_FULL = 'Drive {name} is almost full ({percent}% free). Free up space soon: updates and programs may fail.'
+DRIVE_LOW = 'Drive {name} is getting full ({percent}% free).'
 NOT_CONNECTED = 'Not connected to any network.'
 READ_FAILED = 'This could not be read just now. ({detail})'
 OK = 'Normal.'

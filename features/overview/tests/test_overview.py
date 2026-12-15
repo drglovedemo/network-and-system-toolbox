@@ -45,7 +45,7 @@ def test_drive_rule(free, status):
 
 
 def test_drive_percent_is_rounded_down():
-    assert '(4 % free)' in logic.drive_verdict('C:', 4.99).text
+    assert '(4% free)' in logic.drive_verdict('C:', 4.99).text
 
 
 @pytest.mark.parametrize('degrees, status', [(None, Status.GOOD), (70, Status.GOOD), (83, Status.WARNING),
@@ -91,7 +91,7 @@ def test_everything_normal(fake_ps):
     assert set(found) == {'cpu', 'cpu_temperature', 'memory', 'gpu:0', 'disk:C:\\', 'network'}
     assert found['cpu_temperature'].verdict.status == Status.LIMITED        # needs admin: a badge, not a problem
     assert 'administrator' in found['cpu_temperature'].verdict.text
-    assert found['memory'].value == '8.0 GB of 16.0 GB in use (50 %)'
+    assert found['memory'].value == '8.0 GB of 16.0 GB in use (50%)'
     assert found['disk:C:\\'].name == 'Drive C:'
     assert 'RTX' in found['gpu:0'].value and '45 °C' in found['gpu:0'].value
 
@@ -110,7 +110,7 @@ def test_full_drive_and_memory_make_the_verdict(fake_ps):
     sampler, clock = make_sampler(fake_ps, Unavailable('no_nvidia_smi'))
     snapshot = sampler.sample()
     assert snapshot.verdict.status == Status.CRITICAL
-    assert snapshot.verdict.text.startswith('Memory is almost full (97 % in use).')
+    assert snapshot.verdict.text.startswith('Memory is almost full (97% in use).')
     assert snapshot.verdict.text.endswith('1 more thing needs a look.')
     assert rows(snapshot)['gpu'].verdict.status == Status.LIMITED
 

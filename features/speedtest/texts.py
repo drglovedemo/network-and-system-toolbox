@@ -8,7 +8,7 @@ JOB_TITLE = 'Speed test'
 
 # ----- running a test -----
 LIST_FAILED = 'The server list could not be loaded. Check that you are connected to the internet. ({detail})'
-TEST_CANCELLED = 'Test cancelled. Nothing was saved.'
+TEST_CANCELLED = 'Test canceled. Nothing was saved.'
 
 # ----- the page -----
 START = 'Start test'
@@ -27,7 +27,7 @@ MBPS = '{value} Mbps'
 MS = '{value} ms'
 NOT_MEASURED = '–'
 CONNECTION_KINDS = {'wifi': 'Wi-Fi', 'wired': 'cable', 'other': 'other (VPN or mobile data)', 'unknown': 'unknown'}
-UNDER_REPORT_NOTE = ('On fast connections (about 400 Mbps and up) this test can show around 10 % less than a '
+UNDER_REPORT_NOTE = ('On fast connections (about 400 Mbps and up) this test can show around 10% less than a '
                      'browser test on the same server: the test servers and the program have limits of their own. If '
                      'the result is clearly below what your internet provider promises, compare with another server '
                      '(Settings → Speed test) or with your provider’s own test.')

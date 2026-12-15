@@ -37,7 +37,9 @@ folder per test).
 - `tests/test_language.py`: every text in Spanish with the same `{fields}`, and no text assigned twice in a file.
   `tests/test_versions.py`: the CHANGELOG, README and ARCHITECTURE version lines match `core.VERSION_TEXT`.
   `tests/test_version_tag.py`: code committed after the last `v.X.Y.Z` tag needs a new version (skipped without git,
-  tags or full history).
+  tags or full history). `tests/test_requirements.py`: `requirements.txt` is pinned exactly like
+  `requirements-build.txt`. `tests/test_app_parts.py`: the registry's discovery rules, the error page, closing the
+  window, the theme's colours, style sheet and drawn `.ico`.
 
 ## Real calls (read only, skipped elsewhere)
 

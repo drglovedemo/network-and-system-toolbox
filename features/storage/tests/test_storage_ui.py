@@ -15,6 +15,12 @@ from features.storage import feature, logic, texts, ui
 from features.storage.tests.test_storage import make_tree
 
 
+def pct(value) -> str:
+    """A percentage as the current language writes it: '92%' in English, '92 %' in Spanish (Mexico)."""
+    from core import language
+    return f'{value}%' if language.current() == language.ENGLISH else f'{value} %'
+
+
 class FakeComputer(BasePlatform):
     name = 'windows'
 
@@ -65,7 +71,7 @@ def test_the_page_is_titled_and_lists_the_drives_but_scans_nothing_by_itself(pag
 def test_a_scan_fills_the_table_biggest_first_with_the_verdict_and_numbers(qtbot, page, tmp_path):
     scan_folder(qtbot, page, make_tree(tmp_path / 'r'))
     assert names(page) == ['media', 'docs', 'top.bin', 'empty']
-    assert [page.table.item(0, c).text() for c in (1, 2, 3, 4)][1:] == [logic.format_bytes(5000), '82 %', '1']
+    assert [page.table.item(0, c).text() for c in (1, 2, 3, 4)][1:] == [logic.format_bytes(5000), pct(82), '1']
     assert page.table.item(0, 1).text() == texts.FOLDER_TYPE and page.table.item(2, 1).text() == texts.FILE_TYPE
     assert page.verdict.isVisible() and 'media' in page.verdict.text()
     assert not page.limited.isVisible()                          # everything could be read

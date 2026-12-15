@@ -13,7 +13,7 @@ Newest first, one entry per version.
 Milestone M9: two new tools, plus fixes from the review of the earlier tools.
 
 - **Storage:** pick a drive or a folder and scan it to see what takes the space, biggest first, with how much of the
-  folder each part takes. Open a folder to go deeper, Up to go back, and "Show in Explorer" (Finder on a Mac) to see the
+  folder each part takes. Open a folder to go deeper, Up to go back, and "Show in File Explorer" (Finder on a Mac) to see the
   item in your file manager. It only reads sizes and never deletes, moves or renames anything. Folders it may not read
   are counted and named in a grey "Limited" note. Cancel stops a long scan.
 - **Startup apps:** what starts with your computer (whether each one is on or off; on Windows also its publisher) and
@@ -31,7 +31,11 @@ Milestone M9: two new tools, plus fixes from the review of the earlier tools.
   to allow it and scan again.
 - **Disk health and Battery on a Mac:** a cut-off answer from the system no longer stops the page, and an Apple Silicon
   drive that macOS gives no health details for now says so plainly, with a grey "Limited" badge.
-- **Texts:** about 65 wording fixes in English and Spanish across the app.
+- **Texts:** about 65 wording fixes in English and Spanish across the app. English now writes percentages as `92%`
+  (Spanish keeps `92 %`) and "Canceled"; the Overview counts processor "threads"; the update message reads "A new
+  version, v.X.Y.Z, is available"; Storage's button names "File Explorer".
+- **For developers:** `requirements.txt` now pins the exact versions the downloads ship with; the automatic tests run on
+  Python 3.12 and 3.15; a new test fails when code changes without a new version number.
 - **README:** how to open the Mac download on macOS 15 and later (System Settings → Privacy & Security → Open Anyway),
   and a checklist of what to try on a real Mac (`docs/MAC-CHECKLIST.md`).
 

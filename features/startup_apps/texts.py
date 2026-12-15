@@ -24,7 +24,7 @@ KINDS = {'sign_in': 'Starts when you sign in', 'any_sign_in': 'Starts when anyon
          'once': 'Runs once, at the next sign-in', 'boot': 'Starts with the computer',
          'task_sign_in': 'Scheduled at sign-in', 'task_boot': 'Scheduled when the computer starts'}
 STATES = {'on': 'On', 'off': 'Off', 'unknown': 'Unknown'}
-CPU = '{percent} %'
+CPU = '{percent}%'
 
 # ----- the verdict -----
 SUMMARY = Plural('1 program starts with your computer.', '{count} programs start with your computer.')

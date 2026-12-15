@@ -173,7 +173,7 @@ the other flows; if the two disagree, the code and ARCHITECTURE.md win.
   Folders it may not read → `Scan.unreadable` → a grey "Limited" badge and a note, never an error. Verdict: a whole drive's
   root says how full it is (≥ 90 % warning, ≥ 95 % critical; its own constants, the same numbers as the Overview), a
   folder what it takes; then the biggest folder (else file) inside. The table (Name | Type | Size | % of this folder | Items) is always biggest first; double-click or Enter opens a
-  folder, Up goes back. "Show in Explorer / Finder" (`platform.reveal`: `explorer /select,<path>` / `open -R <path>`,
+  folder, Up goes back. "Show in File Explorer / Finder" (`platform.reveal`: `explorer /select,<path>` / `open -R <path>`,
   started detached, nothing waits) acts on the selected row, else the folder shown; a path that is gone says so plainly.
   No delete, move or rename anywhere. The result lives in the page for the session only; nothing else is saved.
 - **Startup apps (M9):** first show and Refresh → a job → `logic.read`: `platform.startup_items()` and

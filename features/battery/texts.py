@@ -17,11 +17,11 @@ NO_BATTERY_NOTE = 'Battery health only applies to laptops: there is nothing to c
 UNREADABLE = 'The battery could not be read.'
 NOT_SAVED = 'Today’s reading was not saved in the history. ({detail})'
 HEALTH_UNKNOWN = 'The battery’s health could not be read.'
-HEALTHY = 'Battery is healthy: {percent} % of its original capacity.'
-WORN = 'Battery is worn: it holds {percent} % of its original charge; consider replacing it.'
-WORN_OUT = 'Battery is worn out: it holds only {percent} % of its original charge; replace it soon.'
-OS_WORN = 'The system says the battery is worn: it holds {percent} % of its original charge.'
-OS_SERVICE = 'The system recommends getting the battery serviced: it holds {percent} % of its original charge.'
+HEALTHY = 'Battery is healthy: {percent}% of its original capacity.'
+WORN = 'Battery is worn: it holds {percent}% of its original charge; consider replacing it.'
+WORN_OUT = 'Battery is worn out: it holds only {percent}% of its original charge; replace it soon.'
+OS_WORN = 'The system says the battery is worn: it holds {percent}% of its original charge.'
+OS_SERVICE = 'The system recommends getting the battery serviced: it holds {percent}% of its original charge.'
 OS_SERVICE_NO_NUMBER = 'The system recommends getting the battery serviced; consider replacing it.'
 REASONS = {
     'not_supported': 'This computer does not say how much the battery held when it was new.',
@@ -37,10 +37,10 @@ UNREADABLE_REASONS = {
 # ----- the rows -----
 NAMES = {'health': 'Health', 'cycles': 'Charge cycles', 'charge': 'Charge now', 'time': 'Time left'}
 NOT_REPORTED = 'Not reported'
-PERCENT = '{percent} %'
+PERCENT = '{percent}%'
 HOLDS = 'Holds {full} of the {design} {unit} it held when new.'
 HOLDS_RELATIVE = 'Holds {full} of {design} (the battery gives only relative numbers).'
-SYSTEM_SHOWS = 'The system itself shows {percent} %.'
+SYSTEM_SHOWS = 'The system itself shows {percent}%.'
 SYSTEM_SAYS = {'normal': 'The system says its condition is normal.',
                'worn': 'The system says it is worn.',
                'service': 'The system recommends getting it serviced.'}

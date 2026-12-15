@@ -11,6 +11,12 @@ from core.verdict import Status
 from features.battery import logic, texts
 
 
+def pct(value) -> str:
+    """A percentage as the current language writes it: '92%' in English, '92 %' in Spanish (Mexico)."""
+    from core import language
+    return f'{value}%' if language.current() == language.ENGLISH else f'{value} %'
+
+
 def battery(full=46000, design=50000, **changes):
     values = dict(percent=76.0, plugged=False, charging=False, seconds_left=8100, design_capacity=design,
                   full_capacity=full, unit='mWh', cycles=312)
@@ -45,9 +51,9 @@ def test_thresholds_80_and_60_percent_of_the_original_capacity(full, status):
 def test_healthy_verdict_comes_first_with_the_numbers_underneath(in_language):
     report = logic.judge(battery())
     assert report.verdict == logic.Verdict(Status.GOOD, texts.HEALTHY.format(percent=92))
-    assert '92 %' in report.verdict.text and not report.note
+    assert pct(92) in report.verdict.text and not report.note
     health = rows(report)['health']
-    assert (health.value, health.percent, health.status) == ('92 %', 92.0, Status.GOOD)
+    assert (health.value, health.percent, health.status) == (pct(92), 92.0, Status.GOOD)
     assert '46,000' in health.detail and '50,000' in health.detail and 'mWh' in health.detail
     assert rows(report)['cycles'].value == '312'
     assert [row.key for row in report.rows] == ['health', 'cycles', 'charge', 'time']
@@ -115,7 +121,7 @@ def test_charge_without_capacities_is_limited_with_the_reason(in_language, reaso
     assert report.note == texts.REASONS[reason]
     found = rows(report)
     assert found['health'].value == texts.NOT_REPORTED and found['health'].status == Status.LIMITED
-    assert (found['charge'].value, found['charge'].detail) == ('40 %', texts.PLUGGED_CHARGING)
+    assert (found['charge'].value, found['charge'].detail) == (pct(40), texts.PLUGGED_CHARGING)
     assert (found['cycles'].value, found['cycles'].detail) == (texts.NOT_REPORTED, texts.CYCLES_UNKNOWN)
     assert (found['time'].value, found['time'].detail) == (texts.NOT_REPORTED, texts.TIME_PLUGGED)
 
@@ -188,7 +194,7 @@ def test_page_shows_the_verdict_and_rows(qtbot, make_page, in_language):
     finished(qtbot, page)
     assert page.verdict.text() == texts.WORN.format(percent=68) and page.status.isVisible()
     health = page.rows['health']
-    assert health.value.text() == '68 %' and health.badge.isVisible() and health.badge.status == Status.WARNING
+    assert health.value.text() == pct(68) and health.badge.isVisible() and health.badge.status == Status.WARNING
     assert page.rows['time'].value.text() == '2 h 15 min' and not page.rows['time'].badge.isVisible()
     assert page.note.isHidden() and page.progress.isHidden()
 
@@ -208,7 +214,7 @@ def test_refresh_and_showing_again_read_again(qtbot, make_page):
     finished(qtbot, page)
     system.answer = battery(percent=40.0)
     page.refresh_button.click()
-    qtbot.waitUntil(lambda: page.rows['charge'].value.text() == '40 %', timeout=5000)
+    qtbot.waitUntil(lambda: page.rows['charge'].value.text() == pct(40), timeout=5000)
     page.hide()
     page.show()
     qtbot.waitUntil(lambda: system.asked == 3 and page.refresh_button.isEnabled(), timeout=5000)
@@ -276,6 +282,6 @@ def test_the_systems_own_maximum_capacity_is_the_health_and_the_raw_ratio_stays_
     """Mac: ioreg says 4100 of 4563 (90 %) but System Settings shows 84 %: the page shows 84 %, like Settings."""
     report = logic.judge(battery(4100, 4563, unit='mAh', condition=BATTERY_NORMAL, os_health=84.0))
     health = rows(report)['health']
-    assert health.value == '84 %' and health.percent == 84.0
+    assert health.value == pct(84) and health.percent == 84.0
     assert '4,100' in health.detail and '4,563' in health.detail
     assert report.verdict.text == texts.HEALTHY.format(percent=84)

@@ -11,6 +11,12 @@ from core.platform.common import BasePlatform
 from core.verdict import Status
 from features.startup_apps import logic, texts
 
+
+def pct(value) -> str:
+    """A percentage as the current language writes it: '92%' in English, '92 %' in Spanish (Mexico)."""
+    from core import language
+    return f'{value}%' if language.current() == language.ENGLISH else f'{value} %'
+
 UPDATER = StartupItem('Example Updater', 'C:\\Program Files\\Example\\updater.exe', START_SIGN_IN, True, 'Example Corp',
                       '"C:\\Program Files\\Example\\updater.exe" --quiet')
 CHAT = StartupItem('Example Chat', 'C:\\Program Files\\Example\\chat.exe', START_SIGN_IN, False)
@@ -211,7 +217,7 @@ def test_the_first_show_fills_both_tables_in_both_languages(qtbot, make_page, in
     assert [row[0] for row in start] == ['Example Legacy', 'Example Updater', 'Example Chat']
     assert start[1][1] == 'Example Corp' and start[1][4] == 'C:\\Program Files\\Example\\updater.exe'
     assert start[1][2] == texts.KINDS['sign_in'] and start[2][3] == texts.STATES['off']
-    assert cells(page.running) == [['browser.exe (×2)', '3.5 %', '3.0 GB'], ['small.exe', '0.0 %', '300 MB']]
+    assert cells(page.running) == [['browser.exe (×2)', pct('3.5'), '3.0 GB'], ['small.exe', pct('0.0'), '300 MB']]
     assert page.running_text.text().startswith('2 programs' if in_language == 'en' else '2 programas')
     first = page.job
     page.hide()
