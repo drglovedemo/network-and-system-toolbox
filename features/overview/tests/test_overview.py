@@ -204,7 +204,7 @@ def test_rows_carry_their_healthy_range_from_the_thresholds(fake_ps):
     sampler, clock = make_sampler(fake_ps)
     found = rows(sampler.sample())
     memory, drive = found['memory'], found['disk:C:\\']
-    assert memory.healthy == f'under {logic.MEMORY_HIGH} % in use'
+    assert memory.healthy == f'under {logic.MEMORY_HIGH}% in use'
     assert (memory.scale.band_low, memory.scale.band_high) == (0, logic.MEMORY_HIGH) and memory.scale.value == 50
     assert (drive.scale.band_low, drive.scale.band_high) == (logic.DRIVE_LOW, 100)    # higher is better
     assert found['network'].scale is None and found['cpu_temperature'].scale is None

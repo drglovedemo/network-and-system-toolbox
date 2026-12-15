@@ -76,9 +76,9 @@ HEALTHY_UNDER = 'under {value}'
 HEALTHY_FROM = 'at least {value}'
 HEALTHY_NONE = 'none'
 NO_LIMIT = 'the drive gives no limit'
-PERCENT = '{value} %'
-SCALE_USED = '100 % used'
-SCALE_SPARE = '100 %'
+PERCENT = '{value}%'
+SCALE_USED = '100% used'
+SCALE_SPARE = '100%'
 
 # ----- the numbers under each drive -----
 TEMPERATURE = '{value} °C'

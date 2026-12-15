@@ -43,13 +43,13 @@ OK = 'Normal.'
 # ----- the report table -----
 TABLE_HEAD = {'status': 'Status', 'check': 'Check',
               'result': 'Result', 'healthy': 'Healthy range', 'where': 'Where it sits'}
-HEALTHY_CPU = 'under {limit} % busy ({seconds} s average)'
-HEALTHY_MEMORY = 'under {limit} % in use'
-HEALTHY_DRIVE = 'at least {limit} % free'
+HEALTHY_CPU = 'under {limit}% busy ({seconds} s average)'
+HEALTHY_MEMORY = 'under {limit}% in use'
+HEALTHY_DRIVE = 'at least {limit}% free'
 HEALTHY_GPU = 'under {limit} °C'
 HEALTHY_NETWORK = 'connected'
-PERCENT = '{n} %'
-PERCENT_FREE = '{n} % free'
+PERCENT = '{n}%'
+PERCENT_FREE = '{n}% free'
 DEGREES = '{n} °C'
 
 # ----- the page -----

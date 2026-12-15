@@ -14,7 +14,7 @@ TRY_AGAIN = 'Try again'
 CHECKED_AT = 'Checked: {time}.'
 HEADERS = {'status': 'Status', 'check': 'Check', 'result': 'Result', 'healthy': 'Healthy range',
            'where': 'Where it sits'}
-AT_LEAST = 'at least {percent} %'
+AT_LEAST = 'at least {percent}%'
 
 # ----- the verdict -----
 NO_BATTERY = 'This computer has no battery.'

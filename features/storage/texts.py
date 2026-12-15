@@ -61,9 +61,9 @@ REPORT_HEADERS = {'status': 'Status', 'check': 'Check', 'result': 'Result', 'ran
                   'where': 'Where it sits'}
 DRIVE_CHECK = 'Drive {drive}'
 DRIVE_USED = '{used} used of {total}'
-DRIVE_HEALTHY = 'under {limit} % full'
-DRIVE_SCALE_HIGH = '100 % full'
-DRIVE_VALUE = '{percent} % full'
+DRIVE_HEALTHY = 'under {limit}% full'
+DRIVE_SCALE_HIGH = '100% full'
+DRIVE_VALUE = '{percent}% full'
 DRIVE_REASON = 'The system needs free room for updates and temporary files.'
 
 PERCENT = '{value}%'                       # English writes no space; Spanish (Mexico) does

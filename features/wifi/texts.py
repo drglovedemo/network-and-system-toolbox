@@ -97,7 +97,7 @@ HEAD_READING = 'Reading'
 HEAD_RESULT = 'Result'
 HEAD_RANGE = 'Healthy range'
 HEAD_DETAILS = 'Details'
-HEALTHY_SIGNAL = '{signal} % or more'
+HEALTHY_SIGNAL = '{signal}% or more'
 HEAD_WHERE = 'Where it sits'
 
 language.register(__name__)
