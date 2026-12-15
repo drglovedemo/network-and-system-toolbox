@@ -28,12 +28,16 @@ HISTORY_UNUSABLE = 'The history file could not be used, so nothing was saved. ({
 PROGRAM_PURPOSE = {
     'nvidia-smi': 'Reads the NVIDIA graphics card’s use and temperature.',
     'librespeed-cli': 'Runs the speed test.',
+    'smartctl': 'Reads drive health numbers (temperature, wear, bad sectors) for Disk health.',
 }
 PROGRAM_SOURCE = {
     'nvidia-smi': 'Comes with the NVIDIA graphics driver. Nothing to install here.',
     'librespeed-cli': 'Free program from the LibreSpeed project. Install downloads version {version} ({size}) from '
                       '{publisher} into this app’s own folder only: nothing is installed on the system and no '
                       'administrator rights are needed.',
+    'smartctl': 'Optional, part of smartmontools. This app does not install it; with Homebrew, type '
+                '“brew install smartmontools” in Terminal. Without it, Disk health shows only the Mac’s own '
+                'health flag.',
 }
 
 # ----- core.install and core.install_widget: installing a helper program -----

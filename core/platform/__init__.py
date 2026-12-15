@@ -238,3 +238,52 @@ class Neighbour:
     screen: never saved, logged or put in tests."""
     address: str                # IPv4 text
     hardware: str               # 'aa:bb:cc:dd:ee:ff', lower case
+
+
+# ===== Disk health (M8): what each physical drive says about its own health =====
+
+# The kind of drive (``DriveHealth.kind``).
+DRIVE_NVME = 'nvme'                         # an NVMe SSD (on the PCIe bus)
+DRIVE_SSD = 'ssd'                           # a SATA (or USB) solid-state drive
+DRIVE_HDD = 'hdd'                           # a spinning hard drive
+DRIVE_OTHER = 'other'                       # the system does not say
+
+# The operating system's own health flag (``DriveHealth.os_status``).
+OS_HEALTHY = 'healthy'
+OS_WARNING = 'warning'                      # Windows "Warning" (the drive predicts trouble)
+OS_FAILING = 'failing'                      # Windows "Unhealthy", Mac "Failing"
+OS_UNKNOWN = 'unknown'                      # no flag (USB cases often pass none on)
+
+# Why a drive's health numbers are missing (only the OS flag was read).
+DRIVE_NO_DETAILS = 'drive_no_details'       # the drive, or the USB case it is in, passes no health numbers on
+NEEDS_SMARTCTL = 'needs_smartctl'           # the system gives only its flag; smartmontools (smartctl) would read more
+
+
+@dataclass(frozen=True)
+class DriveHealth:
+    """One physical drive's health readings. Every number is None when the drive or the system does not give it.
+    ``serial`` only tells drives apart (the tool keeps a short hash of it); it is never shown or saved."""
+    id: str                                 # the system's name for it: 'PhysicalDrive0', 'disk0', '/dev/sda'
+    model: str = ''
+    serial: str = ''
+    kind: str = DRIVE_OTHER
+    external: bool = False                  # on USB / Thunderbolt
+    volumes: tuple = ()                     # drive letters on it ('C:', 'D:'), when the system says
+    os_status: str = OS_UNKNOWN
+    source: str = 'os'                      # 'os' (the system itself) or 'smartctl'
+    temperature: float | None = None        # °C now
+    temperature_warning: float | None = None    # °C, the drive's own limits when it reports them
+    temperature_critical: float | None = None
+    power_on_hours: int | None = None
+    percentage_used: int | None = None      # % of the rated write life used (NVMe; some SATA SSDs); can pass 100
+    available_spare: int | None = None      # % of spare blocks left (NVMe)
+    spare_threshold: int | None = None      # % below which the drive itself says spare is too low (NVMe)
+    critical_warning: int | None = None     # NVMe "critical warning" bits (0 = none)
+    media_errors: int | None = None         # NVMe media and data integrity errors
+    unsafe_shutdowns: int | None = None     # NVMe: power lost without a clean stop
+    reallocated: int | None = None          # SATA: sectors moved to spares (attribute 5)
+    pending: int | None = None              # SATA: sectors waiting to be moved (attribute 197)
+    uncorrectable: int | None = None        # SATA: sectors that could not be read (attribute 198)
+    smart_passed: bool | None = None        # the drive's own overall SMART check (smartctl)
+    failing_attributes: tuple = ()          # SATA attribute names the drive itself marks as failing now
+    missing: Unavailable | None = None      # why the numbers are missing (None: read in full)

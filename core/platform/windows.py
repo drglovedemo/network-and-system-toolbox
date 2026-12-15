@@ -634,6 +634,19 @@ class WindowsPlatform(BasePlatform):
         except (OSError, AttributeError):       # no wlanapi.dll (Windows without Wi-Fi support) or no such function
             return Unavailable(NO_WIFI)
 
+    # ----- disk health (M8): see disks_windows.py -----
+
+    storage = None                          # tests put a fake StorageApi here
+
+    def drive_health(self):
+        from . import disks_windows
+        if self.storage is None:
+            self.storage = disks_windows.StorageApi()
+        try:
+            return disks_windows.drive_health(self, self.storage)
+        except (OSError, AttributeError):       # no kernel32 function (very old Windows)
+            return Unavailable(NOT_SUPPORTED)
+
     # ----- M7 Home devices: the neighbour table -----
 
     neighbour_table = None          # a NeighbourTable, made on first use; tests put a fake with ``read()`` here

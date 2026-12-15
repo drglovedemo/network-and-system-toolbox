@@ -173,7 +173,7 @@ def test_program_check_lists_only_this_computers_programs(fake_ps):
     assert states[0].purpose and states[0].where_from and states[1].purpose and states[1].where_from
     assert [s.program.id for s in programs.to_install(windows)] == ['librespeed-cli']   # nvidia-smi: never installed
     mac = programs.check(MacPlatform(ps=fake_ps, which=lambda name: None))
-    assert [s.program.id for s in mac] == ['librespeed-cli'] and [s.program.id for s in programs.to_install(
+    assert [s.program.id for s in mac] == ['librespeed-cli', 'smartctl'] and [s.program.id for s in programs.to_install(
         MacPlatform(ps=fake_ps, which=lambda name: None))] == ['librespeed-cli']
 
 

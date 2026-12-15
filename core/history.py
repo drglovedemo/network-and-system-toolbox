@@ -126,3 +126,81 @@ class History:
                            for table in ('latency', 'speedtest'))
         except (sqlite3.Error, OSError) as error:
             raise self._problem(error) from error
+
+
+    # ----- disk health (M8): its own table, created on first use (see DiskHealthRow below) -----
+
+    def add_disk_health(self, rows) -> None:
+        """Save one check's drives (a drive saved twice in the same second is replaced)."""
+        rows = list(rows)
+        if not rows:
+            return
+        try:
+            with closing(self._connect()) as db, db:
+                _disk_table(db)
+                db.executemany(f'INSERT OR REPLACE INTO disk_health VALUES ({",".join("?" * len(_DISK_COLUMNS))})',
+                               [tuple(getattr(r, name) for name in _DISK_COLUMNS) for r in rows])
+        except (sqlite3.Error, OSError) as error:
+            raise self._problem(error) from error
+
+    def disk_health(self, since: float = 0, until: float | None = None, drive: str | None = None) -> list:
+        """Saved drive checks (``DiskHealthRow``) from ``since`` up to ``until`` (default: now), oldest first; one
+        drive or all."""
+        until = self.clock() if until is None else until
+        query = f'SELECT {",".join(_DISK_COLUMNS)} FROM disk_health WHERE time >= ? AND time <= ?'
+        args: list = [int(since), int(until)]
+        if drive:
+            query += ' AND drive = ?'
+            args.append(drive)
+        try:
+            with closing(self._connect()) as db:
+                _disk_table(db)
+                return [DiskHealthRow(*row) for row in db.execute(query + ' ORDER BY time, drive', args)]
+        except (sqlite3.Error, OSError) as error:
+            raise self._problem(error) from error
+
+    def prune_disk_health(self, keep_days: float) -> int:
+        """Delete drive checks older than ``keep_days`` days (``prune`` leaves this table alone). Returns how many
+        rows went."""
+        limit = int(self.clock() - keep_days * DAY)
+        try:
+            with closing(self._connect()) as db, db:
+                _disk_table(db)
+                return db.execute('DELETE FROM disk_health WHERE time < ?', (limit,)).rowcount
+        except (sqlite3.Error, OSError) as error:
+            raise self._problem(error) from error
+
+
+# ===== Disk health (M8): one row per drive per check =====
+# Kept in its own table, created the first time Disk health uses it (purely additive: the other tables, the schema
+# version and ``prune`` are unchanged; ``prune_disk_health`` does this table's pruning).
+
+@dataclass(frozen=True)
+class DiskHealthRow:
+    time: int                       # when the check ran (seconds since 1970, UTC)
+    drive: str                      # model + a short hash of the serial ("Model · 1a2b3c4d"); never the serial itself
+    kind: str                       # 'nvme', 'ssd', 'hdd' or 'other' (core.platform)
+    status: str                     # 'good', 'warning', 'critical' or 'limited' (core.verdict)
+    os_status: str                  # the system's own flag: 'healthy', 'warning', 'failing' or 'unknown'
+    source: str                     # 'os' or 'smartctl'
+    temperature: float | None = None
+    power_on_hours: int | None = None
+    percentage_used: int | None = None
+    available_spare: int | None = None
+    media_errors: int | None = None
+    reallocated: int | None = None
+    pending: int | None = None
+    uncorrectable: int | None = None
+
+
+_DISK_COLUMNS = ('time', 'drive', 'kind', 'status', 'os_status', 'source', 'temperature', 'power_on_hours',
+                 'percentage_used', 'available_spare', 'media_errors', 'reallocated', 'pending', 'uncorrectable')
+
+
+def _disk_table(db: sqlite3.Connection) -> None:
+    db.execute('CREATE TABLE IF NOT EXISTS disk_health ('
+               'time INTEGER NOT NULL, drive TEXT NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL, '
+               'os_status TEXT NOT NULL, source TEXT NOT NULL, temperature REAL, power_on_hours INTEGER, '
+               'percentage_used INTEGER, available_spare INTEGER, media_errors INTEGER, reallocated INTEGER, '
+               'pending INTEGER, uncorrectable INTEGER, PRIMARY KEY (time, drive))')
+

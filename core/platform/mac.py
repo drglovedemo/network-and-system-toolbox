@@ -328,6 +328,12 @@ class MacPlatform(BasePlatform):
         found = parse_ioreg(result.out) if result.code == 0 else []
         return found or Unavailable(MAC_GPU)
 
+    # ----- disk health (M8): see disks_mac.py -----
+
+    def drive_health(self):
+        from . import disks_mac
+        return disks_mac.drive_health(self)
+
     # ----- M7 Home devices: Local Network permission and the neighbour table -----
 
     def touch_refused(self, error: OSError):

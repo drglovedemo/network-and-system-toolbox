@@ -52,9 +52,16 @@ LIBRESPEED = Program(
                         'librespeed-cli'),
     })
 
+# smartctl (smartmontools, Disk health M8) is only detected, never installed: smartmontools 7.5 ships no plain archive
+# (Windows: an installer that needs admin rights; Mac: a .dmg with a system installer) and publishes no SHA-256. On a
+# Mac, Homebrew's smartctl (``brew install smartmontools``) adds the health numbers macOS does not give. Not listed on
+# Windows: there it needs admin rights for SATA drives, and NVMe drives' health log is read without it (core.platform).
+SMARTCTL = Program('smartctl', ('mac',), installable=False)
+
 PROGRAMS = [
     Program('nvidia-smi', ('windows',), installable=False),
     LIBRESPEED,
+    SMARTCTL,
 ]
 
 
