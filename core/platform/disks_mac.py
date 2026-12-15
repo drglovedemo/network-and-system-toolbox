@@ -12,9 +12,10 @@ from __future__ import annotations
 
 import json
 import plistlib
+from xml.parsers.expat import ExpatError
 
-from . import (DRIVE_HDD, DRIVE_NO_DETAILS, DRIVE_NVME, DRIVE_OTHER, DRIVE_SSD, NEEDS_SMARTCTL, NOT_SUPPORTED,
-               OS_FAILING, OS_HEALTHY, OS_UNKNOWN, DriveHealth, Unavailable)
+from . import (DRIVE_HDD, DRIVE_NVME, DRIVE_OTHER, DRIVE_SSD, NEEDS_SMARTCTL, NOT_SUPPORTED,
+               OS_FAILING, OS_NO_DETAILS, OS_HEALTHY, OS_UNKNOWN, DriveHealth, Unavailable)
 from ..errors import ProgramProblem
 
 SMART_FLAGS = {'verified': OS_HEALTHY, 'failing': OS_FAILING}
@@ -26,7 +27,7 @@ PROFILER_TYPES = ['SPNVMeDataType', 'SPSerialATADataType']
 def _plist(text: str):
     try:
         return plistlib.loads(text.encode('utf-8'))
-    except (plistlib.InvalidFileException, ValueError, TypeError):
+    except (plistlib.InvalidFileException, ExpatError, ValueError, TypeError):     # a cut-off answer: ExpatError
         return None
 
 
@@ -81,7 +82,7 @@ def build(info: dict, serial: str = '') -> DriveHealth | None:
         kind = DRIVE_OTHER
     flag = SMART_FLAGS.get(str(info.get('SMARTStatus') or '').strip().lower(), OS_UNKNOWN)
     external = bus in EXTERNAL_BUSES or info.get('Internal') is False
-    missing = Unavailable(NEEDS_SMARTCTL if flag != OS_UNKNOWN else DRIVE_NO_DETAILS)
+    missing = Unavailable(NEEDS_SMARTCTL if flag != OS_UNKNOWN else OS_NO_DETAILS)
     return DriveHealth(name, str(info.get('MediaName') or '').strip(), serial, kind, external=external,
                        os_status=flag, missing=missing)
 

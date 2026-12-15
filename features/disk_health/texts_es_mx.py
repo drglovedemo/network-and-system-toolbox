@@ -53,6 +53,7 @@ REASONS = {
     'needs_admin': ('Para ver más detalle (sectores dañados, desgaste) se necesitan permisos de administrador, y la '
                     'app nunca los pide.'),
     'drive_no_details': 'El disco, o la caja USB en la que está, no comparte números de salud.',
+    'os_no_details': 'macOS no da detalles de salud de este disco.',
     'needs_smartctl': ('Para ver más detalle se necesita smartmontools: con Homebrew, escribe '
                        '“brew install smartmontools” en Terminal y revisa de nuevo.'),
     'asleep': 'El disco estaba dormido y no se despertó para leerlo.',

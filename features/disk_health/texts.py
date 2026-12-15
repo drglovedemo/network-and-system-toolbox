@@ -54,6 +54,7 @@ LIMITED_UNKNOWN = '{drive}: {reason}'
 REASONS = {
     'needs_admin': ('More detail (bad sectors, wear) needs administrator rights, and the app never asks for them.'),
     'drive_no_details': 'The drive, or the USB case it is in, does not pass health numbers on.',
+    'os_no_details': 'macOS gives no health details for this drive.',
     'needs_smartctl': ('More detail needs smartmontools: with Homebrew, type “brew install smartmontools” in Terminal, '
                        'then check again.'),
     'asleep': 'The drive was asleep and was not woken up to read it.',

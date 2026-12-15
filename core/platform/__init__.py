@@ -256,6 +256,7 @@ OS_UNKNOWN = 'unknown'                      # no flag (USB cases often pass none
 
 # Why a drive's health numbers are missing (only the OS flag was read).
 DRIVE_NO_DETAILS = 'drive_no_details'       # the drive, or the USB case it is in, passes no health numbers on
+OS_NO_DETAILS = 'os_no_details'             # macOS says "Not Supported" (or nothing): it gives no health details for it
 NEEDS_SMARTCTL = 'needs_smartctl'           # the system gives only its flag; smartmontools (smartctl) would read more
 
 

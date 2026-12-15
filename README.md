@@ -60,7 +60,8 @@ Start or the taskbar. An existing installation stays in place. Open it to check 
 
 **Apple Silicon Mac** — Unzip the macOS download in Finder, drag **Health Multitool.app** to **Applications**
 and double-click it there. If a copy already exists, open it and use Settings instead of replacing it.
-This build has no Apple Developer ID or notarization. If macOS blocks it, stop and check the source and checksum.
+This build has no Apple Developer ID or notarization. If macOS blocks it, check the source and checksum first, then on macOS 15 and later open **System Settings → Privacy &
+Security**, scroll down and click **Open Anyway** (on older macOS: right-click the app → Open → Open).
 Checked on a real Apple Silicon Mac (v.0.6.1): it opens and runs the network tools without asking for any permission.
 From v.0.7.0 the Wi-Fi and Home devices tools may ask for Location and Local Network permission (not checked yet).
 
@@ -106,8 +107,8 @@ open "/Applications/Python 3.14/Install Certificates.command"
 ### Start from source
 
 - **Windows:** double-click the **Health Multitool** desktop shortcut.
-- **Mac:** double-click **Start Health Multitool** (the app icon) in this folder; no Terminal window opens. The first time, macOS may ask: right-click
-  it → Open → Open.
+- **Mac:** double-click **Start Health Multitool** (the app icon) in this folder; no Terminal window opens. The first time, macOS may block it: on macOS 15 and later, open
+  **System Settings → Privacy & Security**, scroll down and click **Open Anyway**; on older macOS, right-click it → Open → Open.
 - From a terminal: `.venv\Scripts\python run.pyw` (Windows) or `.venv/bin/python run.pyw` (Mac).
 
 The first start asks for your language (English or Español (México)) and shows which helper programs this computer
@@ -119,6 +120,10 @@ language later in Settings (the app restarts to show it).
 Settings → Advanced → **Run tests** checks the packaged tools, language files, chart support and an in-memory
 database. It makes no network requests and leaves your history alone. In the source version the same button runs
 the full test suite. You can also use `.venv\Scripts\python -m pytest -q` (Windows) or `.venv/bin/python -m pytest -q` (Mac).
+
+### Testing on a Mac
+
+The Mac-only parts have not been run on a real Mac yet: [docs/MAC-CHECKLIST.md](docs/MAC-CHECKLIST.md) lists what to try and what to send back.
 
 ## Graphics card
 

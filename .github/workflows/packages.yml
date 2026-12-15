@@ -3,7 +3,7 @@ name: Packages
 on:
   workflow_dispatch:
   push:
-    branches: [main, 'codex/m5-*']
+    branches: [main]
     tags: ['v.*']
 
 permissions:

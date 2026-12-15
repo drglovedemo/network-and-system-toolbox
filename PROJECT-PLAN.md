@@ -141,7 +141,7 @@ Now lives in ARCHITECTURE.md.
 9. Live charts stutter. Test: 1 hour of 1-second samples. *Result (M2, Windows, off-screen):* 3600 samples × 2 targets
    with many lost pings redraw in about 60 ms per second: no stutter, Qt's charts are enough.
 10. Mac permission prompts in an unsigned `.app`. Test in M5: Location and Local Network prompts appear and remember
-    the answer; the first-open warning (right-click → Open once) is the only hurdle. *Result (M5, Mac):* no permission
+    the answer; the first-open warning (on macOS 15 and later: System Settings → Privacy & Security → Open Anyway; right-click → Open on older macOS) is the only hurdle. *Result (M5, Mac):* no permission
     prompts appeared; the packaged app opens and runs the network tools without asking for any permission. The
     Location and Local Network prompts are still untested because no tool needs them yet; check them in M7 (Wi-Fi
     and home devices). *M7 (v.0.7.0):* the Wi-Fi tool and Home devices now need them; the packaged app's purpose
@@ -160,7 +160,7 @@ M1 ships as v.0.1.0; each later milestone bumps MINOR (all are *New feature*).
 | M4 | Slow-internet wizard (uses M2–M3 + basic Wi-Fi link info) | New feature | Opus · high | v.0.4.0 |
 | M5 | Packaged app: Windows .exe in AppData\Local, Mac .app in Applications, launcher, self-update from GitHub releases | New feature | Sonnet · high | v.0.5.0 (download withdrawn for a missing licence; first download with a licence is v.0.6.1) |
 | M6 | Traceroute + public IP / leak check + connections | New feature | Sonnet · high | v.0.6.1 (tag v.0.6.0 was made first; the first download is v.0.6.1) |
-| M7 | Wi-Fi tool + home devices (tested in the packaged app) | New feature | Opus · high | v.0.7.0 |
+| M7 | Wi-Fi tool + home devices (packaged-app test on the Mac still to do) | New feature | Opus · high | v.0.7.0 |
 | M8 | Disk health + battery | New feature | Opus · high | v.0.8.0 |
 | M9 | Storage explorer + startup apps | New feature | Sonnet · high | |
 | UI redesign | Full UI redesign with the design skill (references, style tile, one tokens file, real fonts and icons, screenshot checks, critique, polish gate); added by the owner on 14 December 2026 as the final milestone of this run | New feature | Opus · high | |
