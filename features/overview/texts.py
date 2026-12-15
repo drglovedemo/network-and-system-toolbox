@@ -42,7 +42,7 @@ OK = 'Normal.'
 
 # ----- why something can't be seen ("Limited"), one per core.platform reason code -----
 REASONS = {
-    'needs_admin': 'Needs administrator rights. This app never runs as administrator, so it can’t read this.',
+    'needs_admin': 'Needs administrator rights. This app never runs as administrator, so it cannot read this.',
     'no_nvidia_smi': ('No NVIDIA graphics card found: nvidia-smi, which comes with the NVIDIA driver, is not on this '
                       'computer. Other graphics cards are not read yet.'),
     'gpu_no_answer': 'The graphics card did not answer just now.',

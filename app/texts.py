@@ -8,7 +8,7 @@ WINDOW_TITLE = 'Health Multitool {version}'
 SETTINGS = 'Settings'
 GROUPS = {'network': 'Network', 'computer': 'This computer'}     # sidebar group headings
 TOOL_BROKEN_TITLE = 'The “{name}” tool could not start'
-TOOL_BROKEN = 'The rest of the app keeps working. If this keeps happening, send the details below along.'
+TOOL_BROKEN = 'The rest of the app keeps working. If this keeps happening, report it and include the details below.'
 SETTINGS_DAMAGED = ('Your settings file was damaged, so the standard settings are used. The old file was kept as '
                     '{path}.')
 SETTINGS_UNREADABLE = 'Your settings file could not be read, so the standard settings are used for now. ({detail})'

@@ -11,7 +11,7 @@ CHECK = 'Check again'
 WORKING = 'Asking the drives…'
 FAILED = 'The drives could not be read. ({detail})'
 NOT_SAVED = 'This check was not saved in the history. ({detail})'
-CHECKED_AT = 'Checked at {time}.'
+CHECKED_AT = 'Checked: {time}.'
 
 # ----- naming a drive -----
 DRIVE_LETTERS = 'Drive {letters}'           # 'Drive C:' / 'Drive C:, D:'
@@ -31,14 +31,14 @@ DEGRADED = '{drive} says its reliability is degraded: back it up now and plan to
 READ_ONLY = '{drive} has switched itself to read-only to protect your files: copy them off it now.'
 WAS_HOT = '{drive} says it has been too hot: check the cooling and the airflow around it.'
 BACKUP_FAILED = '{drive} says its protection against power loss has failed: back it up.'
-WORN_OUT = '{drive} has used {percent} % of its rated life: back it up and plan to replace it.'
-WEARING = '{drive} has used {percent} % of its rated life: plan to replace it in the coming months.'
+WORN_OUT = '{drive} has used {percent} % of its expected lifespan: back it up and plan to replace it.'
+WEARING = '{drive} has used {percent} % of its expected lifespan: plan to replace it in the coming months.'
 GROWING = ('{drive}: {what} went up from {before} to {now} since the last check on {date}: back it up now; the drive '
            'is getting worse.')
 REALLOCATED = Plural('{drive} has 1 reallocated sector: back it up now.',
                      '{drive} has {count} reallocated sectors: back it up now.')
-PENDING = Plural('{drive} has 1 sector it could not read and is waiting to replace: back it up now.',
-                 '{drive} has {count} sectors it could not read and is waiting to replace: back it up now.')
+PENDING = Plural('{drive} has 1 sector it could not read and has not replaced yet: back it up now.',
+                 '{drive} has {count} sectors it could not read and has not replaced yet: back it up now.')
 UNREADABLE = Plural('{drive} has 1 sector it could not read at all: back it up now.',
                     '{drive} has {count} sectors it could not read at all: back it up now.')
 MEDIA_ERRORS = Plural('{drive} has had 1 data error it could not fix: back it up and keep an eye on it.',
@@ -54,6 +54,7 @@ LIMITED_UNKNOWN = '{drive}: {reason}'
 REASONS = {
     'needs_admin': ('More detail (bad sectors, wear) needs administrator rights, and the app never asks for them.'),
     'drive_no_details': 'The drive, or the USB case it is in, does not pass health numbers on.',
+    'os_no_details': 'macOS gives no health details for this drive.',
     'needs_smartctl': ('More detail needs smartmontools: with Homebrew, type “brew install smartmontools” in Terminal, '
                        'then check again.'),
     'asleep': 'The drive was asleep and was not woken up to read it.',
@@ -63,7 +64,7 @@ REASONS = {
 # ----- the numbers under each drive -----
 TEMPERATURE = '{value} °C'
 HOURS = Plural('on for 1 hour', 'on for {count} hours')
-USED = '{value} % of rated life used'
+USED = '{value} % of expected lifespan used'
 SPARE = '{value} % spare left'
 MEDIA_ERROR_COUNT = Plural('1 data error', '{count} data errors')
 UNSAFE = Plural('1 unsafe shutdown', '{count} unsafe shutdowns')

@@ -270,3 +270,12 @@ def test_a_broken_history_never_hides_the_battery(tmp_path, in_language):
     broken.write_bytes(b'this is not a database' * 50)
     report = logic.read(Computer(battery()), History(broken), now=NOON)
     assert report.verdict.status == Status.GOOD and report.note.startswith(texts.NOT_SAVED.split('(')[0])
+
+
+def test_the_systems_own_maximum_capacity_is_the_health_and_the_raw_ratio_stays_a_detail(in_language):
+    """Mac: ioreg says 4100 of 4563 (90 %) but System Settings shows 84 %: the page shows 84 %, like Settings."""
+    report = logic.judge(battery(4100, 4563, unit='mAh', condition=BATTERY_NORMAL, os_health=84.0))
+    health = rows(report)['health']
+    assert health.value == '84 %' and health.percent == 84.0
+    assert '4,100' in health.detail and '4,563' in health.detail
+    assert report.verdict.text == texts.HEALTHY.format(percent=84)

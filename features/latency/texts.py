@@ -18,7 +18,7 @@ INTERNET_BAD = ('Your home network is fine, but on the way to the internet, {det
                 'router: your internet provider or the route to the server.')
 UNSURE_DOWN = ('The internet does not answer, and the router could not be checked. Make sure this computer is '
                'connected to your Wi-Fi or a cable and that your router is on.')
-UNSURE_BAD = ('On the way to the internet, {detail}. The router could not be checked, so the app can’t tell whether '
+UNSURE_BAD = ('On the way to the internet, {detail}. The router could not be checked, so the app cannot tell whether '
               'your home network or your internet provider is the cause.')
 UNSURE_GOOD = 'The internet answers in {ms} ms. The router could not be checked, so the home network was not tested.'
 DETAIL_LOSS = '{percent} % of the pings are lost'
@@ -36,7 +36,7 @@ VALUE = 'Now {latest} · average {average} ms · {loss} % lost'
 VALUE_NONE = 'Now {latest} · {loss} % lost'
 OK = 'Normal.'
 ROW_DOWN = 'None of the last pings were answered.'
-ROUTER_SILENT = ('The router does not answer pings. Many routers don’t, and the internet works, so this is not a '
+ROUTER_SILENT = ('The router does not answer pings. Many routers do not, and the internet works, so this is not a '
                  'problem.')
 
 # ----- the timeline -----
@@ -47,9 +47,9 @@ AGO_SECONDS = 'Seconds (0 = now)'
 AGO_MINUTES = 'Minutes (0 = now)'
 LEGEND_ROUTER = 'Router'
 LEGEND_PUBLIC = 'Internet'
-LEGEND_LOST = 'Lost pings are marked below the line, the top mark for the router and the lower one for the internet.'
+LEGEND_LOST = 'Lost pings are marked below the line: the upper mark is for the router, the lower one for the internet.'
 CONNECTION = 'Connection: {kind}'
-CONNECTION_KINDS = {'wifi': 'Wi-Fi', 'wired': 'cable', 'other': 'other (VPN or mobile)', 'unknown': 'unknown'}
+CONNECTION_KINDS = {'wifi': 'Wi-Fi', 'wired': 'cable', 'other': 'other (VPN or mobile data)', 'unknown': 'unknown'}
 HISTORY_NOTE = 'While this page is open, one summary per minute is saved to the history.'
 
 # ----- why something can't be checked ("Limited"), one per core.platform reason code -----
@@ -62,10 +62,10 @@ REASONS = {
 # ----- Settings: the targets -----
 SETTINGS_TITLE = 'Latency monitor'
 TARGET_ROUTER = 'Router address'
-TARGET_ROUTER_HINT = 'Leave empty to use the router this computer uses.'
+TARGET_ROUTER_HINT = 'Leave it empty to use the router this computer uses.'
 TARGET_PUBLIC = 'Public server'
 TARGET_PUBLIC_HINT = 'An IPv4 address, like 1.1.1.1 (Cloudflare) or 8.8.8.8 (Google).'
-STANDARD_TARGETS = 'Use the standard targets'
+STANDARD_TARGETS = 'Use the standard addresses'
 SAVED = 'Saved. The monitor uses it from the next ping.'
 INVALID = '“{text}” is not an IPv4 address: four numbers from 0 to 255 with dots, like 192.168.1.1.'
 

@@ -5,7 +5,7 @@ WINDOW_TITLE = 'Health Multitool {version}'
 SETTINGS = 'Configuración'
 GROUPS = {'network': 'Red', 'computer': 'Esta computadora'}
 TOOL_BROKEN_TITLE = 'La herramienta “{name}” no pudo iniciar'
-TOOL_BROKEN = 'El resto de la app sigue funcionando. Si esto se repite, envía los detalles de abajo.'
+TOOL_BROKEN = 'El resto de la app sigue funcionando. Si esto se repite, repórtalo e incluye los detalles de abajo.'
 SETTINGS_DAMAGED = ('Tu archivo de configuración estaba dañado, así que se usa la configuración estándar. El archivo '
                     'anterior se guardó como {path}.')
 SETTINGS_UNREADABLE = ('No se pudo leer tu archivo de configuración, así que por ahora se usa la configuración '
@@ -35,7 +35,7 @@ ABOUT = 'Versión {version}'
 TESTS_STARTING = 'Iniciando las pruebas…'
 TESTS_PROGRESS = Plural('{count} prueba aprobada', '{count} pruebas aprobadas')
 TESTS_FAILED_COUNT = Plural('{count} falló', '{count} fallaron')
-TESTS_ALL_PASSED = '✓ Todas las pruebas se aprobaron ({summary}).'
+TESTS_ALL_PASSED = '✓ Todas las pruebas pasaron ({summary}).'
 TESTS_SOME_FAILED = '✕ Algunas pruebas fallaron ({summary}). Pruebas que fallaron:\n{names}'
 TESTS_CANCELLED = 'Las pruebas se detuvieron.'
 TESTS_NOT_INSTALLED = ('Las herramientas de prueba no están instaladas. En la carpeta del proyecto ejecuta: '

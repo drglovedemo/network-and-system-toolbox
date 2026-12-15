@@ -49,7 +49,7 @@ def test_the_page_builds_and_shows_each_drive_in_both_languages(qtbot, make_page
     assert not page.verdict.isHidden() and page.progress.isHidden()
     assert page.verdict.text() == page.snapshot.verdict.text and page.note.text()
     shown = [w.text() for w in page._row_widgets if hasattr(w, 'text')]
-    expected = 'Drive E: has 14 reallocated sectors' if in_language == 'en' else 'Disco E: tiene 14 sectores reasignados'
+    expected = 'Drive E: has 14 reallocated sectors' if in_language == 'en' else 'Unidad E: tiene 14 sectores reasignados'
     assert any(expected in text for text in shown)
     first = page.job
     page.hide()

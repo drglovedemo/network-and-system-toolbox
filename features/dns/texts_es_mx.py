@@ -1,4 +1,5 @@
 """Spanish (Mexico) texts of the DNS tools: same names, same {fields}. Informal "tú"."""
+from core.language import Plural
 
 TITLE = 'DNS'
 
@@ -10,7 +11,7 @@ COMPARE = 'Comparar servidores DNS'
 WORKING = 'Preguntando…'
 CANCEL = 'Cancelar'
 EMPTY_NAME = 'Escribe primero un nombre, como example.com.'
-BAD_NAME = '«{text}» no es un nombre que el DNS pueda buscar.'
+BAD_NAME = '“{text}” no es un nombre que el DNS pueda buscar.'
 FAILED = 'No se pudo hacer la consulta. ({detail})'
 
 SYSTEM_SERVER = 'El DNS de tu computadora ({address})'
@@ -35,11 +36,11 @@ ERRORS = {
     'failed': 'No se pudo enviar la consulta (no hay red, o el nombre no es válido).',
 }
 
-RESOLVED = '«{name}» se resuelve en {count} direcciones en {ms} ms.'
+RESOLVED = Plural('Se encontró “{name}”: 1 dirección en {ms} ms.', 'Se encontró “{name}”: {count} direcciones en {ms} ms.')
 TOO_SLOW = 'Es lento: las páginas web se sienten lentas cuando cada nombre nuevo tarda tanto.'
-NOT_FOUND = 'El servidor DNS dice que «{name}» no existe. Revisa cómo está escrito.'
-NO_ADDRESSES = '«{name}» existe, pero no tiene dirección IPv4 ni IPv6.'
-NO_ANSWER = '{server} no respondió para «{name}»: {reason}'
+NOT_FOUND = 'El servidor DNS dice que “{name}” no existe. Revisa cómo está escrito.'
+NO_ADDRESSES = '“{name}” existe, pero no tiene dirección IPv4 ni IPv6.'
+NO_ANSWER = '{server} no respondió para “{name}”: {reason}'
 
 ALL_GOOD = 'El DNS funciona: el DNS de tu computadora responde en {ms} ms y coincide con los servidores públicos.'
 PUBLIC_ONLY_GOOD = ('Los servidores DNS públicos responden bien. No se encontraron los servidores DNS propios de tu '

@@ -3,26 +3,26 @@ from core.language import Plural
 
 TITLE = 'Salud de discos'
 
-INTRO = ('Le pregunta a cada disco qué tan sano está: sus propias alertas, temperatura, desgaste y sectores dañados. '
+INTRO = ('Le pregunta a cada disco en qué estado de salud está: sus propias alertas, temperatura, desgaste y sectores dañados. '
          'Solo lee, nunca despierta un disco dormido y guarda cada revisión en el historial (un año).')
 CHECK = 'Revisar de nuevo'
 WORKING = 'Preguntando a los discos…'
 FAILED = 'No se pudieron leer los discos. ({detail})'
 NOT_SAVED = 'Esta revisión no se guardó en el historial. ({detail})'
-CHECKED_AT = 'Revisado a las {time}.'
+CHECKED_AT = 'Revisado: {time}.'
 
-DRIVE_LETTERS = 'Disco {letters}'
+DRIVE_LETTERS = 'Unidad {letters}'
 DRIVE_UNNAMED = 'Disco {id}'
 KINDS = {'nvme': 'SSD NVMe', 'ssd': 'SSD', 'hdd': 'Disco duro', 'other': 'Disco'}
 EXTERNAL = 'externo'
 
-GOOD = '{drive} se ve sano.'
+GOOD = '{drive} está en buen estado.'
 OS_FAILING = 'El sistema dice que {drive} está fallando: haz una copia de seguridad ya y planea reemplazarlo.'
 OS_WARNING = 'El sistema da una alerta sobre {drive}: haz una copia de seguridad y vuelve a revisarlo pronto.'
 SMART_FAILED = ('{drive} no pasó su propia revisión de salud: haz una copia de seguridad ya y planea '
                 'reemplazarlo.')
 FAILING_PARTS = '{drive} reporta partes que fallan ({names}): haz una copia de seguridad ya.'
-LOW_SPARE = ('{drive} se está quedando sin espacio de reserva para reemplazar celdas gastadas (queda {spare} %): haz '
+LOW_SPARE = ('{drive} se está quedando sin espacio de reserva para reemplazar celdas desgastadas (queda {spare} %): haz '
              'una copia de seguridad ya y planea reemplazarlo.')
 DEGRADED = '{drive} dice que su confiabilidad bajó: haz una copia de seguridad ya y planea reemplazarlo.'
 READ_ONLY = ('{drive} se puso en solo lectura para proteger tus archivos: cópialos a otro lado ya.')
@@ -34,10 +34,10 @@ GROWING = ('{drive}: los {what} subieron de {before} a {now} desde la revisión 
            'seguridad ya; el disco va empeorando.')
 REALLOCATED = Plural('{drive} tiene 1 sector reasignado: haz una copia de seguridad ya.',
                      '{drive} tiene {count} sectores reasignados: haz una copia de seguridad ya.')
-PENDING = Plural('{drive} tiene 1 sector que no pudo leer y espera reemplazar: haz una copia de seguridad ya.',
-                 '{drive} tiene {count} sectores que no pudo leer y espera reemplazar: haz una copia de seguridad ya.')
-UNREADABLE = Plural('{drive} tiene 1 sector que no pudo leer para nada: haz una copia de seguridad ya.',
-                    '{drive} tiene {count} sectores que no pudo leer para nada: haz una copia de seguridad ya.')
+PENDING = Plural('{drive} tiene 1 sector que no pudo leer y todavía no reemplazó: haz una copia de seguridad ya.',
+                 '{drive} tiene {count} sectores que no pudo leer y todavía no reemplazó: haz una copia de seguridad ya.')
+UNREADABLE = Plural('{drive} tiene 1 sector que no se pudo leer en absoluto: haz una copia de seguridad ya.',
+                    '{drive} tiene {count} sectores que no se pudo leer en absoluto: haz una copia de seguridad ya.')
 MEDIA_ERRORS = Plural('{drive} ha tenido 1 error de datos que no pudo corregir: haz una copia de seguridad y '
                       'vigílalo.',
                       '{drive} ha tenido {count} errores de datos que no pudo corregir: haz una copia de seguridad '
@@ -47,12 +47,13 @@ WARM = '{drive} está caliente ({temperature}): revisa la ventilación a su alre
 WHAT = {'reallocated': 'sectores reasignados', 'pending': 'sectores por reemplazar',
         'uncorrectable': 'sectores ilegibles', 'media_errors': 'errores de datos'}
 
-LIMITED_HEALTHY = 'El sistema dice que {drive} está sano. {reason}'
+LIMITED_HEALTHY = 'El sistema dice que {drive} está en buen estado. {reason}'
 LIMITED_UNKNOWN = '{drive}: {reason}'
 REASONS = {
     'needs_admin': ('Para ver más detalle (sectores dañados, desgaste) se necesitan permisos de administrador, y la '
                     'app nunca los pide.'),
     'drive_no_details': 'El disco, o la caja USB en la que está, no comparte números de salud.',
+    'os_no_details': 'macOS no da detalles de salud de este disco.',
     'needs_smartctl': ('Para ver más detalle se necesita smartmontools: con Homebrew, escribe '
                        '“brew install smartmontools” en Terminal y revisa de nuevo.'),
     'asleep': 'El disco estaba dormido y no se despertó para leerlo.',
@@ -72,7 +73,7 @@ SOURCES = {'os': 'leído por el sistema', 'smartctl': 'leído por smartctl'}
 SAVED = Plural('1 revisión guardada desde el {date}', '{count} revisiones guardadas desde el {date}')
 SEPARATOR = ' · '
 
-ALL_GOOD = Plural('El disco se ve sano.', 'Los {count} discos se ven sanos.')
+ALL_GOOD = Plural('El disco está en buen estado.', 'Los {count} discos están en buen estado.')
 NO_PROBLEM_SOME_LIMITED = Plural('No se encontró ningún problema, pero 1 disco solo se pudo revisar en parte.',
                                  'No se encontró ningún problema, pero {count} discos solo se pudieron revisar en '
                                  'parte.')

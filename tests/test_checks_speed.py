@@ -115,7 +115,7 @@ def test_not_enough_for_some_things_names_them_and_says_why():
     assert result.verdict.status == Status.WARNING             # video calls need 3 Mbps up
     assert result.verdict.text == ('Your connection is fine for browsing and email, HD video and online games, but '
                                    'not for video calls and 4K video.')
-    assert any('video calls' in line and 'upload is 1.2 Mbps, it needs 3' in line for line in result.details)
+    assert any('video calls' in line and 'upload is 1.2 Mbps but needs 3' in line for line in result.details)
 
 
 def test_only_games_and_4k_missing_is_not_a_warning():

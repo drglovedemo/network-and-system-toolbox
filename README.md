@@ -1,7 +1,7 @@
 # Health Multitool
 
 A desktop toolbox for Windows and Mac that answers "Why is my internet slow?" and "Is my computer healthy?" in plain
-language. Version **v.0.8.0** has twelve tools (see [PROJECT-PLAN.md](PROJECT-PLAN.md) for what comes next):
+language. Version **v.0.9.0** has fourteen tools (see [PROJECT-PLAN.md](PROJECT-PLAN.md) for what comes next):
 
 - **Overview:** live processor, memory, graphics card, drives and network, with one plain verdict at the top.
 - **Slow internet:** one button, "Why is my internet slow?". It checks, in order, the connection (and on Wi-Fi the
@@ -43,6 +43,13 @@ language. Version **v.0.8.0** has twelve tools (see [PROJECT-PLAN.md](PROJECT-PL
 - **Battery** (laptops): how much the battery still holds compared with new, charge cycles, the charge and the time
   left, with a plain verdict (worn below 80 %, replace soon below 60 %). The first reading of each day is kept in the
   history. A computer without a battery just says so.
+- **Storage:** pick a drive or a folder and **Scan** to see what takes the space, biggest first; open a folder to go
+  deeper, **Up** to go back, and **Show in Explorer** (Finder on a Mac) to see the item in your file manager. It only
+  reads sizes: it never deletes, moves or renames anything. A big drive takes a while; **Cancel** stops the scan.
+- **Startup apps:** what starts with your computer (whether it is turned on or off; on Windows also its publisher) and which
+  programs are running in the background right now, with their processor and memory use. It only reads: turn things
+  off in Task Manager (Windows) or System Settings (Mac). A Mac lists the login items only to administrators, so the
+  page says that part is "Limited".
 
 The app only reads; it never changes system or network settings and never runs as administrator. Things it can't
 see without administrator rights show a grey "Limited" badge with the reason.
@@ -60,7 +67,8 @@ Start or the taskbar. An existing installation stays in place. Open it to check 
 
 **Apple Silicon Mac** — Unzip the macOS download in Finder, drag **Health Multitool.app** to **Applications**
 and double-click it there. If a copy already exists, open it and use Settings instead of replacing it.
-This build has no Apple Developer ID or notarization. If macOS blocks it, stop and check the source and checksum.
+This build has no Apple Developer ID or notarization. If macOS blocks it, check the source and checksum first, then on macOS 15 and later open **System Settings → Privacy &
+Security**, scroll down and click **Open Anyway** (on older macOS: right-click the app → Open → Open).
 Checked on a real Apple Silicon Mac (v.0.6.1): it opens and runs the network tools without asking for any permission.
 From v.0.7.0 the Wi-Fi and Home devices tools may ask for Location and Local Network permission (not checked yet).
 
@@ -106,8 +114,8 @@ open "/Applications/Python 3.14/Install Certificates.command"
 ### Start from source
 
 - **Windows:** double-click the **Health Multitool** desktop shortcut.
-- **Mac:** double-click **Start Health Multitool** (the app icon) in this folder; no Terminal window opens. The first time, macOS may ask: right-click
-  it → Open → Open.
+- **Mac:** double-click **Start Health Multitool** (the app icon) in this folder; no Terminal window opens. The first time, macOS may block it: on macOS 15 and later, open
+  **System Settings → Privacy & Security**, scroll down and click **Open Anyway**; on older macOS, right-click it → Open → Open.
 - From a terminal: `.venv\Scripts\python run.pyw` (Windows) or `.venv/bin/python run.pyw` (Mac).
 
 The first start asks for your language (English or Español (México)) and shows which helper programs this computer
@@ -119,6 +127,10 @@ language later in Settings (the app restarts to show it).
 Settings → Advanced → **Run tests** checks the packaged tools, language files, chart support and an in-memory
 database. It makes no network requests and leaves your history alone. In the source version the same button runs
 the full test suite. You can also use `.venv\Scripts\python -m pytest -q` (Windows) or `.venv/bin/python -m pytest -q` (Mac).
+
+### Testing on a Mac
+
+The Mac-only parts have not been run on a real Mac yet: [docs/MAC-CHECKLIST.md](docs/MAC-CHECKLIST.md) lists what to try and what to send back.
 
 ## Graphics card
 

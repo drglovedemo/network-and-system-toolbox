@@ -75,7 +75,7 @@ def test_the_rows_are_by_program_then_connected_first_then_waiting():
 
 def test_everything_visible_is_good_with_the_counts():
     snapshot = logic.read(Computer(ALL))
-    assert snapshot.verdict == logic.Verdict(Status.GOOD, '4 programs use the network: 2 connected, 2 listening, '
+    assert snapshot.verdict == logic.Verdict(Status.GOOD, '4 programs use the network: 2 active connections, 2 listening, '
                                                           '1 open UDP ports.')
 
 

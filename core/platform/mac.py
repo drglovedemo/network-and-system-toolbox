@@ -20,6 +20,9 @@ from ..errors import ProgramProblem
 import errno                                                            # M7 Home devices
 from . import LOCAL_NETWORK, Neighbour                                  # M7 Home devices
 from .common import hardware_text, unicast_hardware                     # M7 Home devices
+import os                                                               # M9 Startup apps
+from . import (NEEDS_ADMIN, START_ANY_SIGN_IN, START_BOOT, START_SIGN_IN, STARTUP_FILE_DAMAGED, STARTUP_LOGIN_ITEMS,
+               StartupList)
 
 IOREG = ['-r', '-d', '1', '-w', '0', '-c', 'IOAccelerator']
 _MODEL = re.compile(r'"model"\s*=\s*(?:"([^"]+)"|<"?([^">]+)"?>)')
@@ -349,8 +352,9 @@ class MacPlatform(BasePlatform):
             return Unavailable(LOCAL_NETWORK)
         return False
 
-    def neighbours(self):
-        """``arp -an``: numbers only (-n: no names looked up), the same in every language."""
+    def neighbours(self, answered: bool = False):
+        """``arp -an``: numbers only (-n: no names looked up), the same in every language. ``arp`` does not say
+        whether an entry was confirmed (``confirms_neighbours`` is False): entries stay up to about 20 minutes."""
         program = self.find_program('arp')
         if program is None:
             return Unavailable(NOT_SUPPORTED)
@@ -359,6 +363,85 @@ class MacPlatform(BasePlatform):
         except ProgramProblem:
             return Unavailable(NOT_SUPPORTED)
         return parse_arp(result.out) if result.code == 0 else Unavailable(NOT_SUPPORTED)
+
+    # ----- M9 Storage: show a file or folder in Finder -----
+
+    def reveal_command(self, path: str):
+        """``open -R <path>``: Finder opens the folder with the item selected."""
+        program = self.find_program('open') or Path('/usr/bin/open')
+        return [str(program), '-R', path]
+
+    # macOS 11+ splits the startup drive in two volumes: the sealed system volume at ``/`` and the Data volume
+    # (``/System/Volumes/Data``) that holds Users, Applications, Library… and is joined into ``/`` by "firmlinks". The
+    # two have different device numbers, and the Data volume is also visible under its own name: so a scan of ``/``
+    # accepts the Data volume's device and does not enter ``/System/Volumes/Data`` itself (it would count it twice).
+    DATA_VOLUME = '/System/Volumes/Data'
+
+    def same_drive_devices(self, path: str, stat=None) -> frozenset:
+        if str(path).rstrip('/') != '':                  # only the startup volume's root has this split
+            return frozenset()
+        try:
+            return frozenset({(stat or (lambda p: Path(p).stat()))(self.DATA_VOLUME).st_dev})
+        except OSError:                                  # an older Mac: one volume, nothing to add
+            return frozenset()
+
+    def duplicate_paths(self, path: str) -> frozenset:
+        return frozenset({self.DATA_VOLUME}) if str(path).rstrip('/') == '' else frozenset()
+
+
+    # ----- M9 Startup apps -----
+    launchd_folders = None      # (folder, kind) pairs to read (tests give their own); None = the three real ones
+
+    def startup_items(self):
+        """The launchd jobs that start by themselves (``RunAtLoad`` or ``KeepAlive``) in the person's LaunchAgents
+        (when they sign in), /Library/LaunchAgents (when anyone signs in) and /Library/LaunchDaemons (with the
+        computer): their property lists are read with ``plistlib``; on or off as the system records it
+        (``launchctl print-disabled``, else the list's own ``Disabled``). Apple's own jobs (/System) are not listed.
+        The login items added in System Settings are listed only to administrators (``sfltool``): that is said as
+        hidden, never read through System Events (it would ask for permission)."""
+        from . import startup
+        folders = self.launchd_folders or [
+            (self.home / 'Library' / 'LaunchAgents', START_SIGN_IN),
+            (Path('/Library/LaunchAgents'), START_ANY_SIGN_IN), (Path('/Library/LaunchDaemons'), START_BOOT)]
+        overrides = self._disabled_jobs()
+        hidden, items = [Unavailable(STARTUP_LOGIN_ITEMS)], []
+        for folder, kind in folders:
+            try:
+                files = sorted(p for p in Path(folder).iterdir() if p.suffix == '.plist')
+            except FileNotFoundError:
+                continue
+            except OSError:
+                hidden.append(Unavailable(NEEDS_ADMIN))
+                continue
+            for file in files:
+                try:
+                    item = startup.plist_item(file, kind, overrides)
+                except ValueError:
+                    hidden.append(Unavailable(STARTUP_FILE_DAMAGED))
+                    continue
+                except OSError:
+                    hidden.append(Unavailable(NEEDS_ADMIN))
+                    continue
+                if item:
+                    items.append(item)
+        return StartupList(tuple(items), tuple({h.reason: h for h in hidden}.values()))
+
+    def _disabled_jobs(self) -> dict:
+        """label → True (turned off) / False (turned on), what the person turned off in System Settings; {} when
+        ``launchctl`` will not say."""
+        from . import startup
+        program = self.find_program('launchctl')
+        if program is None:
+            return {}
+        found = {}
+        for domain in ('system', f'gui/{getattr(os, "getuid", lambda: 0)()}'):               # the person's own answer wins
+            try:
+                result = self.runner([program, 'print-disabled', domain], timeout=5)
+            except ProgramProblem:
+                continue
+            if result.code == 0:
+                found.update(startup.disabled_labels(result.out))
+        return found
 
 
 # ----- M7 Home devices: reading ``arp -an`` -----

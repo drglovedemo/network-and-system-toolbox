@@ -21,6 +21,8 @@ from .common import BasePlatform
 from ..errors import ProgramProblem
 from . import Neighbour                                                  # M7 Home devices
 from .common import hardware_text, unicast_hardware                     # M7 Home devices
+from . import (NEEDS_ADMIN, START_ANY_SIGN_IN, START_ONCE, START_SIGN_IN, STARTUP_TASKS,       # M9 Startup apps
+               StartupItem, StartupList)
 
 NVIDIA_QUERY = ['--query-gpu=name,utilization.gpu,temperature.gpu,memory.used,memory.total',
                 '--format=csv,noheader,nounits']
@@ -219,6 +221,8 @@ WLAN_CONNECTED = 1                      # wlan_interface_state_connected
 OPCODE_CURRENT_CONNECTION = 7           # wlan_intf_opcode_current_connection: signal quality and link speed
 OPCODE_RSSI = 0x10000102                # wlan_intf_opcode_rssi: signal strength in dBm
 ERROR_ACCESS_DENIED = 5                 # Windows 11 answers this when apps may not use Location (Wi-Fi details)
+# The adapter's radio is switched off (Wi-Fi turned off): a scan or a radio list answers one of these.
+ERROR_RADIO_OFF = (0x80342002, 5023)    # ERROR_NDIS_DOT11_POWER_STATE_INVALID, ERROR_INVALID_STATE
 
 
 class WlanReading(NamedTuple):
@@ -395,19 +399,46 @@ class WlanApi:
         finally:
             dll.WlanCloseHandle(handle, None)
 
+    def _channel(self, dll, handle, guid) -> int | None:
+        import ctypes
+        status, data = self._query(dll, handle, guid, OPCODE_CHANNEL_NUMBER)
+        if status != 0 or not data.value:
+            return None
+        try:
+            return int(ctypes.c_ulong.from_address(data.value).value) or None
+        finally:
+            dll.WlanFreeMemory(data)
+
     def read_channel(self) -> int | None:
         """The channel number of the connected Wi-Fi link, or None (not connected, or not told)."""
-        import ctypes
+        return self._on_interface(self._channel)
 
+    def read_details(self):
+        """(link reading, channel, the adapter's last list of radios) of the connected Wi-Fi adapter, all on one handle
+        (the page asks this every 5 s): (None, None, None) when no Wi-Fi adapter is connected. Nothing is sent."""
         def ask(dll, handle, guid):
-            status, data = self._query(dll, handle, guid, OPCODE_CHANNEL_NUMBER)
-            if status != 0 or not data.value:
-                return None
-            try:
-                return int(ctypes.c_ulong.from_address(data.value).value) or None
-            finally:
-                dll.WlanFreeMemory(data)
-        return self._on_interface(ask)
+            channel = self._channel(dll, handle, guid)
+            return self._link(dll, handle, guid), channel, (self._bss_list(dll, handle, guid) if channel else None)
+        return self._on_interface(ask) or (None, None, None)
+
+    def _bss_list(self, dll, handle, guid) -> WlanNetworks:
+        """The radios the adapter has heard (its last list): only each one's frequency and strength."""
+        import ctypes
+        entry_type, bss_list_type = _bss_structures()
+        found = ctypes.c_void_p()
+        status = dll.WlanGetNetworkBssList(handle, ctypes.byref(guid), None, DOT11_BSS_TYPE_ANY, False, None,
+                                           ctypes.byref(found))
+        if status != 0 or not found.value:
+            return WlanNetworks(status or 1)
+        try:
+            listing = ctypes.cast(found, ctypes.POINTER(bss_list_type)).contents
+            count = int(listing.dwNumberOfItems)
+            entries = ctypes.cast(ctypes.addressof(listing.wlanBssEntries),
+                                  ctypes.POINTER(entry_type * count)).contents if count else []
+            heard = tuple((int(entry.ulChCenterFrequency), int(entry.lRssi)) for entry in entries)
+        finally:
+            dll.WlanFreeMemory(found)
+        return WlanNetworks(0, heard)
 
     def networks(self, scan: bool = False, wait=None) -> WlanNetworks | None:
         """The radios the adapter has heard: its last list (``scan=False``, nothing is sent), or a fresh one (``scan``:
@@ -415,7 +446,6 @@ class WlanApi:
         Only each radio's frequency and strength are read, never its name or hardware address."""
         import ctypes
         import time
-        entry_type, bss_list_type = _bss_structures()
 
         def ask(dll, handle, guid):
             if scan:
@@ -423,20 +453,7 @@ class WlanApi:
                 if status != 0:
                     return WlanNetworks(status)
                 (wait or time.sleep)(SCAN_WAIT)
-            found = ctypes.c_void_p()
-            status = dll.WlanGetNetworkBssList(handle, ctypes.byref(guid), None, DOT11_BSS_TYPE_ANY, False, None,
-                                               ctypes.byref(found))
-            if status != 0 or not found.value:
-                return WlanNetworks(status or 1)
-            try:
-                listing = ctypes.cast(found, ctypes.POINTER(bss_list_type)).contents
-                count = int(listing.dwNumberOfItems)
-                entries = ctypes.cast(ctypes.addressof(listing.wlanBssEntries),
-                                      ctypes.POINTER(entry_type * count)).contents if count else []
-                heard = tuple((int(entry.ulChCenterFrequency), int(entry.lRssi)) for entry in entries)
-            finally:
-                dll.WlanFreeMemory(found)
-            return WlanNetworks(0, heard)
+            return self._bss_list(dll, handle, guid)
         return self._on_interface(ask, any_state=scan)
 
 
@@ -472,7 +489,7 @@ def _bss_structures():
 
 def networks_from_answer(answer: WlanNetworks | None):
     """A ``WlanApi.networks`` answer → a tuple of WifiNetwork, or Unavailable with the reason."""
-    if answer is None:
+    if answer is None or answer.status in ERROR_RADIO_OFF:          # no adapter, or its radio is switched off
         return Unavailable(NO_WIFI)
     if answer.status == ERROR_ACCESS_DENIED:
         return Unavailable(WIFI_LOCATION)
@@ -506,7 +523,7 @@ def wifi_scan_marked(networks, details) -> tuple:
 
 def wifi_from_reading(reading: WlanReading | None):
     """A WlanApi reading → WifiLink, or Unavailable with the reason."""
-    if reading is None:
+    if reading is None or reading.status in ERROR_RADIO_OFF:
         return Unavailable(NO_WIFI)
     if reading.status == ERROR_ACCESS_DENIED:
         return Unavailable(WIFI_LOCATION)
@@ -661,14 +678,16 @@ class WindowsPlatform(BasePlatform):
 
     neighbour_table = None          # a NeighbourTable, made on first use; tests put a fake with ``read()`` here
 
-    def neighbours(self):
+    confirms_neighbours = True              # the table's state says which entries were just confirmed
+
+    def neighbours(self, answered: bool = False):
         if self.neighbour_table is None:
             self.neighbour_table = NeighbourTable()
         try:
             rows = self.neighbour_table.read()
         except (OSError, AttributeError):
             return Unavailable(NOT_SUPPORTED)
-        return neighbours_from_rows(rows)
+        return neighbours_from_rows(rows, answered)
 
     # ----- M7 Wi-Fi: channel, band and nearby radios -----
 
@@ -676,16 +695,17 @@ class WindowsPlatform(BasePlatform):
         """The Wi-Fi link with its channel and band (a WifiDetails), or Unavailable like ``wifi_link``. The band comes
         from the adapter's last list of radios heard (no new scan): the radio on our channel closest in strength;
         without one it is guessed from the channel number."""
-        link = self.wifi_link()
+        try:
+            reading, channel, cached = self.wlan.read_details()       # one handle for the whole reading
+        except (OSError, AttributeError):       # a library without the channel / list functions: the link alone
+            link = self.wifi_link()
+            return link if isinstance(link, Unavailable) else WifiDetails(link)
+        link = wifi_from_reading(reading)
         if isinstance(link, Unavailable):
             return link
-        try:
-            channel = self.wlan.read_channel()
-            heard = networks_from_answer(self.wlan.networks(scan=False)) if channel else ()
-        except (OSError, AttributeError):
-            return WifiDetails(link)
+        heard = networks_from_answer(cached) if channel and cached is not None else ()
         ours = _closest(heard, channel, link.rssi) if channel and not isinstance(heard, Unavailable) else None
-        return WifiDetails(link, channel, ours.band if ours else band_guess(channel))
+        return WifiDetails(link, channel or None, ours.band if ours else band_guess(channel))
 
     def wifi_scan(self):
         """One scan for nearby Wi-Fi radios (only when the owner asks: it takes about 4 s), as a tuple of WifiNetwork
@@ -699,10 +719,131 @@ class WindowsPlatform(BasePlatform):
             return found
         return wifi_scan_marked(found, self.wifi_details())
 
+    # ----- M9 Storage: show a file or folder in Explorer -----
+
+    def reveal_command(self, path: str):
+        """``explorer /select,<path>``: opens the folder with the item selected. Explorer's own exit code is not
+        meaningful (it is 1 even when it worked), so nothing waits for it."""
+        root = self.env.get('SystemRoot') or r'C:\Windows'
+        program = Path(root) / 'explorer.exe'
+        return [str(program) if program.is_file() else 'explorer', '/select,', str(Path(path))]
+
+    # ----- M9 Startup apps -----
+    registry = None             # reads the registry (tests give a fake one: read(hive, path, view) → [(name, value)])
+    publisher_reader = None     # path → the company named in the program's version information ('' when none)
+
+    def startup_items(self):
+        """Run and RunOnce keys (this person's, and all users' in both the 64- and 32-bit views), the two Startup
+        folders and the scheduled tasks that start at sign-in or with the computer; on or off as Task Manager records
+        it (StartupApproved). Services that start by themselves are only counted. Nothing needs admin rights."""
+        from . import startup
+        reader = self.registry or Registry()
+        hidden, items = [], []
+
+        def read(hive, path, view=0):
+            try:
+                return reader.read(hive, path, view)
+            except FileNotFoundError:
+                return []
+            except PermissionError:
+                hidden.append(Unavailable(NEEDS_ADMIN))
+                return []
+            except OSError:
+                hidden.append(Unavailable(NOT_SUPPORTED))
+                return []
+
+        turned_off = {}
+        for key in ('Run', 'Run32', 'StartupFolder'):
+            off = set()
+            for hive in ('HKCU', 'HKLM'):
+                for name, data in read(hive, STARTUP_APPROVED + key, 64 if hive == 'HKLM' else 0):
+                    if startup.disabled_by_approval(data):
+                        off.add(name.lower())
+            turned_off[key] = off
+
+        for hive, view, path, approval, kind in (
+                ('HKCU', 0, RUN_KEY, 'Run', START_SIGN_IN), ('HKCU', 0, RUN_ONCE_KEY, None, START_ONCE),
+                ('HKLM', 64, RUN_KEY, 'Run', START_ANY_SIGN_IN), ('HKLM', 32, RUN_KEY, 'Run32', START_ANY_SIGN_IN),
+                ('HKLM', 64, RUN_ONCE_KEY, None, START_ONCE), ('HKLM', 32, RUN_ONCE_KEY, None, START_ONCE)):
+            for name, value in read(hive, path, view):
+                if not isinstance(value, str) or not value.strip():
+                    continue
+                program = startup.expand(startup.command_program(value), self.env)
+                enabled = name.lower() not in turned_off[approval] if approval else True
+                items.append(StartupItem(name, program, kind, enabled, self._publisher(program),
+                                         value.strip() if value.strip() != program else ''))
+
+        for folder, kind in ((self.env.get('APPDATA'), START_SIGN_IN), (self.env.get('ProgramData'), START_ANY_SIGN_IN)):
+            if not folder:
+                continue
+            try:
+                files = sorted(p for p in (Path(folder) / STARTUP_FOLDER).iterdir()
+                               if p.is_file() and p.name.lower() != 'desktop.ini')
+            except FileNotFoundError:
+                continue
+            except PermissionError:
+                hidden.append(Unavailable(NEEDS_ADMIN))
+                continue
+            except OSError:
+                hidden.append(Unavailable(NOT_SUPPORTED))
+                continue
+            for file in files:
+                target = ''
+                if file.suffix.lower() == '.lnk':
+                    try:
+                        target = startup.shortcut_target(file.read_bytes())
+                    except OSError:
+                        pass
+                items.append(StartupItem(file.stem, target or str(file), kind,
+                                         file.name.lower() not in turned_off['StartupFolder'],
+                                         self._publisher(target)))
+
+        tasks = self._scheduled_tasks()
+        if tasks is None:
+            hidden.append(Unavailable(STARTUP_TASKS))
+        else:
+            items.extend(replace(task, publisher=self._publisher(task.program)) for task in tasks)
+        return StartupList(tuple(items), tuple({h.reason: h for h in hidden}.values()), self._automatic_services())
+
+    def _scheduled_tasks(self):
+        """The sign-in and start-up tasks (``schtasks /query /xml``), or None when the list could not be read."""
+        from . import startup
+        try:
+            result = self.runner(['schtasks', '/query', '/xml', 'ONE'], timeout=20)
+        except ProgramProblem:
+            return None
+        if result.code != 0 or not result.out.strip():
+            return None
+        return startup.tasks_from_xml(result.out)
+
+    def _automatic_services(self):
+        """How many Windows services start by themselves (a count only; a few services refuse a normal user and are not
+        counted), None when Windows will not list them at all."""
+        errors = (AttributeError, OSError, NotImplementedError, getattr(self.ps, 'AccessDenied', OSError))
+        count = 0
+        try:
+            for service in self.ps.win_service_iter():
+                try:
+                    count += service.start_type() == 'automatic'
+                except errors:
+                    continue
+        except errors:
+            return None
+        return count
+
+    def _publisher(self, program: str) -> str:
+        if not program:
+            return ''
+        try:
+            return (self.publisher_reader or company_of)(program) or ''
+        except (OSError, ValueError):
+            return ''
+
 
 # ----- M7 Home devices: the neighbour table (IP Helper's GetIpNetTable2, numbers only: no text, no language) -----
 AF_INET = 2
 NL_UNREACHABLE, NL_INCOMPLETE = 0, 1        # NL_NEIGHBOR_STATE values that mean "nobody answered (yet)"
+NL_REACHABLE, NL_PERMANENT = 5, 6           # confirmed just now (or fixed). Probe 2 / Delay 3 / Stale 4: an older entry
 
 
 def _neighbour_row_type():
@@ -748,13 +889,78 @@ class NeighbourTable:
             dll.FreeMibTable(table)
 
 
-def neighbours_from_rows(rows) -> list[Neighbour]:
+def neighbours_from_rows(rows, answered: bool = False) -> list[Neighbour]:
     """The entries of a device that answered: a state other than unreachable / incomplete and a real hardware
-    address (broadcast and multicast entries left out)."""
+    address (broadcast and multicast entries left out). ``answered``: only entries confirmed just now (reachable or
+    permanent), so a device that left and is still being re-checked (stale / delay / probe) is left out."""
     found = []
     for address, raw, state in rows:
         hardware = hardware_text(raw)
         if state in (NL_UNREACHABLE, NL_INCOMPLETE) or not unicast_hardware(hardware):
             continue
+        if answered and state not in (NL_REACHABLE, NL_PERMANENT):
+            continue
         found.append(Neighbour(address, hardware))
     return found
+
+
+# ----- M9 Startup apps: the registry and the company named in a program's version information -----
+RUN_KEY = r'Software\Microsoft\Windows\CurrentVersion\Run'
+RUN_ONCE_KEY = r'Software\Microsoft\Windows\CurrentVersion\RunOnce'
+STARTUP_APPROVED = 'Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\'    # + Run / Run32 / StartupFolder
+STARTUP_FOLDER = r'Microsoft\Windows\Start Menu\Programs\Startup'       # under %APPDATA% and under %ProgramData%
+
+
+class Registry:
+    """Reads the values of one registry key (read access only): ``read('HKCU' | 'HKLM', path, view)`` → [(name, data)];
+    view 64 / 32 = the 64- or 32-bit view of the registry, 0 = the program's own. A missing key raises
+    FileNotFoundError, a refused one PermissionError."""
+
+    def read(self, hive: str, path: str, view: int = 0):
+        import winreg
+        root = {'HKCU': winreg.HKEY_CURRENT_USER, 'HKLM': winreg.HKEY_LOCAL_MACHINE}[hive]
+        access = winreg.KEY_READ | {0: 0, 64: winreg.KEY_WOW64_64KEY, 32: winreg.KEY_WOW64_32KEY}[view]
+        values = []
+        with winreg.OpenKey(root, path, 0, access) as key:
+            number = 0
+            while True:
+                try:
+                    name, data, _ = winreg.EnumValue(key, number)
+                except OSError:                                  # no more values
+                    return values
+                values.append((name, data))
+                number += 1
+
+
+def company_of(path: str) -> str:
+    """The company named in a program's version information (``CompanyName``), '' when the file has none or is not
+    there. Read with Windows' own version library; the file is only read."""
+    import ctypes
+    from ctypes import wintypes
+    version = ctypes.WinDLL('version', use_last_error=True)
+    version.GetFileVersionInfoSizeW.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(wintypes.DWORD)]
+    version.GetFileVersionInfoSizeW.restype = wintypes.DWORD
+    version.GetFileVersionInfoW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p]
+    version.GetFileVersionInfoW.restype = wintypes.BOOL
+    version.VerQueryValueW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_void_p),
+                                       ctypes.POINTER(wintypes.UINT)]
+    version.VerQueryValueW.restype = wintypes.BOOL
+    if not path or not Path(path).is_file():
+        return ''
+    size = version.GetFileVersionInfoSizeW(path, None)
+    if not size:
+        return ''
+    data = ctypes.create_string_buffer(size)
+    if not version.GetFileVersionInfoW(path, 0, size, data):
+        return ''
+    pointer, length = ctypes.c_void_p(), wintypes.UINT()
+    languages = []
+    if version.VerQueryValueW(data, '\\VarFileInfo\\Translation', ctypes.byref(pointer), ctypes.byref(length)):
+        raw = ctypes.string_at(pointer, length.value)
+        languages = [f'{int.from_bytes(raw[i:i + 2], "little"):04x}{int.from_bytes(raw[i + 2:i + 4], "little"):04x}'
+                     for i in range(0, len(raw) - 3, 4)]
+    for language in languages + ['040904b0', '040904e4']:
+        if version.VerQueryValueW(data, f'\\StringFileInfo\\{language}\\CompanyName', ctypes.byref(pointer),
+                                  ctypes.byref(length)) and length.value:
+            return ctypes.wstring_at(pointer.value, length.value).strip('\x00 ')
+    return ''

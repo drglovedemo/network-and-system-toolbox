@@ -12,14 +12,17 @@ import os
 import random
 import shutil
 import socket
+import subprocess
+import threading
 import time
 from pathlib import Path
 
 from .. import paths
 from . import (CONN_CLOSING, CONN_CONNECTED, CONN_CONNECTING, CONN_LISTENING, CONN_OPEN, CONNECTION_UNKNOWN, NEEDS_ADMIN,
-               NO_DNS, NO_PING, NOT_SUPPORTED, PING_UNREACHABLE, Connection, ConnectionList, DiskInfo, MemoryInfo,
+               NO_DNS, NO_PING, NOT_FOUND, NOT_SUPPORTED, PING_UNREACHABLE, Connection, ConnectionList, DiskInfo, MemoryInfo,
                NetTotals, PingResult, Unavailable, icmp, process)
 from . import NO_HOME_NETWORK, HomeNetwork          # M7 Home devices
+from . import BackgroundList, BackgroundProgram     # M9 Startup apps
 
 _STATES = {'LISTEN': CONN_LISTENING, 'ESTABLISHED': CONN_CONNECTED, 'SYN_SENT': CONN_CONNECTING,
            'SYN_RECV': CONN_CONNECTING, 'NONE': CONN_OPEN}          # psutil's words; anything else is on its way out
@@ -370,9 +373,12 @@ class BasePlatform:
         """What a refused hello means on this system (the Mac says LOCAL_NETWORK for some errors)."""
         return False
 
-    def neighbours(self):
+    confirms_neighbours = False             # True where neighbours(answered=True) can leave out devices that left
+
+    def neighbours(self, answered: bool = False):
         """The devices this computer has recently met on its networks (its neighbour / ARP table), as a list of
-        Neighbour with a real (unicast) hardware address; or Unavailable (NOT_SUPPORTED). Only read: nothing is sent."""
+        Neighbour with a real (unicast) hardware address; or Unavailable (NOT_SUPPORTED). Only read: nothing is sent.
+        ``answered`` (only where ``confirms_neighbours``): only entries the computer has just confirmed."""
         return Unavailable(NOT_SUPPORTED)
 
     def host_name(self, address: str) -> str:
@@ -383,6 +389,86 @@ class BasePlatform:
         except (OSError, UnicodeError, ValueError, IndexError):
             return ''
         return '' if not name or name == address else name.rstrip('.')
+
+    # ----- M9 Storage: show a file or folder in the computer's file manager -----
+
+    def reveal(self, path):
+        """Ask the file manager (Explorer, Finder) to show ``path`` selected in its folder. Returns None once it was
+        asked, else Unavailable: NOT_FOUND (not a full path, or it is gone), NOT_SUPPORTED (this computer has no way to
+        do it, or the file manager could not be started). The one thing the storage explorer ever does besides reading
+        sizes: nothing is opened, changed or moved. Fire and forget: nothing waits for the file manager to close."""
+        target = str(path)
+        if not os.path.isabs(target) or not os.path.lexists(target):
+            return Unavailable(NOT_FOUND)
+        command = self.reveal_command(target)
+        if command is None:
+            return Unavailable(NOT_SUPPORTED)
+        try:
+            (getattr(self, 'detached', None) or start_detached)(command)
+        except OSError:
+            return Unavailable(NOT_SUPPORTED)
+        return None
+
+    def reveal_command(self, path: str):
+        """The command line that makes the file manager show ``path`` (a full, existing path), or None when this
+        computer has none. Windows and Mac override this."""
+        return None
+
+    def same_drive_devices(self, path: str) -> frozenset:
+        """Device numbers (``st_dev``) that count as the same drive as ``path`` besides ``path``'s own, for a scan that
+        stays on one drive. None by default; the Mac adds the Data volume when the startup volume is scanned."""
+        return frozenset()
+
+    def duplicate_paths(self, path: str) -> frozenset:
+        """Full paths a scan of ``path`` must not enter because their content is already reached another way (so
+        nothing is counted twice). None by default."""
+        return frozenset()
+
+    # ----- M9 Startup apps -----
+
+    def startup_items(self):
+        """What the computer starts by itself, as a StartupList (read only; never needs admin rights; what a normal user
+        cannot read is named in ``hidden``), or Unavailable (NOT_SUPPORTED) on a computer that cannot say."""
+        return Unavailable(NOT_SUPPORTED)
+
+    def background_programs(self, wait: float = 0.6):
+        """Every running program (process) with its processor use and memory, as a BackgroundList, or Unavailable
+        (NOT_SUPPORTED). The processor use is measured over ``wait`` seconds: call it from a background thread. A program
+        that refuses is counted in ``hidden``, one that ends meanwhile is left out."""
+        ps = self.ps
+        try:
+            programs = list(ps.process_iter(['name']))
+        except (OSError, NotImplementedError):
+            return Unavailable(NOT_SUPPORTED)
+        started = []
+        for program in programs:
+            try:
+                program.cpu_percent(None)                              # the first call only sets the starting point
+                started.append(program)
+            except (ps.NoSuchProcess, ps.ZombieProcess):
+                continue
+            except ps.AccessDenied:
+                started.append(program)
+        if wait > 0:
+            time.sleep(wait)
+        cores, hidden, found = self.cpu_count(), False, []
+        for program in started:
+            try:
+                memory = int(program.memory_info().rss)
+            except (ps.NoSuchProcess, ps.ZombieProcess):
+                continue
+            except ps.AccessDenied:
+                memory = None
+            try:
+                cpu = float(program.cpu_percent(None)) / cores
+            except (ps.NoSuchProcess, ps.ZombieProcess):
+                continue
+            except ps.AccessDenied:
+                cpu = None
+            hidden = hidden or memory is None or cpu is None
+            name = (program.info or {}).get('name') or ''
+            found.append(BackgroundProgram(name, program.pid, cpu, memory))
+        return BackgroundList(tuple(found), Unavailable(NEEDS_ADMIN) if hidden else None)
 
 
 # ----- M7 Home devices: hardware addresses -----
@@ -407,3 +493,12 @@ def unicast_hardware(text: str) -> bool:
     if not text or text == '00:00:00:00:00:00':
         return False
     return not int(text[:2], 16) & 1
+
+
+def start_detached(args) -> None:
+    """Start a program and leave it: no shell, no console window, the output thrown away, nobody waits for it (only
+    a small thread collects its exit so no zombie is left). Raises OSError when it can't start."""
+    extra = ({'creationflags': subprocess.CREATE_NO_WINDOW} if os.name == 'nt' else {'start_new_session': True})
+    child = subprocess.Popen([str(a) for a in args], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, **extra)
+    threading.Thread(target=child.wait, name='file manager', daemon=True).start()
