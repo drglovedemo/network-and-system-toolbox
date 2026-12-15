@@ -227,3 +227,10 @@ class MacPlatform(BasePlatform):
             return Unavailable(MAC_GPU)
         found = parse_ioreg(result.out) if result.code == 0 else []
         return found or Unavailable(MAC_GPU)
+
+    # ----- M9 Storage: show a file or folder in Finder -----
+
+    def reveal_command(self, path: str):
+        """``open -R <path>``: Finder opens the folder with the item selected."""
+        program = self.find_program('open') or Path('/usr/bin/open')
+        return [str(program), '-R', path]
