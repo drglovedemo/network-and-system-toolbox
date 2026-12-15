@@ -21,6 +21,8 @@ from .common import BasePlatform
 from ..errors import ProgramProblem
 from . import Neighbour                                                  # M7 Home devices
 from .common import hardware_text, unicast_hardware                     # M7 Home devices
+from . import (NEEDS_ADMIN, START_ANY_SIGN_IN, START_ONCE, START_SIGN_IN, STARTUP_TASKS,       # M9 Startup apps
+               StartupItem, StartupList)
 
 NVIDIA_QUERY = ['--query-gpu=name,utilization.gpu,temperature.gpu,memory.used,memory.total',
                 '--format=csv,noheader,nounits']
@@ -708,6 +710,117 @@ class WindowsPlatform(BasePlatform):
         program = Path(root) / 'explorer.exe'
         return [str(program) if program.is_file() else 'explorer', '/select,', str(Path(path))]
 
+    # ----- M9 Startup apps -----
+    registry = None             # reads the registry (tests give a fake one: read(hive, path, view) → [(name, value)])
+    publisher_reader = None     # path → the company named in the program's version information ('' when none)
+
+    def startup_items(self):
+        """Run and RunOnce keys (this person's, and all users' in both the 64- and 32-bit views), the two Startup
+        folders and the scheduled tasks that start at sign-in or with the computer; on or off as Task Manager records
+        it (StartupApproved). Services that start by themselves are only counted. Nothing needs admin rights."""
+        from . import startup
+        reader = self.registry or Registry()
+        hidden, items = [], []
+
+        def read(hive, path, view=0):
+            try:
+                return reader.read(hive, path, view)
+            except FileNotFoundError:
+                return []
+            except PermissionError:
+                hidden.append(Unavailable(NEEDS_ADMIN))
+                return []
+            except OSError:
+                hidden.append(Unavailable(NOT_SUPPORTED))
+                return []
+
+        turned_off = {}
+        for key in ('Run', 'Run32', 'StartupFolder'):
+            off = set()
+            for hive in ('HKCU', 'HKLM'):
+                for name, data in read(hive, STARTUP_APPROVED + key, 64 if hive == 'HKLM' else 0):
+                    if startup.disabled_by_approval(data):
+                        off.add(name.lower())
+            turned_off[key] = off
+
+        for hive, view, path, approval, kind in (
+                ('HKCU', 0, RUN_KEY, 'Run', START_SIGN_IN), ('HKCU', 0, RUN_ONCE_KEY, None, START_ONCE),
+                ('HKLM', 64, RUN_KEY, 'Run', START_ANY_SIGN_IN), ('HKLM', 32, RUN_KEY, 'Run32', START_ANY_SIGN_IN),
+                ('HKLM', 64, RUN_ONCE_KEY, None, START_ONCE), ('HKLM', 32, RUN_ONCE_KEY, None, START_ONCE)):
+            for name, value in read(hive, path, view):
+                if not isinstance(value, str) or not value.strip():
+                    continue
+                program = startup.expand(startup.command_program(value), self.env)
+                enabled = name.lower() not in turned_off[approval] if approval else True
+                items.append(StartupItem(name, program, kind, enabled, self._publisher(program),
+                                         value.strip() if value.strip() != program else ''))
+
+        for folder, kind in ((self.env.get('APPDATA'), START_SIGN_IN), (self.env.get('ProgramData'), START_ANY_SIGN_IN)):
+            if not folder:
+                continue
+            try:
+                files = sorted(p for p in (Path(folder) / STARTUP_FOLDER).iterdir()
+                               if p.is_file() and p.name.lower() != 'desktop.ini')
+            except FileNotFoundError:
+                continue
+            except PermissionError:
+                hidden.append(Unavailable(NEEDS_ADMIN))
+                continue
+            except OSError:
+                hidden.append(Unavailable(NOT_SUPPORTED))
+                continue
+            for file in files:
+                target = ''
+                if file.suffix.lower() == '.lnk':
+                    try:
+                        target = startup.shortcut_target(file.read_bytes())
+                    except OSError:
+                        pass
+                items.append(StartupItem(file.stem, target or str(file), kind,
+                                         file.name.lower() not in turned_off['StartupFolder'],
+                                         self._publisher(target)))
+
+        tasks = self._scheduled_tasks()
+        if tasks is None:
+            hidden.append(Unavailable(STARTUP_TASKS))
+        else:
+            items.extend(replace(task, publisher=self._publisher(task.program)) for task in tasks)
+        return StartupList(tuple(items), tuple({h.reason: h for h in hidden}.values()), self._automatic_services())
+
+    def _scheduled_tasks(self):
+        """The sign-in and start-up tasks (``schtasks /query /xml``), or None when the list could not be read."""
+        from . import startup
+        try:
+            result = self.runner(['schtasks', '/query', '/xml', 'ONE'], timeout=20)
+        except ProgramProblem:
+            return None
+        if result.code != 0 or not result.out.strip():
+            return None
+        return startup.tasks_from_xml(result.out)
+
+    def _automatic_services(self):
+        """How many Windows services start by themselves (a count only; a few services refuse a normal user and are not
+        counted), None when Windows will not list them at all."""
+        errors = (AttributeError, OSError, NotImplementedError, getattr(self.ps, 'AccessDenied', OSError))
+        count = 0
+        try:
+            for service in self.ps.win_service_iter():
+                try:
+                    count += service.start_type() == 'automatic'
+                except errors:
+                    continue
+        except errors:
+            return None
+        return count
+
+    def _publisher(self, program: str) -> str:
+        if not program:
+            return ''
+        try:
+            return (self.publisher_reader or company_of)(program) or ''
+        except (OSError, ValueError):
+            return ''
+
 
 # ----- M7 Home devices: the neighbour table (IP Helper's GetIpNetTable2, numbers only: no text, no language) -----
 AF_INET = 2
@@ -767,3 +880,65 @@ def neighbours_from_rows(rows) -> list[Neighbour]:
             continue
         found.append(Neighbour(address, hardware))
     return found
+
+
+# ----- M9 Startup apps: the registry and the company named in a program's version information -----
+RUN_KEY = r'Software\Microsoft\Windows\CurrentVersion\Run'
+RUN_ONCE_KEY = r'Software\Microsoft\Windows\CurrentVersion\RunOnce'
+STARTUP_APPROVED = 'Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\'    # + Run / Run32 / StartupFolder
+STARTUP_FOLDER = r'Microsoft\Windows\Start Menu\Programs\Startup'       # under %APPDATA% and under %ProgramData%
+
+
+class Registry:
+    """Reads the values of one registry key (read access only): ``read('HKCU' | 'HKLM', path, view)`` → [(name, data)];
+    view 64 / 32 = the 64- or 32-bit view of the registry, 0 = the program's own. A missing key raises
+    FileNotFoundError, a refused one PermissionError."""
+
+    def read(self, hive: str, path: str, view: int = 0):
+        import winreg
+        root = {'HKCU': winreg.HKEY_CURRENT_USER, 'HKLM': winreg.HKEY_LOCAL_MACHINE}[hive]
+        access = winreg.KEY_READ | {0: 0, 64: winreg.KEY_WOW64_64KEY, 32: winreg.KEY_WOW64_32KEY}[view]
+        values = []
+        with winreg.OpenKey(root, path, 0, access) as key:
+            number = 0
+            while True:
+                try:
+                    name, data, _ = winreg.EnumValue(key, number)
+                except OSError:                                  # no more values
+                    return values
+                values.append((name, data))
+                number += 1
+
+
+def company_of(path: str) -> str:
+    """The company named in a program's version information (``CompanyName``), '' when the file has none or is not
+    there. Read with Windows' own version library; the file is only read."""
+    import ctypes
+    from ctypes import wintypes
+    version = ctypes.WinDLL('version', use_last_error=True)
+    version.GetFileVersionInfoSizeW.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(wintypes.DWORD)]
+    version.GetFileVersionInfoSizeW.restype = wintypes.DWORD
+    version.GetFileVersionInfoW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p]
+    version.GetFileVersionInfoW.restype = wintypes.BOOL
+    version.VerQueryValueW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_void_p),
+                                       ctypes.POINTER(wintypes.UINT)]
+    version.VerQueryValueW.restype = wintypes.BOOL
+    if not path or not Path(path).is_file():
+        return ''
+    size = version.GetFileVersionInfoSizeW(path, None)
+    if not size:
+        return ''
+    data = ctypes.create_string_buffer(size)
+    if not version.GetFileVersionInfoW(path, 0, size, data):
+        return ''
+    pointer, length = ctypes.c_void_p(), wintypes.UINT()
+    languages = []
+    if version.VerQueryValueW(data, '\\VarFileInfo\\Translation', ctypes.byref(pointer), ctypes.byref(length)):
+        raw = ctypes.string_at(pointer, length.value)
+        languages = [f'{int.from_bytes(raw[i:i + 2], "little"):04x}{int.from_bytes(raw[i + 2:i + 4], "little"):04x}'
+                     for i in range(0, len(raw) - 3, 4)]
+    for language in languages + ['040904b0', '040904e4']:
+        if version.VerQueryValueW(data, f'\\StringFileInfo\\{language}\\CompanyName', ctypes.byref(pointer),
+                                  ctypes.byref(length)) and length.value:
+            return ctypes.wstring_at(pointer.value, length.value).strip('\x00 ')
+    return ''

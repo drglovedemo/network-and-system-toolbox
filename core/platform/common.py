@@ -22,6 +22,7 @@ from . import (CONN_CLOSING, CONN_CONNECTED, CONN_CONNECTING, CONN_LISTENING, CO
                NO_DNS, NO_PING, NOT_FOUND, NOT_SUPPORTED, PING_UNREACHABLE, Connection, ConnectionList, DiskInfo, MemoryInfo,
                NetTotals, PingResult, Unavailable, icmp, process)
 from . import NO_HOME_NETWORK, HomeNetwork          # M7 Home devices
+from . import BackgroundList, BackgroundProgram     # M9 Startup apps
 
 _STATES = {'LISTEN': CONN_LISTENING, 'ESTABLISHED': CONN_CONNECTED, 'SYN_SENT': CONN_CONNECTING,
            'SYN_RECV': CONN_CONNECTING, 'NONE': CONN_OPEN}          # psutil's words; anything else is on its way out
@@ -419,6 +420,52 @@ class BasePlatform:
         """Full paths a scan of ``path`` must not enter because their content is already reached another way (so
         nothing is counted twice). None by default."""
         return frozenset()
+
+    # ----- M9 Startup apps -----
+
+    def startup_items(self):
+        """What the computer starts by itself, as a StartupList (read only; never needs admin rights; what a normal user
+        cannot read is named in ``hidden``), or Unavailable (NOT_SUPPORTED) on a computer that cannot say."""
+        return Unavailable(NOT_SUPPORTED)
+
+    def background_programs(self, wait: float = 0.6):
+        """Every running program (process) with its processor use and memory, as a BackgroundList, or Unavailable
+        (NOT_SUPPORTED). The processor use is measured over ``wait`` seconds: call it from a background thread. A program
+        that refuses is counted in ``hidden``, one that ends meanwhile is left out."""
+        ps = self.ps
+        try:
+            programs = list(ps.process_iter(['name']))
+        except (OSError, NotImplementedError):
+            return Unavailable(NOT_SUPPORTED)
+        started = []
+        for program in programs:
+            try:
+                program.cpu_percent(None)                              # the first call only sets the starting point
+                started.append(program)
+            except (ps.NoSuchProcess, ps.ZombieProcess):
+                continue
+            except ps.AccessDenied:
+                started.append(program)
+        if wait > 0:
+            time.sleep(wait)
+        cores, hidden, found = self.cpu_count(), False, []
+        for program in started:
+            try:
+                memory = int(program.memory_info().rss)
+            except (ps.NoSuchProcess, ps.ZombieProcess):
+                continue
+            except ps.AccessDenied:
+                memory = None
+            try:
+                cpu = float(program.cpu_percent(None)) / cores
+            except (ps.NoSuchProcess, ps.ZombieProcess):
+                continue
+            except ps.AccessDenied:
+                cpu = None
+            hidden = hidden or memory is None or cpu is None
+            name = (program.info or {}).get('name') or ''
+            found.append(BackgroundProgram(name, program.pid, cpu, memory))
+        return BackgroundList(tuple(found), Unavailable(NEEDS_ADMIN) if hidden else None)
 
 
 # ----- M7 Home devices: hardware addresses -----
