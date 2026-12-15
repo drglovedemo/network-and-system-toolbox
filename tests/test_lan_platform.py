@@ -156,6 +156,15 @@ def test_windows_rows_keep_only_devices_that_answered():
                                           Neighbour('10.0.0.9', '02:00:5e:00:53:09')]
 
 
+def test_windows_rows_answered_keeps_only_entries_confirmed_just_now():
+    # stale (4) and probing (2) entries may be devices that left: the re-check after the hellos leaves them out
+    assert neighbours_from_rows(ROWS, answered=True) == [Neighbour('192.168.0.1', '00:00:5e:00:53:01')]
+    system = WindowsPlatform(ps=Ps({}))
+    system.neighbour_table = types.SimpleNamespace(read=lambda: ROWS)
+    assert system.confirms_neighbours and system.neighbours(answered=True) == [Neighbour('192.168.0.1',
+                                                                                          '00:00:5e:00:53:01')]
+
+
 def test_windows_reads_the_table_through_its_reader_and_survives_a_failure():
     system = WindowsPlatform(ps=Ps({}))
     system.neighbour_table = types.SimpleNamespace(read=lambda: ROWS[:1])

@@ -30,6 +30,7 @@ class WifiPage(QWidget):
         self.job = None
         self.details = None                 # the latest link reading (None until the first one)
         self.scanned = None                 # the last scan (None until Scan is clicked)
+        self.scan_key = None                # (channel, band) the scan was made on (logic.link_key)
         self.snapshot: logic.Snapshot | None = None
         self._row_widgets: dict[str, tuple] = {}
 
@@ -61,9 +62,11 @@ class WifiPage(QWidget):
         outer.addLayout(head)
         self.advice = label(role='dim', wrap=True, selectable=True)
         outer.addWidget(self.advice)
-        self.problem = label(role='error', wrap=True, selectable=True)
+        self.problem = label(role='error', wrap=True, selectable=True)          # the 5-s reading failed
         outer.addWidget(self.problem)
-        for widget in (self.status, self.verdict, self.advice, self.problem):
+        self.scan_problem = label(role='error', wrap=True, selectable=True)     # the scan failed (stays until the next)
+        outer.addWidget(self.scan_problem)
+        for widget in (self.status, self.verdict, self.advice, self.problem, self.scan_problem):
             widget.hide()
         outer.addWidget(line())
 
@@ -133,11 +136,12 @@ class WifiPage(QWidget):
     def start_scan(self):
         if self.job is not None and self.job.active:
             return
-        self.problem.hide()
+        self.scan_problem.hide()
         self._busy(True)
         self.job = self.ctx.jobs.submit(texts.SCANNING, TOOL, lambda job: logic.scan(self.ctx.platform), start=False)
         self.job.finished.connect(self._scanned)
-        self.job.failed.connect(lambda message: self.show_problem(texts.SCAN_FAILED.format(detail=message)))
+        self.job.failed.connect(lambda message: self.show_problem(texts.SCAN_FAILED.format(detail=message),
+                                                                  self.scan_problem))
         self.job.start()
 
     def _busy(self, busy: bool):
@@ -151,17 +155,23 @@ class WifiPage(QWidget):
         self._busy(False)
         if self.job is not None and self.job.state == DONE and result is not None:
             self.scanned = result
+            self.scan_key = logic.link_key(result, self.details)
             self._show()
 
     def apply_reading(self, details):
-        self.problem.hide()
+        self.problem.hide()                 # only a reading problem: a scan problem stays until the next scan
         self.details = details
+        if self.scanned is not None and logic.scan_outdated(self.scan_key, details):
+            self.scanned = self.scan_key = None     # the link moved to another channel or band: the scan no longer fits
+            self.message.setText(texts.SCAN_OUTDATED)
         self._show()
 
-    def show_problem(self, message: str):
-        self._busy(False)
-        self.problem.setText(message)
-        self.problem.show()
+    def show_problem(self, message: str, where=None):
+        where = where if where is not None else self.problem
+        if where is self.scan_problem:
+            self._busy(False)
+        where.setText(message)
+        where.show()
 
     def _show(self):
         if self.details is None:
@@ -217,7 +227,7 @@ class WifiPage(QWidget):
         self.table.setVisible(bool(channels))
         self.table.setRowCount(len(channels))
         for number, row in enumerate(channels):
-            note = texts.YOUR_CHANNEL if row.yours else (texts.OVERLAPS_YOURS if row.overlaps else '')
+            note = logic.channel_note(row)
             cells = (texts.BAND.format(band=row.band), row.channel, row.others, logic.strength_words(row.strongest), note)
             for column, value in enumerate(cells):
                 item = QTableWidgetItem()

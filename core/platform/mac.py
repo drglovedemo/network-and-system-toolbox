@@ -349,8 +349,9 @@ class MacPlatform(BasePlatform):
             return Unavailable(LOCAL_NETWORK)
         return False
 
-    def neighbours(self):
-        """``arp -an``: numbers only (-n: no names looked up), the same in every language."""
+    def neighbours(self, answered: bool = False):
+        """``arp -an``: numbers only (-n: no names looked up), the same in every language. ``arp`` does not say
+        whether an entry was confirmed (``confirms_neighbours`` is False): entries stay up to about 20 minutes."""
         program = self.find_program('arp')
         if program is None:
             return Unavailable(NOT_SUPPORTED)
