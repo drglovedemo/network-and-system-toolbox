@@ -1,43 +1,33 @@
-"""The Overview page: the verdict large at the top left, then one row per part (name, value, bar, status). The numbers
-come from ``logic.Sampler`` once a second on a background thread (``core.jobs.Ticker``); this page only shows them.
-Sampling runs only while the page is visible.
+"""The Overview page: the verdict large at the top left, then the report table (one row per part: status, check,
+result, healthy range, and where the reading sits on its range strip), and the Limited note when some part can't be
+read. The numbers come from ``logic.Sampler`` once a second on a background thread (``core.jobs.Ticker``); this page
+only shows them. Sampling runs only while the page is visible.
+
+Colours come only from the style sheet and the shared widgets (nothing here keeps one), so a light/dark switch needs
+no work on this page.
 """
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QScrollArea, QVBoxLayout, QWidget
+import time
 
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QSizePolicy, QWidget
+
+from core import theme
 from core.jobs import Ticker
-from core.verdict import Status, label as status_label
-from core.widgets import Meter, StatusBadge, label, line, restyle
+from core.verdict import Status, problems
+from core.widgets import (LimitedNote, PageState, ReportTable, VerdictHeader, label, restyle, scrolling_page,
+                          split_verdict)
 
 from . import logic, texts
 
 INTERVAL = 1.0      # seconds between readings
 
 
-class _RowWidgets:
-    def __init__(self, grid: QGridLayout, row: int):
-        self.name = label(role='dim')
-        self.value = label(role='value', wrap=True, selectable=True)
-        self.meter = Meter()
-        self.badge = StatusBadge()
-        self.reason = label(role='dim', wrap=True)
-        grid.addWidget(self.name, row, 0, Qt.AlignmentFlag.AlignTop)
-        grid.addWidget(self.value, row, 1, Qt.AlignmentFlag.AlignTop)
-        grid.addWidget(self.meter, row, 2, Qt.AlignmentFlag.AlignVCenter)
-        grid.addWidget(self.badge, row, 3, Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
-        grid.addWidget(self.reason, row + 1, 1, 1, 3)
-        self.widgets = (self.name, self.value, self.meter, self.badge, self.reason)
-
-    def show(self, row: logic.Row):
-        self.name.setText(row.name)
-        self.value.setText(row.value)
-        self.meter.set_percent(row.percent)
-        self.meter.setAccessibleName(row.name)
-        self.badge.set_status(row.verdict.status, '' if row.verdict.status == Status.GOOD else row.verdict.text)
-        self.reason.setText(row.verdict.text)
-        self.reason.setVisible(row.verdict.status != Status.GOOD)
+def _shape(rows) -> tuple:
+    """What decides the table's widgets (a badge, a reason line, a strip): the same shape is updated in place."""
+    return tuple((r.key, r.verdict.status == Status.LIMITED, r.verdict.status != Status.GOOD, r.scale is not None)
+                 for r in rows)
 
 
 class OverviewPage(QWidget):
@@ -47,39 +37,30 @@ class OverviewPage(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.ctx = ctx
         self._sampler: logic.Sampler | None = None
-        self._rows: dict[str, _RowWidgets] = {}
-        self._keys: tuple[str, ...] = ()
+        self.snapshot: logic.Snapshot | None = None
+        self._shape = None
+        self.rows: dict = {}                                # key -> core.widgets.ReportRow
 
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(28, 24, 28, 24)
-        outer.setSpacing(12)
-
-        head = QHBoxLayout()
-        head.setSpacing(14)
-        self.status = label(status_label(Status.GOOD), 'verdict')
-        self.status.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
-        self.verdict = label(texts.MEASURING, 'verdict', wrap=True)
-        head.addWidget(self.status, 0, Qt.AlignmentFlag.AlignTop)
-        head.addWidget(self.verdict, 1)
-        outer.addLayout(head)
-        self.problem = label(role='error', wrap=True)
+        outer = scrolling_page(self)
+        self.state = PageState()
+        self.state.loading(texts.LOADING_TITLE, texts.LOADING_TEXT)
+        outer.addWidget(self.state)
+        self.header = VerdictHeader()
+        self.header.hide()
+        outer.addWidget(self.header)
+        self.problem = label('', 'error', wrap=True, selectable=True)
         self.problem.hide()
         outer.addWidget(self.problem)
-        outer.addWidget(line())
-
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        body = QWidget()
-        self.grid = QGridLayout(body)
-        self.grid.setContentsMargins(0, 4, 0, 0)
-        self.grid.setHorizontalSpacing(18)
-        self.grid.setVerticalSpacing(6)
-        self.grid.setColumnStretch(1, 1)
-        scroll.setWidget(body)
-        outer.addWidget(scroll, 1)
-        self.status.hide()          # until the first reading
+        outer.addSpacing(theme.SPACE[2])
+        self.table = ReportTable(texts.TABLE_HEAD.values())
+        # Until core's fix: the table's own width changes must not resize it again (endless resize loop).
+        self.table.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.table.hide()
+        outer.addWidget(self.table)
+        self.limited = LimitedNote()
+        self.limited.hide()
+        outer.addWidget(self.limited)
+        outer.addStretch(1)
 
         self.ticker = Ticker(self._read, INTERVAL, parent=self)
         self.ticker.ticked.connect(self.apply)
@@ -106,29 +87,55 @@ class OverviewPage(QWidget):
         """Called by the window when it closes."""
         self.ticker.stop()
 
-    def apply(self, snapshot: logic.Snapshot):
+    def apply(self, snapshot: logic.Snapshot, now: float | None = None):
+        self.snapshot = snapshot
         self.problem.hide()
-        self.status.setText(status_label(snapshot.verdict.status))
-        restyle(self.status, 'verdict', snapshot.verdict.status.value)
-        self.status.show()
-        self.verdict.setText(snapshot.verdict.text)
-        self.setAccessibleDescription(f'{status_label(snapshot.verdict.status)}. {snapshot.verdict.text}')
-        keys = tuple(row.key for row in snapshot.rows)
-        if keys != self._keys:
-            self._rebuild(keys)
-        for row in snapshot.rows:
-            self._rows[row.key].show(row)
+        self.state.clear()
+        verdicts = [row.verdict for row in snapshot.rows]
+        found = problems(verdicts)
+        worst = found[0] if found else snapshot.verdict
+        headline, rest = split_verdict(worst.text)
+        more = texts.MORE.format(count=len(found) - 1) if len(found) > 1 else ''
+        self.header.set_verdict(worst.status, headline, ' '.join(part for part in (rest, more) if part))
+        stamp = time.strftime('%H:%M:%S', time.localtime(time.time() if now is None else now))
+        self.header.set_meta(texts.CHECKED.format(time=stamp))
+        self.header.show()
+        self.setAccessibleDescription(self.header.accessibleName())
+        self._show_rows(snapshot.rows)
+        limited = sum(1 for v in verdicts if v.status == Status.LIMITED)
+        self.limited.set_text(texts.LIMITED_SOME.format(count=limited) if limited else '')
+        self.limited.setVisible(bool(limited))
+
+    def _show_rows(self, rows):
+        """Rebuild the table when its rows change (a drive plugged in); otherwise update the numbers in place, so
+        a reading every second does not rebuild every widget."""
+        shape = _shape(rows)
+        if shape != self._shape:
+            self.table.clear()
+            self.rows = {}
+            for row in rows:
+                status = row.verdict.status
+                reason = '' if status == Status.GOOD else row.verdict.text
+                self.rows[row.key] = self.table.add_row(status, row.name, row.value, row.healthy, reason, row.scale,
+                                                        reason)
+            self._shape = shape
+            self.table.show()
+            return
+        for row in rows:
+            widgets, status = self.rows[row.key], row.verdict.status
+            reason = '' if status == Status.GOOD else row.verdict.text
+            widgets.badge.set_status(status, reason)
+            widgets.result.setText(row.value)
+            widgets.healthy.setText(row.healthy)
+            if widgets.why is not None:
+                widgets.why.setText(reason)
+            if widgets.strip is not None:
+                widgets.strip.set_value(row.scale.value, status, row.scale.value_text)
+            restyle(widgets.result, 'role', 'result-muted' if status == Status.LIMITED else 'result')
 
     def show_problem(self, message: str):
-        self.problem.setText(texts.SAMPLE_FAILED.format(detail=message))
-        self.problem.show()
-
-    def _rebuild(self, keys):
-        """A drive was plugged in or removed (or the first reading came): lay the rows out again."""
-        for widgets in self._rows.values():
-            for widget in widgets.widgets:
-                self.grid.removeWidget(widget)
-                widget.deleteLater()
-        self._rows = {key: _RowWidgets(self.grid, 2 * number) for number, key in enumerate(keys)}
-        self.grid.setRowStretch(2 * len(keys), 1)
-        self._keys = keys
+        if self.snapshot is None:                         # nothing read yet: the error is the page's state
+            self.state.error(texts.ERROR_TITLE, texts.ERROR_RETRY.format(detail=message))
+        else:
+            self.problem.setText(texts.SAMPLE_FAILED.format(detail=message))
+            self.problem.show()

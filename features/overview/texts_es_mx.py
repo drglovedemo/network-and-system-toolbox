@@ -37,6 +37,25 @@ NOT_CONNECTED = 'No hay conexión a ninguna red.'
 READ_FAILED = 'No se pudo leer en este momento. ({detail})'
 OK = 'Normal.'
 
+TABLE_HEAD = {'status': 'Estado', 'check': 'Revisión',
+              'result': 'Resultado', 'healthy': 'Rango ideal', 'where': 'Dónde está'}
+HEALTHY_CPU = 'menos de {limit} % ocupado (promedio de {seconds} s)'
+HEALTHY_MEMORY = 'menos de {limit} % en uso'
+HEALTHY_DRIVE = 'al menos {limit} % libre'
+HEALTHY_GPU = 'menos de {limit} °C'
+HEALTHY_NETWORK = 'conectada'
+PERCENT = '{n} %'
+PERCENT_FREE = '{n} % libre'
+DEGREES = '{n} °C'
+
+LOADING_TITLE = 'Revisando tu computadora…'
+LOADING_TEXT = 'Las primeras lecturas tardan como un segundo.'
+CHECKED = 'Revisado a las {time} · se actualiza cada segundo'
+ERROR_TITLE = 'No se pudieron leer los datos.'
+ERROR_RETRY = 'Se vuelve a intentar cada segundo. ({detail})'
+LIMITED_SOME = Plural('1 revisión no puede ver todo aquí. El motivo está debajo de ella.',
+                      '{count} revisiones no pueden ver todo aquí. El motivo está debajo de cada una.')
+
 REASONS = {
     'needs_admin': ('Necesita permisos de administrador. Esta app nunca se ejecuta como administrador, así que no puede '
                     'leer esto.'),

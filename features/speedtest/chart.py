@@ -1,20 +1,23 @@
 """The history chart: every saved speed test as a point, joined by a line, over time. Qt's built-in charts
 (``PySide6.QtCharts``). Two views: speed (download and upload, Mbps) and delay (ping and jitter, ms).
+
+Colours: QtCharts bakes them into pens, so ``restyle()`` sets them from the ACTIVE mode; the page calls it on
+``theme_changed`` (DESIGN.md hard rule: nothing keeps a colour). ``LegendKey`` draws a legend line at paint time.
 """
 from __future__ import annotations
 
 from PySide6.QtCharts import QChart, QChartView, QDateTimeAxis, QLineSeries, QValueAxis
-from PySide6.QtCore import QDateTime, QMargins, QPointF, Qt
-from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPen
-from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import QDateTime, QPointF, QSize, Qt
+from PySide6.QtGui import QBrush, QColor, QPainter, QPen
+from PySide6.QtWidgets import QSizePolicy, QWidget
 
-from core.theme import PALETTE
+from core.widgets import chart_colours, style_chart
 
 from . import texts
 
 TOPS = (4, 8, 20, 40, 100, 200, 400, 1000, 2000, 4000, 10000)     # the axis top is the first one above the highest value
-PRIMARY_COLOUR, SECONDARY_COLOUR = PALETTE['accent'], PALETTE['text']
 DAY_MS = 86_400_000
+UNITS = {'speed': '%d Mbps', 'delay': '%d ms'}
 
 
 def top_for(highest: float) -> int:
@@ -40,35 +43,29 @@ class HistoryChart(QChartView):
         super().__init__(parent)
         self.chart_ = QChart()
         chart = self.chart_
-        chart.legend().hide()
-        chart.setMargins(QMargins(0, 0, 0, 8))
         chart.setBackgroundRoundness(0)
-        chart.setBackgroundBrush(QBrush(QColor(PALETTE['background'])))
-        chart.setBackgroundPen(QPen(Qt.PenStyle.NoPen))
         chart.setAnimationOptions(QChart.AnimationOption.NoAnimation)
         self.setChart(chart)
         self.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         self.setFrameShape(QChartView.Shape.NoFrame)
         self.setMinimumHeight(200)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setAccessibleName(texts.HISTORY_HEADING)
 
         self.first = QLineSeries()
-        self.first.setPen(_pen(PRIMARY_COLOUR, 1.8))
         self.second = QLineSeries()
-        self.second.setPen(_pen(SECONDARY_COLOUR, 1.4))
         self.all_series = (self.first, self.second)
         for series in self.all_series:
             series.setPointsVisible(True)
             chart.addSeries(series)
 
         self.x_axis = QDateTimeAxis()
-        self._style_axis(self.x_axis)
         self.x_axis.setTickCount(6)
+        self.x_axis.setGridLineVisible(False)
         chart.addAxis(self.x_axis, Qt.AlignmentFlag.AlignBottom)
         self.y_axis = QValueAxis()
-        self._style_axis(self.y_axis)
-        self.y_axis.setLabelFormat('%d')
         self.y_axis.setTickCount(5)
+        self.y_axis.setMinorGridLineVisible(False)
         chart.addAxis(self.y_axis, Qt.AlignmentFlag.AlignLeft)
         for series in self.all_series:
             series.attachAxis(self.x_axis)
@@ -76,22 +73,24 @@ class HistoryChart(QChartView):
         self.y_axis.setRange(0, TOPS[0])
         self.shown = 'speed'
         self.set_metric('speed')
+        self.restyle()
 
-    @staticmethod
-    def _style_axis(axis):
-        from core.widgets import chart_font     # 12 px from the tokens (0.9 x the app font gave 9 px on a Mac)
-        font = chart_font()
-        axis.setLabelsFont(font)
-        axis.setTitleFont(font)
-        axis.setLabelsColor(QColor(PALETTE['dim']))
-        axis.setTitleBrush(QBrush(QColor(PALETTE['dim'])))
-        axis.setGridLineColor(QColor(PALETTE['line']))
-        axis.setLinePenColor(QColor(PALETTE['line']))
-        axis.setMinorGridLineVisible(False)
+    def sizeHint(self):
+        return QSize(600, 220)
+
+    def restyle(self):
+        """The active mode's colours (after a light/dark switch too)."""
+        colours = chart_colours()
+        style_chart(self.chart_)
+        self.chart_.layout().setContentsMargins(0, 0, 0, 0)
+        self.setBackgroundBrush(QBrush(Qt.BrushStyle.NoBrush))
+        self.first.setPen(_pen(colours['line'], 1.6))
+        self.second.setPen(_pen(colours['second'], 1.4))
+        self.update()
 
     def set_metric(self, metric: str):
         self.shown = metric
-        self.y_axis.setTitleText(texts.AXIS_SPEED if metric == 'speed' else texts.AXIS_DELAY)
+        self.y_axis.setLabelFormat(UNITS.get(metric, '%d'))
 
     def show_rows(self, rows, since: float, until: float):
         """Draw ``SpeedRow`` objects (oldest first) over the time from ``since`` to ``until`` (seconds since 1970;
@@ -117,3 +116,20 @@ class HistoryChart(QChartView):
         self.y_axis.setTickCount(5)
         self.first.replace(firsts)
         self.second.replace(seconds)
+
+
+class LegendKey(QWidget):
+    """A drawn legend line in a chart colour role ('line' or 'second'), never a text glyph. Colour read while
+    painting."""
+
+    def __init__(self, role: str, parent=None):
+        super().__init__(parent)
+        self.role = role
+        self.setFixedSize(18, 12)
+
+    def paintEvent(self, _event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(_pen(chart_colours()[self.role], 2))
+        p.drawLine(QPointF(2, 6), QPointF(16, 6))
+        p.end()

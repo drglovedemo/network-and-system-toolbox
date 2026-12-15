@@ -37,16 +37,37 @@ ROUTER_SILENT = ('El router no responde a los pings. Muchos no lo hacen, e inter
 
 RANGES = {'60': 'Último minuto', '300': 'Últimos 5 minutos', '3600': 'Última hora'}
 RANGE_LABEL = 'Mostrar'
-DELAY_AXIS = 'Retraso (ms)'
-AGO_SECONDS = 'Segundos (0 = ahora)'
-AGO_MINUTES = 'Minutos (0 = ahora)'
 LEGEND_ROUTER = 'Router'
 LEGEND_PUBLIC = 'Internet'
-LEGEND_LOST = ('Los pings perdidos se marcan debajo de la línea: la marca de arriba es del router y la de abajo, de '
-               'internet.')
-CONNECTION = 'Conexión: {kind}'
 CONNECTION_KINDS = {'wifi': 'Wi-Fi', 'wired': 'cable', 'other': 'otra (VPN o datos del celular)', 'unknown': 'desconocida'}
 HISTORY_NOTE = 'Mientras esta página está abierta, se guarda un resumen por minuto en el historial.'
+
+INTRO = ('Envía cada segundo un mensaje de prueba pequeño (un “ping”) a tu router y a internet, y muestra cuánto tarda '
+         'cada respuesta. Así sabes si la lentitud viene de tu red de casa o de tu proveedor de internet. No se cambia '
+         'nada.')
+TABLE_HEAD = {'status': 'Estado', 'check': 'Revisión',
+              'result': 'Resultado', 'healthy': 'Rango ideal', 'where': 'Dónde está'}
+ROUTER_DELAY = 'Router: retraso'
+ROUTER_LOSS = 'Router: pings perdidos'
+PUBLIC_DELAY = 'Internet: retraso'
+PUBLIC_LOSS = 'Internet: pings perdidos'
+DELAY_VALUE = '{average} ms en promedio · ahora {latest}'
+NOW_ONLY = 'Ahora {latest}'
+LOSS_VALUE = '{percent} % ({lost} de {sent})'
+PERCENT = '{n} %'
+HEALTHY_DELAY = 'menos de {ms} ms en promedio'
+HEALTHY_LOSS = 'menos de {percent} % perdido'
+SLOW_REASON = 'Los pings tardan {ms} ms en promedio.'
+LOSS_REASON = '{lost} de los últimos {sent} pings no recibieron respuesta.'
+META = 'Router {router} · servidor de internet {public} · {kind} · se juzga con el último minuto de pings'
+LOADING_TEXT = 'El primer resultado llega después de {total} pings, uno por segundo.'
+CHART_HEADING = 'Retraso en el tiempo'
+LEGEND_LOST_PUBLIC = 'Perdidos, internet (cantidad)'
+LEGEND_LOST_ROUTER = 'Perdidos, router'
+LEGEND_HEALTHY = 'Ideal para internet (menos de {ms} ms)'
+LOST_COUNT = '{count} perdidos'
+AXIS_SECONDS = '%d s'
+AXIS_MINUTES = '%d min'
 
 REASONS = {
     'no_gateway': 'No se encontró el router: esta computadora no está conectada a una red, o una VPN lo oculta.',

@@ -66,7 +66,7 @@ def test_without_the_program_the_page_says_limited_and_offers_install(qtbot, iso
     qtbot.addWidget(page)
     page.show()
     assert not page.missing.isHidden() and not page.start.isEnabled()
-    assert page.badge.status.value == 'limited' and page.install_box is not None
+    assert page.header.status.value == 'limited' and page.install_box is not None and page.start.isHidden()
     assert 'Install (4.1 MB)' in page.install_box.install.text()
 
 
@@ -75,14 +75,15 @@ def test_a_test_runs_shows_the_result_and_is_saved_and_charted(qtbot, isolated_d
     qtbot.addWidget(page)
     page.show()
     qtbot.waitUntil(lambda: page.start.isEnabled())
-    assert page.missing.isHidden() and 'No test yet' in page.empty.text() and page.verdict.isHidden()
+    assert page.missing.isHidden() and page.state.kind == 'empty' and 'No test yet' in page.state.sentence.text()
+    assert page.header.isHidden()
     page.start.click()
-    assert not page.start.isEnabled() and not page.cancel.isHidden()
+    assert not page.start.isEnabled() and not page.cancel.isHidden() and page.state.kind == 'loading'
     idle(qtbot, page)
-    assert page.verdict.text().startswith('Your connection is fine for')
-    assert page.values['download'].text() == '681 Mbps' and page.values['ping'].text() == '35 ms'
-    assert page.values['server'].text() == 'Atlanta, United States (Clouvider)'
-    assert page.values['connection'].text() == 'cable'
+    assert page.header.sentence.text().startswith('Your connection is fine for')
+    assert page.rows['download'].result.text() == '681 Mbps' and page.rows['ping'].result.text() == '35 ms'
+    assert 'Atlanta, United States (Clouvider)' in page.header.meta.text() and 'cable' in page.header.meta.text()
+    assert page.rows['download'].badge.status.value == 'good' and page.rows['download'].strip is not None
     assert not page.note.isHidden()                      # 681 Mbps is above the fast-connection limit
     saved = History().speedtests(0)
     assert len(saved) == 1 and saved[0].download == 681.25
@@ -97,8 +98,8 @@ def test_a_second_test_adds_a_point_and_a_summary(qtbot, isolated_data, fake_ps)
     qtbot.addWidget(page)
     page.show()
     qtbot.waitUntil(lambda: page.chart.first.count() == 1)
-    assert not page.status.isHidden()                    # the page opens with the last saved test
-    assert page.values['download'].text() == '100 Mbps'
+    assert not page.header.isHidden()                    # the page opens with the last saved test
+    assert page.rows['download'].result.text() == '100 Mbps'
     page.start.click()
     idle(qtbot, page)
     qtbot.waitUntil(lambda: page.chart.first.count() == 2)
@@ -126,7 +127,7 @@ def test_cancel_stops_a_running_test_and_saves_nothing(qtbot, isolated_data, fak
     qtbot.waitUntil(lambda: page.job.state == 'running')
     page.cancel.click()
     idle(qtbot, page)
-    assert page.message.text() == texts.TEST_CANCELLED and page.cancel.isHidden() and page.progress.isHidden()
+    assert page.message.text() == texts.TEST_CANCELLED and page.cancel.isHidden() and page.state.kind == 'empty'
     assert History().speedtests(0) == []
     hold.set()
 
@@ -137,7 +138,7 @@ def test_a_failed_test_explains_itself_and_the_page_keeps_working(qtbot, isolate
     page.show()
     page.start.click()
     idle(qtbot, page)
-    assert not page.problem.isHidden() and 'could not finish' in page.problem.text()
+    assert page.state.kind == 'error' and 'could not finish' in page.state.sentence.text()
     assert page.start.isEnabled()
 
 
@@ -148,8 +149,8 @@ def test_the_page_in_spanish(qtbot, isolated_data, fake_ps):
     page.show()
     page.start.click()
     idle(qtbot, page)
-    assert page.verdict.text().startswith('Tu conexión está bien para')
-    assert page.values['connection'].text() == 'cable' and page.start.text() == 'Iniciar prueba'
+    assert page.header.sentence.text().startswith('Tu conexión está bien para')
+    assert 'cable' in page.header.meta.text() and page.start.text().strip() == 'Iniciar prueba'
 
 
 # ----- Install -----
@@ -242,3 +243,46 @@ def test_a_server_list_that_fails_says_why(qtbot, isolated_data, fake_ps):
     section.get_list.click()
     qtbot.waitUntil(lambda: section.get_list.isEnabled(), timeout=5000)
     assert 'could not be loaded' in section.message.text() and section.server.count() == 1
+
+
+def test_readings_are_judged_by_the_same_needs_as_the_verdict():
+    from core.verdict import Status
+    found = {r.key: r for r in logic.readings(make_row(download=4.0, upload=1.2, ping=35.0, jitter=50.0))}
+    assert found['download'].status == Status.WARNING and 'HD video' in found['download'].reason
+    assert found['ping'].status == Status.GOOD and found['ping'].reason == ''
+    assert (found['jitter'].scale.band_high, found['jitter'].scale.high) == (logic.CALLS_JITTER, logic.BROWSING_JITTER)
+    assert (found['download'].scale.band_low, found['download'].scale.high) == (logic.HD_VIDEO_DOWN,
+                                                                               logic.UHD_VIDEO_DOWN)
+    slow = {r.key: r for r in logic.readings(make_row(download=0.5))}
+    assert slow['download'].status == Status.CRITICAL
+
+
+def test_the_page_follows_a_mode_switch_like_a_fresh_build(qtbot, isolated_data, fake_ps):
+    """The chart's baked colours are set again on theme_changed: switched to dark it looks like a fresh dark page."""
+    from PySide6.QtWidgets import QApplication
+    from core import appearance
+    appearance.manager().start(QApplication.instance(), None)
+    row = make_row(time=1_765_000_000)
+
+    def build():
+        page = SpeedPage(make_ctx(isolated_data, fake_ps))
+        qtbot.addWidget(page)
+        page.show_result(row)
+        page._rows, page._now = [row], row.time + 3600
+        page._redraw()
+        page.resize(1000, 900)
+        return page
+
+    def grab(page):
+        QApplication.processEvents()
+        page.grab()
+        QApplication.processEvents()
+        return page.grab().toImage()
+    try:
+        appearance.manager().set_choice('light')
+        first = build()
+        light = grab(first)
+        appearance.manager().set_choice('dark')
+        assert grab(first) == grab(build()) and grab(first) != light
+    finally:
+        appearance.manager().set_choice('light')

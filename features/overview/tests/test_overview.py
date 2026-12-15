@@ -169,20 +169,78 @@ def test_page_shows_a_snapshot_and_rebuilds_when_drives_change(qtbot, fake_ps):
     sampler, clock = make_sampler(fake_ps)
     page = OverviewPage(Context(None, JobManager(), sampler.system))
     qtbot.addWidget(page)
-    page.apply(sampler.sample())
-    assert page.verdict.text() == 'Everything looks normal.'
-    assert page.status.text() == '✓ Good'
-    assert page._rows['cpu_temperature'].badge.text() == '– Limited'
-    assert not page._rows['cpu_temperature'].reason.isHidden()
-    assert page._rows['memory'].reason.isHidden()
+    assert page.state.kind == 'loading' and page.header.isHidden()            # the loading state until a reading
+    page.apply(sampler.sample(), now=0)
+    assert page.state.isHidden()
+    assert page.header.sentence.text() == 'Everything looks normal.' and page.header.status == Status.GOOD
+    assert page.rows['cpu_temperature'].badge.status == Status.LIMITED
+    assert page.rows['cpu_temperature'].why is not None
+    assert page.rows['memory'].why is None
+    assert page.rows['memory'].strip is not None and page.rows['cpu_temperature'].strip is None
+    assert not page.limited.isHidden() and '2 checks cannot see' in page.limited.message.text()
     fake_ps.parts.append(part('D:\\', opts='rw,removable'))
     fake_ps.usage['D:\\'] = (64 * 2**30, 1 * 2**30)
     clock.now += logic.DISKS_EVERY
-    page.apply(sampler.sample())
-    assert page._rows['disk:D:\\'].badge.text() == '✕ Critical'
-    assert page.status.text() == '✕ Critical'
+    page.apply(sampler.sample(), now=0)
+    assert page.rows['disk:D:\\'].badge.status == Status.CRITICAL
+    assert page.header.status == Status.CRITICAL
+    assert page.header.sentence.text() == 'Drive D: is almost full (1 % free).'      # the first sentence only
+    assert page.header.summary.text().startswith('Free up space soon')
     page.show_problem('Boom.')
     assert not page.problem.isHidden() and 'Boom.' in page.problem.text()
+
+
+def test_a_problem_before_any_reading_is_the_page_verdict(qtbot, fake_ps):
+    from core.context import Context
+    from core.jobs import JobManager
+    from features.overview.ui import OverviewPage
+    page = OverviewPage(Context(None, JobManager(), None))
+    qtbot.addWidget(page)
+    page.show_problem('Boom.')
+    assert page.state.kind == 'error' and 'Boom.' in page.state.sentence.text()
+
+
+def test_rows_carry_their_healthy_range_from_the_thresholds(fake_ps):
+    sampler, clock = make_sampler(fake_ps)
+    found = rows(sampler.sample())
+    memory, drive = found['memory'], found['disk:C:\\']
+    assert memory.healthy == f'under {logic.MEMORY_HIGH} % in use'
+    assert (memory.scale.band_low, memory.scale.band_high) == (0, logic.MEMORY_HIGH) and memory.scale.value == 50
+    assert (drive.scale.band_low, drive.scale.band_high) == (logic.DRIVE_LOW, 100)    # higher is better
+    assert found['network'].scale is None and found['cpu_temperature'].scale is None
+
+
+def test_the_page_follows_a_mode_switch_like_a_fresh_build(qtbot, fake_ps):
+    """Nothing on the page keeps a colour: built light then switched to dark, it looks exactly like a fresh dark one."""
+    from PySide6.QtWidgets import QApplication
+    from core import appearance
+    from core.context import Context
+    from core.jobs import JobManager
+    from features.overview.ui import OverviewPage
+    appearance.manager().start(QApplication.instance(), None)
+    sampler, clock = make_sampler(fake_ps)
+    snapshot = sampler.sample()
+
+    def build():
+        page = OverviewPage(Context(None, JobManager(), sampler.system))
+        qtbot.addWidget(page)
+        page.apply(snapshot, now=0)
+        page.resize(1000, 700)
+        return page
+
+    def grab(page):
+        QApplication.processEvents()
+        page.grab()                         # the first paint settles the wrapped rows' heights (and the scroll bar)
+        QApplication.processEvents()
+        return page.grab().toImage()
+    try:
+        appearance.manager().set_choice('light')
+        first = build()
+        light = grab(first)
+        appearance.manager().set_choice('dark')
+        assert grab(first) == grab(build()) and grab(first) != light
+    finally:
+        appearance.manager().set_choice('light')
 
 
 def test_page_samples_live_on_a_background_thread(qtbot, fake_ps):
@@ -194,7 +252,25 @@ def test_page_samples_live_on_a_background_thread(qtbot, fake_ps):
     qtbot.addWidget(page)
     page.show()
     try:
-        qtbot.waitUntil(lambda: 'memory' in page._rows, timeout=5000)
+        qtbot.waitUntil(lambda: 'memory' in page.rows, timeout=5000)
     finally:
         page.stop()
     assert page.ticker.running is False
+
+
+def test_the_page_survives_every_width_from_420_to_1200_px(qtbot, fake_ps):
+    """The report table changes its columns with its width; that must never start an endless resize loop."""
+    from PySide6.QtWidgets import QApplication
+    from core.context import Context
+    from core.jobs import JobManager
+    from features.overview.ui import OverviewPage
+    sampler, clock = make_sampler(fake_ps)
+    page = OverviewPage(Context(None, JobManager(), sampler.system))
+    qtbot.addWidget(page)
+    page.apply(sampler.sample(), now=0)
+    page.show()
+    for width in range(420, 1201, 20):
+        page.resize(width, 600)
+        QApplication.processEvents()
+    page.stop()
+    assert page.table.isVisible()

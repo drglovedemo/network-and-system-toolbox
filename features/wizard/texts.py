@@ -12,6 +12,9 @@ INTRO = ('Checks your connection step by step and stops at the first problem it 
 CANCELLED = 'Check canceled. Nothing was changed or saved.'
 FAILED = 'The check could not finish. {detail}'
 WHAT_TO_DO = 'What to do'
+READY_TITLE = 'No check yet'
+RUNNING_TITLE = 'Checking your connection…'
+CHECKLIST_HEAD = {'status': 'Status', 'step': 'Step', 'found': 'What was found'}
 
 # ----- the checklist -----
 STEP_NAMES = {'link': 'Connection', 'wifi': 'Wi-Fi signal', 'router': 'Your router', 'internet': 'The internet',

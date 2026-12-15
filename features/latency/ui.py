@@ -1,44 +1,33 @@
-"""The Latency page: the verdict large at the top left, one row for the router and one for the internet, then the
-live timeline. The pings come from ``logic.Monitor`` once a second on a background thread (``core.jobs.Ticker``);
-this page only shows them. Pinging runs only while the page is visible.
+"""The Latency page: the verdict large at the top left (which side is bad), a short plain intro to what a ping is, the
+report table (delay and lost pings of the router and of the internet, each on its healthy range), then the live
+timeline with its drawn legend. The pings come from ``logic.Monitor`` once a second on a background thread
+(``core.jobs.Ticker``); this page only shows them. Pinging runs only while the page is visible.
+
+The timeline bakes colours into its chart, so the page calls ``restyle()`` on ``theme_changed``; everything else
+takes its colours from the style sheet.
 """
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QComboBox, QGridLayout, QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QSizePolicy, QWidget
 
-from core import history
+from core import history, theme
+from core.checks import format_ms
+from core.checks.ping import MIN_SAMPLES, PUBLIC_DELAY_WARNING
 from core.jobs import Ticker
-from core.theme import PALETTE
-from core.verdict import Status, label as status_label
-from core.widgets import StatusBadge, label, line, restyle
+from core.verdict import Status
+from core.widgets import PageState, ReportTable, VerdictHeader, label, restyle, scrolling_page, split_verdict
 
 from . import logic, texts
-from .timeline import LOST_COLOUR, PUBLIC_COLOUR, ROUTER_COLOUR, Timeline
+from .timeline import FlowLayout, LegendKey, Timeline
 
 INTERVAL = 1.0      # seconds between pings
 
 
-class _RowWidgets:
-    def __init__(self, grid: QGridLayout, row: int):
-        self.name = label()
-        self.address = label(role='dim', selectable=True)
-        self.value = label(role='value', wrap=True, selectable=True)
-        self.badge = StatusBadge()
-        self.reason = label(role='dim', wrap=True)
-        grid.addWidget(self.name, row, 0, Qt.AlignmentFlag.AlignTop)
-        grid.addWidget(self.address, row, 1, Qt.AlignmentFlag.AlignTop)
-        grid.addWidget(self.value, row, 2, Qt.AlignmentFlag.AlignTop)
-        grid.addWidget(self.badge, row, 3, Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
-        grid.addWidget(self.reason, row + 1, 0, 1, 4)
-
-    def show(self, row: logic.Row):
-        self.name.setText(row.name)
-        self.address.setText(row.address)
-        self.value.setText(row.value)
-        self.badge.set_status(row.verdict.status, '' if row.verdict.status == Status.GOOD else row.verdict.text)
-        self.reason.setText(row.verdict.text)
-        self.reason.setVisible(row.verdict.status not in (Status.GOOD,) and row.value != texts.MEASURING)
+def _shape(readings) -> tuple:
+    """What decides the table's widgets (badge, reason line, strip): the same shape is updated in place."""
+    return tuple((r.key, r.status is None, r.status == Status.LIMITED, bool(r.reason), r.scale is not None)
+                 for r in readings)
 
 
 class LatencyPage(QWidget):
@@ -48,64 +37,76 @@ class LatencyPage(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.ctx = ctx
         self._monitor: logic.Monitor | None = None
-        self._rows: dict[str, _RowWidgets] = {}
+        self._samples = ()
 
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(28, 24, 28, 18)
-        outer.setSpacing(12)
-
-        head = QHBoxLayout()
-        head.setSpacing(14)
-        self.status = label(status_label(Status.GOOD), 'verdict')
-        self.status.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
-        self.verdict = label(texts.MEASURING, 'verdict', wrap=True)
-        head.addWidget(self.status, 0, Qt.AlignmentFlag.AlignTop)
-        head.addWidget(self.verdict, 1)
-        outer.addLayout(head)
-        self.problem = label(role='error', wrap=True)
+        outer = scrolling_page(self)
+        self.state = PageState()                            # measuring: until the first verdict
+        outer.addWidget(self.state)
+        self.header = VerdictHeader()
+        self.header.hide()
+        outer.addWidget(self.header)
+        self.intro = label(texts.INTRO, 'dim', wrap=True)
+        outer.addWidget(self.intro)
+        self.problem = label('', 'error', wrap=True, selectable=True)
         self.problem.hide()
         outer.addWidget(self.problem)
-        outer.addWidget(line())
+        outer.addSpacing(theme.SPACE[2])
+        self.table = ReportTable(texts.TABLE_HEAD.values())
+        # Until core's fix: the table's own width changes must not resize it again (endless resize loop).
+        self.table.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        outer.addWidget(self.table)
+        self._shape = None
+        self.rows: dict = {}                                # key -> core.widgets.ReportRow
 
-        grid = QGridLayout()
-        grid.setContentsMargins(0, 2, 0, 0)
-        grid.setHorizontalSpacing(18)
-        grid.setVerticalSpacing(6)
-        grid.setColumnStretch(2, 1)
-        for number, key in enumerate((logic.ROUTER, logic.PUBLIC)):
-            self._rows[key] = _RowWidgets(grid, 2 * number)
-        outer.addLayout(grid)
-
-        controls = QHBoxLayout()
-        controls.addWidget(label(texts.RANGE_LABEL, 'dim'))
+        # ----- the timeline -----
+        heading = QHBoxLayout()
+        heading.setSpacing(theme.SPACE[2])
+        title = label(texts.CHART_HEADING, 'section')
+        title.setIndent(0)
+        heading.addWidget(title)
+        heading.addStretch(1)
+        heading.addWidget(label(texts.RANGE_LABEL, 'dim'))
         self.range = QComboBox()
         self.range.setAccessibleName(texts.RANGE_LABEL)
         for seconds, name in texts.RANGES.items():
             self.range.addItem(name, int(seconds))
-        controls.addWidget(self.range)
-        controls.addStretch(1)
-        self.connection = label(role='dim')
-        controls.addWidget(self.connection)
-        outer.addLayout(controls)
-
+        heading.addWidget(self.range)
+        outer.addSpacing(theme.SPACE[3])
+        outer.addLayout(heading)
         self.timeline = Timeline()
         outer.addWidget(self.timeline, 1)
+        self.legend = QWidget()
+        legend = FlowLayout(self.legend, theme.SPACE[3], theme.SPACE[1])
+        keys = (('line', texts.LEGEND_PUBLIC), ('second', texts.LEGEND_ROUTER),
+                ('band', texts.LEGEND_HEALTHY.format(ms=format_ms(PUBLIC_DELAY_WARNING))),
+                ('triangle', texts.LEGEND_LOST_PUBLIC), ('diamond', texts.LEGEND_LOST_ROUTER))
+        self.legend_items = {}
+        for kind, text in keys:
+            item = QWidget()
+            pair = QHBoxLayout(item)
+            pair.setContentsMargins(0, 0, 0, 0)
+            pair.setSpacing(theme.SPACE[1])
+            pair.addWidget(LegendKey(kind), 0, Qt.AlignmentFlag.AlignVCenter)
+            pair.addWidget(label(text, 'small'))
+            legend.addWidget(item)
+            self.legend_items[kind] = item
+        self.legend_items['band'].hide()
+        outer.addWidget(self.legend)
+        outer.addWidget(label(texts.HISTORY_NOTE, 'small', wrap=True))
         self.range.currentIndexChanged.connect(self._range_changed)
-        self._samples = ()
-
-        legend = label(wrap=True)
-        legend.setTextFormat(Qt.TextFormat.RichText)
-        legend.setText(
-            f'<span style="color:{ROUTER_COLOUR}">━━</span> {texts.LEGEND_ROUTER} &nbsp;&nbsp; '
-            f'<span style="color:{PUBLIC_COLOUR}">━━</span> {texts.LEGEND_PUBLIC} &nbsp;&nbsp; '
-            f'<span style="color:{LOST_COLOUR}">■ ◆</span> <span style="color:{PALETTE["dim"]}">{texts.LEGEND_LOST}</span>')
-        outer.addWidget(legend)
-        outer.addWidget(label(texts.HISTORY_NOTE, 'dim', wrap=True))
-        self.status.hide()          # until the first verdict
+        self._show_rows(self._waiting_readings())
+        self.state.loading(texts.MEASURING, texts.LOADING_TEXT.format(total=MIN_SAMPLES), 0)
 
         self.ticker = Ticker(self._read, INTERVAL, parent=self)
         self.ticker.ticked.connect(self.apply)
         self.ticker.failed.connect(self.show_problem)
+        ctx.theme.theme_changed.connect(self.restyle)
+
+    @staticmethod
+    def _waiting_readings():
+        """Both targets' lines while nothing is measured yet ("Measuring…")."""
+        return (logic.readings_for(logic.make_target(logic.ROUTER, None, [])) +
+                logic.readings_for(logic.make_target(logic.PUBLIC, None, [])))
 
     # ----- runs on the ticker's thread -----
 
@@ -130,29 +131,58 @@ class LatencyPage(QWidget):
         if self._monitor is not None:
             self._monitor.close()
 
+    def restyle(self):
+        """After a light/dark switch: the chart's baked pens and brushes (the rest follows the style sheet)."""
+        self.timeline.restyle()
+        self.update()
+
     def _range_changed(self):
         self.timeline.set_range(self.range.currentData())
-        self.timeline.show_samples(self._samples)
+        self._show_samples(self._samples)
 
     def apply(self, snapshot: logic.Snapshot):
         verdict = snapshot.verdict
         if verdict is None:
-            self.status.hide()
-            self.verdict.setText(texts.MEASURING)
+            self.header.hide()
+            self.state.loading(texts.MEASURING, texts.LOADING_TEXT.format(total=MIN_SAMPLES),
+                               100 * min(MIN_SAMPLES, len(snapshot.samples)) / MIN_SAMPLES)
         else:
-            self.status.setText(status_label(verdict.status))
-            restyle(self.status, 'verdict', verdict.status.value)
-            self.status.show()
-            self.verdict.setText(verdict.text)
-            self.setAccessibleDescription(f'{status_label(verdict.status)}. {verdict.text}')
-        problem = snapshot.history_problem
-        self.problem.setText(problem)
-        self.problem.setVisible(bool(problem))
-        for row in snapshot.rows:
-            self._rows[row.key].show(row)
-        self.connection.setText(texts.CONNECTION.format(kind=texts.CONNECTION_KINDS.get(snapshot.connection, '')))
-        self._samples = snapshot.samples
-        self.timeline.show_samples(snapshot.samples)
+            kind = texts.CONNECTION_KINDS.get(snapshot.connection, texts.CONNECTION_KINDS['unknown'])
+            router, public = (row.address for row in snapshot.rows)
+            self.header.set_verdict(verdict.status, *split_verdict(verdict.text),
+                                    texts.META.format(router=router, public=public, kind=kind))
+            self.state.clear()
+            self.header.show()
+            self.setAccessibleDescription(self.header.accessibleName())
+        self.problem.setText(snapshot.history_problem)
+        self.problem.setVisible(bool(snapshot.history_problem))
+        if snapshot.readings:
+            self._show_rows(snapshot.readings)
+        self._show_samples(snapshot.samples)
+
+    def _show_rows(self, readings):
+        """Rebuild the table when its shape changes; otherwise update the numbers in place (a ping every second)."""
+        shape = _shape(readings)
+        if shape != self._shape:
+            self.table.clear()
+            self.rows = {r.key: self.table.add_row(r.status, r.name, r.value, r.healthy, r.reason, r.scale, r.reason)
+                         for r in readings}
+            self._shape = shape
+        for r in readings:
+            widgets = self.rows[r.key]
+            if widgets.badge is not None:
+                widgets.badge.set_status(r.status, r.reason)
+            widgets.result.setText(r.value)
+            restyle(widgets.result, 'role', 'result' if r.status not in (None, Status.LIMITED) else 'result-muted')
+            if widgets.why is not None:
+                widgets.why.setText(r.reason)
+            if widgets.strip is not None:
+                widgets.strip.set_value(r.scale.value, r.status, r.scale.value_text)
+
+    def _show_samples(self, samples):
+        self._samples = samples
+        self.timeline.show_samples(samples)
+        self.legend_items['band'].setVisible(self.timeline.band_shown)
 
     def show_problem(self, message: str):
         self.problem.setText(texts.SAMPLE_FAILED.format(detail=message))

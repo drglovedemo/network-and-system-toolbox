@@ -42,15 +42,38 @@ ROUTER_SILENT = ('The router does not answer pings. Many routers do not, and the
 # ----- the timeline -----
 RANGES = {'60': 'Last minute', '300': 'Last 5 minutes', '3600': 'Last hour'}
 RANGE_LABEL = 'Show'
-DELAY_AXIS = 'Delay (ms)'
-AGO_SECONDS = 'Seconds (0 = now)'
-AGO_MINUTES = 'Minutes (0 = now)'
 LEGEND_ROUTER = 'Router'
 LEGEND_PUBLIC = 'Internet'
-LEGEND_LOST = 'Lost pings are marked below the line: the upper mark is for the router, the lower one for the internet.'
-CONNECTION = 'Connection: {kind}'
 CONNECTION_KINDS = {'wifi': 'Wi-Fi', 'wired': 'cable', 'other': 'other (VPN or mobile data)', 'unknown': 'unknown'}
 HISTORY_NOTE = 'While this page is open, one summary per minute is saved to the history.'
+
+# ----- the report table -----
+INTRO = ('Sends a small test message (a “ping”) to your router and to the internet every second and shows how long '
+         'each answer takes. It tells you whether a slow connection is your home network or your internet provider. '
+         'Nothing is changed.')
+TABLE_HEAD = {'status': 'Status', 'check': 'Check',
+              'result': 'Result', 'healthy': 'Healthy range', 'where': 'Where it sits'}
+ROUTER_DELAY = 'Router: delay'
+ROUTER_LOSS = 'Router: lost pings'
+PUBLIC_DELAY = 'Internet: delay'
+PUBLIC_LOSS = 'Internet: lost pings'
+DELAY_VALUE = '{average} ms average · now {latest}'
+NOW_ONLY = 'Now {latest}'
+LOSS_VALUE = '{percent} % ({lost} of {sent})'
+PERCENT = '{n} %'
+HEALTHY_DELAY = 'under {ms} ms average'
+HEALTHY_LOSS = 'under {percent} % lost'
+SLOW_REASON = 'Pings take {ms} ms on average.'
+LOSS_REASON = '{lost} of the last {sent} pings got no answer.'
+META = 'Router {router} · internet server {public} · {kind} · judged on the last minute of pings'
+LOADING_TEXT = 'The first result comes after {total} pings, one a second.'
+CHART_HEADING = 'Delay over time'
+LEGEND_LOST_PUBLIC = 'Lost, internet (count)'
+LEGEND_LOST_ROUTER = 'Lost, router'
+LEGEND_HEALTHY = 'Healthy for the internet (under {ms} ms)'
+LOST_COUNT = '{count} lost'
+AXIS_SECONDS = '%d s'
+AXIS_MINUTES = '%d min'
 
 # ----- why something can't be checked ("Limited"), one per core.platform reason code -----
 REASONS = {

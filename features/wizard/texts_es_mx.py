@@ -12,6 +12,9 @@ INTRO = ('Revisa tu conexión paso a paso y se detiene en el primer problema que
 CANCELLED = 'Revisión cancelada. No se cambió ni se guardó nada.'
 FAILED = 'La revisión no pudo terminar. {detail}'
 WHAT_TO_DO = 'Qué hacer'
+READY_TITLE = 'Todavía no hay revisión'
+RUNNING_TITLE = 'Revisando tu conexión…'
+CHECKLIST_HEAD = {'status': 'Estado', 'step': 'Paso', 'found': 'Qué se encontró'}
 
 STEP_NAMES = {'link': 'Conexión', 'wifi': 'Señal de Wi-Fi', 'router': 'Tu router', 'internet': 'Internet',
               'dns': 'DNS', 'speed': 'Velocidad'}

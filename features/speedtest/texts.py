@@ -20,17 +20,25 @@ ROW_DOWNLOAD = 'Download'
 ROW_UPLOAD = 'Upload'
 ROW_PING = 'Ping (delay)'
 ROW_JITTER = 'Jitter (delay variation)'
-ROW_SERVER = 'Server'
-ROW_CONNECTION = 'Connection'
-ROW_WHEN = 'Tested on'
 MBPS = '{value} Mbps'
 MS = '{value} ms'
-NOT_MEASURED = '–'
 CONNECTION_KINDS = {'wifi': 'Wi-Fi', 'wired': 'cable', 'other': 'other (VPN or mobile data)', 'unknown': 'unknown'}
 UNDER_REPORT_NOTE = ('On fast connections (about 400 Mbps and up) this test can show around 10% less than a '
                      'browser test on the same server: the test servers and the program have limits of their own. If '
                      'the result is clearly below what your internet provider promises, compare with another server '
                      '(Settings → Speed test) or with your provider’s own test.')
+
+# ----- the page: report table, states -----
+TABLE_HEAD = {'status': 'Status', 'check': 'Check',
+              'result': 'Result', 'healthy': 'Healthy range', 'where': 'Where it sits'}
+HEALTHY_AT_LEAST = 'at least {value}'
+HEALTHY_UNDER = 'under {value}'
+SCALE_TOP = '{value}+ Mbps'
+NOT_ENOUGH = 'Not good enough for {things}.'
+META = 'Tested {when} · server {server} · {connection}'
+EMPTY_TITLE = 'No speed test yet'
+RUNNING_TITLE = 'Testing your connection…'
+ERROR_TITLE = 'The speed test did not finish.'
 
 # ----- the history chart -----
 HISTORY_HEADING = 'History'
@@ -38,8 +46,6 @@ METRICS = {'speed': 'Download and upload', 'delay': 'Ping and jitter'}
 METRIC_LABEL = 'Show'
 RANGES = {'30': 'Last 30 days', '90': 'Last 90 days', '365': 'Last year', 'all': 'Everything'}
 RANGE_LABEL = 'Period'
-AXIS_SPEED = 'Speed (Mbps)'
-AXIS_DELAY = 'Delay (ms)'
 LEGEND_DOWNLOAD = 'Download'
 LEGEND_UPLOAD = 'Upload'
 LEGEND_PING = 'Ping'
