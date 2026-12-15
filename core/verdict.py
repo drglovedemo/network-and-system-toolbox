@@ -26,6 +26,22 @@ SYMBOL = {Status.GOOD: '✓', Status.WARNING: '!', Status.CRITICAL: '✕', Statu
 
 
 @dataclass(frozen=True)
+class Scale:
+    """Where a reading sits on its scale, for a range strip (``core.widgets.ReportTable`` / ``RangeStrip``): the scale
+    ends and the healthy band come from the feature's own thresholds, never from new numbers. No Qt, so a feature's
+    logic can build it."""
+    low: float
+    high: float
+    band_low: float
+    band_high: float
+    low_text: str
+    high_text: str
+    value: float | None
+    value_text: str
+    unit: str = ''              # added to the numbers the strip's tooltip makes itself
+
+
+@dataclass(frozen=True)
 class Verdict:
     status: Status
     text: str           # one plain sentence: what it is (and, for a problem, what it means)

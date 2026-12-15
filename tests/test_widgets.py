@@ -90,3 +90,79 @@ def test_page_state_shows_loading_empty_and_error(app, qtbot, in_language):
     assert state.accessibleName().startswith('The speed test could not start.')
     state.clear()
     assert state.isHidden() and state.progress.maximum() == 100
+
+
+# ---------- the report table ----------
+
+HEADERS = ['Status', 'Check', 'Result', 'Healthy range', 'Where it sits']
+
+
+def _report():
+    from core.verdict import Scale
+    table = widgets.ReportTable(HEADERS)
+    critical = table.add_row(Status.CRITICAL, 'System drive (C:)', '9 GB free of 476 GB', 'at least 10 % free',
+                             ('Only 2 % is free. Windows needs room for updates and its swap file, so it slows down '
+                              'and updates fail when the drive is this full.',),
+                             Scale(0, 100, 10, 100, '0 %', '100 % free', 2, '2 % free', '%'))
+    good = table.add_row(Status.GOOD, 'Internet latency', '24 ms', 'under 80 ms', ('Measured over the last minute.',),
+                         Scale(0, 200, 0, 80, '0 ms', '200 ms', 24, '24 ms'))
+    plain = table.add_row(None, 'Power cycles', '1,204', '')
+    limited = table.add_row(Status.LIMITED, 'GPU temperature', 'Not available', 'under 83 °C',
+                            'Needs the graphics driver’s own tool.')
+    return table, (critical, good, plain, limited)
+
+
+def test_report_table_rows_badges_reasons_and_strips(app, qtbot):
+    table, (critical, good, plain, limited) = _report()
+    qtbot.addWidget(table)
+    assert len(table.rows) == 4
+    assert critical.badge.status == Status.CRITICAL and critical.strip is not None and critical.why is not None
+    assert good.why is not None and good.why.text() == 'Measured over the last minute.'     # a reason on any row
+    assert plain.badge is None and plain.strip is None and plain.why is None                 # a plain number
+    assert limited.strip is None and limited.result.property('role') == 'result-muted'
+    assert critical.result.property('role') == 'result'
+    assert '2 % free' in critical.strip.toolTip() and 'at least 10 % free' in critical.strip.toolTip()
+    table.clear()
+    assert table.rows == []
+
+
+@pytest.mark.parametrize('width, words, strips', [(980, True, True), (720, False, True), (520, True, False)])
+def test_report_table_drops_columns_when_narrow(app, qtbot, width, words, strips):
+    table, (critical, *_rest) = _report()
+    qtbot.addWidget(table)
+    table.resize(width, 600)
+    table.show()
+    QApplication.processEvents()
+    assert abs(table.width() - width) <= 8                     # a tiny minimum width may round it up
+    assert critical.healthy.isVisible() == words and critical.strip.isVisible() == strips
+    assert table.heads[table.HEALTHY].isVisible() == words and table.heads[table.WHERE].isVisible() == strips
+
+
+def test_report_table_gives_wrapped_reasons_their_full_height_at_the_smallest_window(app, qtbot):
+    page, column = _page()
+    qtbot.addWidget(page)
+    table, (critical, *_rest) = _report()
+    column.addWidget(table)
+    column.addStretch(1)
+    _settle(page)
+    _settle(page)
+    why = critical.why
+    assert why.height() >= why.heightForWidth(why.width()) and why.width() > 150
+
+
+def test_report_table_after_a_switch_looks_like_a_fresh_build(app, qtbot):
+    def grab(widget):
+        widget.resize(980, 520)
+        widget.show()
+        QApplication.processEvents()
+        return widget.grab().toImage()
+    built, _ = _report()
+    qtbot.addWidget(built)
+    light = grab(built)
+    appearance.manager().set_choice('dark')
+    try:
+        fresh, _ = _report()
+        qtbot.addWidget(fresh)
+        assert grab(built) == grab(fresh) and grab(built) != light
+    finally:
+        appearance.manager().set_choice('system')
