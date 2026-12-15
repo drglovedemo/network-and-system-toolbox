@@ -301,9 +301,11 @@ def test_a_long_verdict_keeps_its_full_height_in_a_short_window(qtbot, make_page
     page.hide()                                             # the ticker stops; the reading stays on the page
     page.show()
     qtbot.waitUntil(lambda: page.verdict.isVisible())
-    for words in (page.verdict, page.advice):
-        if words.isVisible():
-            assert words.height() >= words.heightForWidth(words.width())
+
+    def full_height():                                      # once the layout has settled (slower on some machines)
+        return all(words.height() >= words.heightForWidth(words.width())
+                   for words in (page.verdict, page.advice) if words.isVisible())
+    qtbot.waitUntil(full_height, timeout=5000)
 
 
 # ----- your router's own extra networks (guest, smart-home, mesh) -----
