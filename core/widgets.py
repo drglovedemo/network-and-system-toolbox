@@ -8,6 +8,8 @@ work here (DESIGN.md hard rule "never cache colours").
 - ``VerdictHeader``: the page verdict (status shape, sentence, summary, meta) with room for the page's buttons
 - ``RangeStrip``: the signature move: where a reading sits against its healthy range
 - ``LimitedNote``: the inline "Limited:" line under a table (no box)
+- ``ReportTable`` (+ ``ReportRow``): Status | Check | Result | Healthy range | Where it sits, drops columns when narrow
+- ``PageState``: a page's empty / loading / error state; ``split_verdict(text)``: first sentence + the rest
 - ``Meter``: a thin neutral usage bar (old pages; the range strip replaces it page by page)
 - ``scrolling_page(page)``, ``tidy_table(view)``, ``style_chart(chart)``
 Every button fades its hover colour in and out over 100 ms (owner's button rule) via ``HoverFade``; keyboard focus
@@ -15,11 +17,14 @@ shows a ring outside the button (``FocusRing``; only after a key press, ``InputT
 """
 from __future__ import annotations
 
+import re
+from dataclasses import dataclass
+
 import shiboken6
 from PySide6.QtCore import QEvent, QMargins, QObject, QPoint, QRect, QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QIcon, QIconEngine, QPainter, QPen, QPixmap
-from PySide6.QtWidgets import (QAbstractItemView, QAbstractScrollArea, QApplication, QFrame, QHBoxLayout, QHeaderView,
-                               QLabel, QProgressBar, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QAbstractScrollArea, QApplication, QFrame, QGridLayout, QHBoxLayout,
+                               QHeaderView, QLabel, QProgressBar, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
 
 from . import texts, theme
 from .verdict import Status, label as status_label, word as status_word
@@ -448,7 +453,7 @@ class VerdictHeader(QWidget):
         for widget in (self.sentence, self.summary, self.meta):
             text.addWidget(widget)
         text.addStretch(1)
-        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)   # wrapped lines get their height
         self.summary.hide()
         self.meta.hide()
         grid.addLayout(text, 1)
@@ -571,6 +576,239 @@ class LimitedNote(QWidget):
     def set_text(self, text: str) -> None:
         self.message.setText(text)
         self.setAccessibleName(f'{texts.LIMITED_NOTE} {text}')
+
+
+_SENTENCE_END = re.compile(r'[.!?…]+["”’»)\]]*(?=\s+\S)')
+
+
+def split_verdict(text: str) -> tuple[str, str]:
+    """A long verdict -> (headline, summary) for ``VerdictHeader``: the first sentence, then the rest. Splits only at
+    a sentence end followed by a space (., !, ?, …, with closing quotes or brackets), so "1.5 GB", "v.0.9.0" or a
+    Spanish "¿…?" / "¡…!" in the middle never break wrongly; no sentence end = all headline."""
+    text = ' '.join((text or '').split())
+    found = _SENTENCE_END.search(text)
+    if found is None:
+        return text, ''
+    return text[:found.end()], text[found.end():].strip()
+
+
+class PageState(QWidget):
+    """The empty, loading and error states of a page, as on the style tile: a title, one sentence, and at most one
+    primary action. Loading = title (default "Checking…") + a thin accent progress bar (busy when no percent is
+    known) + a muted detail line ("Reading 3 of 8 checks"), no spinner. Error = the critical shape before the title.
+
+    ``state.loading(title='', detail='', percent=None)``, ``state.empty(title, sentence, action=None)``,
+    ``state.error(title, sentence, action=None)``, ``state.clear()`` (hides it). ``action`` is a button the page made
+    (``button(text, 'primary', on_click=...)``); the page keeps it."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.kind = ''
+        self.action = None
+        col = QVBoxLayout(self)
+        col.setContentsMargins(0, 0, 0, 0)
+        col.setSpacing(theme.SPACE[3])
+        head = QHBoxLayout()
+        head.setSpacing(theme.SPACE[3])
+        self.icon = Icon(theme.STATUS['critical']['icon'], 'status.critical', theme.SIZE['icon_verdict'])
+        head.addWidget(self.icon, 0, Qt.AlignmentFlag.AlignTop)
+        self.title = label('', 'title', wrap=True)
+        head.addWidget(self.title, 1)
+        col.addLayout(head)
+        self.progress = QProgressBar()
+        self.progress.setProperty('role', 'progress')
+        self.progress.setTextVisible(False)
+        self.progress.setMaximumWidth(420)
+        col.addWidget(self.progress)
+        self.sentence = label('', wrap=True)
+        col.addWidget(self.sentence)
+        self.actions = QHBoxLayout()
+        self.actions.setContentsMargins(0, theme.SPACE[1], 0, 0)
+        self.actions.addStretch(1)
+        col.addLayout(self.actions)
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
+        self.clear()
+
+    def _show(self, kind: str, title: str, sentence: str, action, role: str = '') -> None:
+        self.kind = kind
+        self.icon.setVisible(kind == 'error')
+        self.title.setText(title)
+        restyle(self.sentence, 'role', role or None)
+        self.sentence.setText(sentence)
+        self.sentence.setVisible(bool(sentence))
+        self.progress.setVisible(kind == 'loading')
+        if self.action is not None and self.action is not action and shiboken6.isValid(self.action):
+            self.actions.removeWidget(self.action)
+            self.action.hide()
+        self.action = action
+        if action is not None:
+            self.actions.insertWidget(0, action)
+            action.show()
+        self.setAccessibleName(f'{title} {sentence}'.strip())
+        self.show()
+
+    def loading(self, title: str = '', detail: str = '', percent: float | None = None) -> None:
+        if percent is None:
+            self.progress.setRange(0, 0)                        # busy: no percent known
+        else:
+            self.progress.setRange(0, 100)
+            self.progress.setValue(max(0, min(100, round(percent))))
+        self._show('loading', title or texts.CHECKING, detail, None, 'small')
+
+    def empty(self, title: str, sentence: str = '', action=None) -> None:
+        self._show('empty', title, sentence, action)
+
+    def error(self, title: str, sentence: str = '', action=None) -> None:
+        self._show('error', title, sentence, action)
+
+    def clear(self) -> None:
+        self.kind = ''
+        self.progress.setRange(0, 100)                          # a hidden busy bar would keep animating
+        self.hide()
+
+
+@dataclass
+class ReportRow:
+    """The widgets of one ReportTable row (None where the row has none), for tests and later updates."""
+    badge: StatusBadge | None
+    name: QLabel
+    result: QLabel
+    healthy: QLabel
+    strip: RangeStrip | None
+    why: QLabel | None
+
+
+class ReportTable(QWidget):
+    """The report table of DESIGN.md: Status | Check | Result | Healthy range | Where it sits. A strong rule under the
+    header, a rule between rows, the result in 500 weight with tabular figures, the healthy range in small words, a
+    range strip where the reading has an honest scale, and a reason line (small, muted) under Check..Healthy range on
+    any row that has one. Colours only from the style sheet or read while painting.
+
+    ``table = ReportTable(headers)`` (the five column words, the page's own texts), then
+    ``table.add_row(status, name, result, healthy, reasons=(), scale=None, badge_reason='')`` -> ``ReportRow``;
+    ``status`` None = a plain number that is not judged (no badge); ``scale`` = ``core.verdict.Scale`` (or any object
+    with its fields) or None for no strip. ``clear()`` empties it.
+
+    A narrow table drops columns instead of squeezing them (it follows its own width; ``fit(width)`` forces it): below
+    WIDE px the healthy-range words go (the strip still shows the range), below MEDIUM px the strips go and the words
+    come back."""
+
+    STATUS, CHECK, RESULT, HEALTHY, WHERE = range(5)
+    WIDE, MEDIUM = 860, 640
+    _TOP = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop
+    _FILL = Qt.AlignmentFlag.AlignTop               # words fill their column (a left alignment keeps them too narrow)
+
+    def __init__(self, headers, parent=None):
+        super().__init__(parent)
+        self.grid = QGridLayout(self)
+        self.grid.setContentsMargins(0, 0, 0, 0)
+        self.grid.setHorizontalSpacing(theme.SPACE[4])
+        self.grid.setVerticalSpacing(0)
+        self.grid.setColumnMinimumWidth(self.STATUS, 104)
+        for column, stretch in ((self.CHECK, 3), (self.RESULT, 2), (self.HEALTHY, 2)):
+            self.grid.setColumnStretch(column, stretch)
+        self.heads = [label(text, 'head', wrap=True) for text in headers]
+        for column, head in enumerate(self.heads):
+            self.grid.addWidget(head, 0, column, self._FILL)
+        self.grid.setRowMinimumHeight(1, theme.SPACE[2])
+        self.grid.addWidget(rule(strong=True), 2, 0, 1, 5)
+        self._row = 3
+        self._widgets: list[list] = []
+        self._strips: list = []
+        self._healthy: list = []
+        self._whys: list = []          # reason lines: a grid does not grow a row for a wrapped, spanning label
+        self._level = 0
+        self.rows: list[ReportRow] = []
+
+    def clear(self) -> None:
+        for widgets in self._widgets:
+            for widget in widgets:
+                self.grid.removeWidget(widget)
+                widget.deleteLater()
+        self._widgets, self._strips, self._healthy, self._whys, self.rows = [], [], [], [], []
+        self._row = 3
+
+    @staticmethod
+    def _spacer() -> QWidget:
+        gap = QWidget()
+        gap.setFixedHeight(theme.SPACE[2])
+        return gap
+
+    def add_row(self, status: Status | None, name: str, result: str, healthy: str = '', reasons=(), scale=None,
+                badge_reason: str = '') -> ReportRow:
+        line = self._row + 1
+        gap, end, separator = self._spacer(), self._spacer(), rule()
+        self.grid.addWidget(gap, self._row, 0)
+        widgets = [gap]
+        badge = None
+        if status is not None:
+            badge = StatusBadge(status, badge_reason)
+            self.grid.addWidget(badge, line, self.STATUS, self._TOP)
+            widgets.append(badge)
+        name_label = label(name, 'cell', wrap=True)
+        result_label = tabular(label(result, 'result-muted' if status == Status.LIMITED else 'result', wrap=True,
+                                     selectable=True))
+        healthy_label = tabular(label(healthy, 'small', wrap=True))
+        for widget, column in ((name_label, self.CHECK), (result_label, self.RESULT), (healthy_label, self.HEALTHY)):
+            widget.setMinimumHeight(theme.SIZE['badge'])
+            self.grid.addWidget(widget, line, column, self._FILL)
+            widgets.append(widget)
+        self._healthy.append(healthy_label)
+        strip = None
+        if scale is not None:
+            strip = RangeStrip(scale.low, scale.high, scale.band_low, scale.band_high, scale.low_text,
+                               scale.high_text, healthy, getattr(scale, 'unit', ''))
+            strip.set_value(scale.value, status or Status.GOOD, scale.value_text)
+            strip.setAccessibleName(f'{name}: {strip.toolTip()}')
+            self.grid.addWidget(strip, line, self.WHERE, 2, 1, self._TOP)
+            widgets.append(strip)
+            self._strips.append(strip)
+        text = ' '.join(r for r in (reasons if not isinstance(reasons, str) else (reasons,)) if r)
+        why = None
+        if text:
+            why = label(text, 'small', wrap=True, selectable=True)
+            self.grid.addWidget(why, line + 1, self.CHECK, 1, 3, self._FILL)
+            widgets.append(why)
+            self._whys.append(why)
+        self.grid.addWidget(end, line + 2, 0)
+        self.grid.addWidget(separator, line + 3, 0, 1, 5)
+        widgets += [end, separator]
+        self._widgets.append(widgets)
+        self._row = line + 4
+        row = ReportRow(badge, name_label, result_label, healthy_label, strip, why)
+        self.rows.append(row)
+        self._apply()
+        return row
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.fit(self.width())
+        self._fit_reasons()
+
+    def _fit_reasons(self) -> None:
+        """Give each reason line the height its words need at its width now (the grid would cut it otherwise)."""
+        for why in self._whys:
+            needed = why.heightForWidth(why.width()) if why.width() > 0 else -1
+            if needed > 0 and why.minimumHeight() != needed:
+                why.setMinimumHeight(needed)
+
+    def fit(self, width: int) -> None:
+        """Choose which columns show for a table this wide."""
+        level = 0 if width >= self.WIDE else 1 if width >= self.MEDIUM else 2
+        if level != self._level:
+            self._level = level
+            self._apply()
+
+    def _apply(self) -> None:
+        words = self._level != 1
+        strips = self._level < 2
+        self.heads[self.HEALTHY].setVisible(words)
+        self.grid.setColumnStretch(self.HEALTHY, 2 if words else 0)
+        self.heads[self.WHERE].setVisible(strips and bool(self._strips))
+        for widget in self._healthy:
+            widget.setVisible(words)
+        for strip in self._strips:
+            strip.setVisible(strips)
 
 
 class Meter(QProgressBar):
