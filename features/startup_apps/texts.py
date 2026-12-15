@@ -5,12 +5,12 @@ from core.language import Plural
 TITLE = 'Startup apps'
 
 # ----- the page -----
-INTRO = ('Shows what starts with your computer and what is running in the background right now. It only reads; it '
-         'does not turn anything on or off, and it saves nothing.')
-CHECK_AGAIN = 'Refresh'
-WORKING = 'Reading…'
+REFRESH = 'Refresh'
+TRY_AGAIN = 'Try again'
+WORKING = 'Reading what starts with your computer…'
 FILTER_PLACEHOLDER = 'Filter by name, publisher or program'
-FAILED = 'Startup apps could not be read. ({detail})'
+FAILED = 'Startup apps could not be read.'
+FAILED_DETAIL = '{detail}. Try again; if it keeps happening, restart the computer.'
 STARTS_HEADING = 'Starts with your computer'
 RUNNING_HEADING = 'Running in the background'
 START_HEADERS = {'name': 'Name', 'publisher': 'Publisher', 'starts': 'Starts', 'state': 'State', 'program': 'Program'}

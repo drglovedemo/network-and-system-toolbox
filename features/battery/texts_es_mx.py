@@ -3,11 +3,16 @@ from core.language import Plural
 
 TITLE = 'Batería'
 
-INTRO = ('Muestra cuánto de su carga original conserva la batería, sus ciclos de carga, la carga actual y el tiempo '
-         'restante. Solo lee; no cambia nada y no guarda nada.')
 REFRESH = 'Actualizar'
 WORKING = 'Leyendo la batería…'
 FAILED = 'No se pudo leer la batería. ({detail})'
+FAILED_TITLE = 'No se pudo leer la batería.'
+FAILED_WHAT = 'Inténtalo de nuevo; si sigue pasando, reinicia la computadora. ({detail})'
+TRY_AGAIN = 'Inténtalo de nuevo'
+CHECKED_AT = 'Revisado: {time}.'
+HEADERS = {'status': 'Estado', 'check': 'Revisión', 'result': 'Resultado', 'healthy': 'Rango ideal',
+           'where': 'Dónde está'}
+AT_LEAST = 'al menos {percent} %'
 
 NO_BATTERY = 'Esta computadora no tiene batería.'
 NO_BATTERY_NOTE = 'La salud de la batería solo aplica a laptops: en esta computadora no hay nada que revisar.'

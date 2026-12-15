@@ -185,20 +185,33 @@ def test_nothing_is_read_until_the_page_is_shown(qtbot, make_page):
 def test_page_shows_the_verdict_and_rows(qtbot, make_page, in_language):
     page = make_page(Computer(battery(34000)))
     page.show()
+    assert not page.loading.isHidden()                       # the first reading: title + thin bar
     finished(qtbot, page)
-    assert page.verdict.text() == texts.WORN.format(percent=68) and page.status.isVisible()
+    assert page.loading.isHidden() and page.busy.isHidden() and not page.header.isHidden()
+    assert page.header.sentence.text() == texts.WORN.format(percent=68) and page.header.status == Status.WARNING
+    assert page.header.meta.text().startswith(texts.CHECKED_AT.split('{')[0])
     health = page.rows['health']
-    assert health.value.text() == '68 %' and health.badge.isVisible() and health.badge.status == Status.WARNING
-    assert page.rows['time'].value.text() == '2 h 15 min' and not page.rows['time'].badge.isVisible()
-    assert page.note.isHidden() and page.progress.isHidden()
+    assert health.result.text() == '68 %' and health.badge.status == Status.WARNING
+    assert health.strip is not None and health.strip.value == 68.0 and health.strip.band_low == logic.GOOD_FROM
+    assert page.rows['time'].result.text() == '2 h 15 min' and page.rows['time'].badge is None
+    assert page.rows['time'].strip is None and page.limited.isHidden() and page.calm.isHidden()
 
 
-def test_page_on_a_computer_without_a_battery(qtbot, make_page, in_language):
+def test_unknown_health_is_limited_with_the_reason_in_the_limited_note(qtbot, make_page, in_language):
+    page = make_page(Computer(battery(full=None, design=None, details=Unavailable(NEEDS_ADMIN))))
+    page.show()
+    finished(qtbot, page)
+    assert page.rows['health'].badge.status == Status.LIMITED and page.rows['health'].strip is None
+    assert not page.limited.isHidden() and page.limited.message.text() == texts.REASONS[NEEDS_ADMIN]
+
+
+def test_page_on_a_computer_without_a_battery_is_a_calm_fact(qtbot, make_page, in_language):
     page = make_page(Computer(Unavailable(NO_BATTERY)))
     page.show()
     finished(qtbot, page)
-    assert page.verdict.text() == texts.NO_BATTERY and page.note.text() == texts.NO_BATTERY_NOTE
-    assert not any(widgets.value.isVisible() for widgets in page.rows.values())
+    assert not page.calm.isHidden() and page.header.isHidden() and page.body.isHidden()
+    assert page.calm_title.text() == texts.NO_BATTERY and page.calm_text.text() == texts.NO_BATTERY_NOTE
+    assert page.calm_icon.role == 'ink_muted'                 # neutral, not a status colour
 
 
 def test_refresh_and_showing_again_read_again(qtbot, make_page):
@@ -208,20 +221,53 @@ def test_refresh_and_showing_again_read_again(qtbot, make_page):
     finished(qtbot, page)
     system.answer = battery(percent=40.0)
     page.refresh_button.click()
-    qtbot.waitUntil(lambda: page.rows['charge'].value.text() == '40 %', timeout=5000)
+    assert page.loading.isHidden()                           # the old result stays while it reads again
+    qtbot.waitUntil(lambda: page.rows['charge'].result.text() == '40 %', timeout=5000)
     page.hide()
     page.show()
     qtbot.waitUntil(lambda: system.asked == 3 and page.refresh_button.isEnabled(), timeout=5000)
 
 
-def test_a_failing_read_shows_a_plain_problem(qtbot, make_page):
+def test_a_failing_read_is_the_error_state_with_try_again(qtbot, make_page, in_language):
     class Broken(BasePlatform):
         def battery(self):
             raise RuntimeError('driver went away')
     page = make_page(Broken())
     page.show()
-    qtbot.waitUntil(lambda: page.problem.isVisible() and page.refresh_button.isEnabled(), timeout=5000)
-    assert page.problem.text().startswith(texts.FAILED.split('(')[0])
+    qtbot.waitUntil(lambda: page.failed and page.refresh_button.isEnabled(), timeout=5000)
+    assert page.header.status == Status.CRITICAL and page.header.sentence.text() == texts.FAILED_TITLE
+    assert 'driver went away' in page.header.summary.text() and page.refresh_button.text() == texts.TRY_AGAIN
+
+
+def test_after_a_light_dark_switch_the_page_looks_exactly_like_a_fresh_build(qtbot, make_page, qapp):
+    from PySide6.QtWidgets import QApplication
+    from core import appearance
+    appearance.manager().start(qapp, None)
+    report = logic.judge(battery(34000), checked='14:32')
+
+    def build():
+        page = make_page(Computer(battery()))
+        page.refresh = lambda: None                           # no real reading: the made-up report only
+        page.resize(1000, 600)
+        page.show_report(report)
+        return page
+
+    def grab(page):
+        QApplication.processEvents()
+        return page.grab().toImage()
+
+    try:
+        light = build()
+        first = grab(light)
+        appearance.manager().set_choice('dark')
+        fresh = build()
+        assert grab(light) == grab(fresh), 'a colour stayed light after switching to dark'
+        assert grab(light) != first
+        appearance.manager().set_choice('light')
+        assert grab(light) == first
+    finally:
+        appearance.manager().set_choice('light')
+        appearance.manager().settings = None
 
 
 # ----- the daily history (M8 integration) -----
@@ -269,7 +315,8 @@ def test_a_broken_history_never_hides_the_battery(tmp_path, in_language):
     broken = tmp_path / 'h.db'
     broken.write_bytes(b'this is not a database' * 50)
     report = logic.read(Computer(battery()), History(broken), now=NOON)
-    assert report.verdict.status == Status.GOOD and report.note.startswith(texts.NOT_SAVED.split('(')[0])
+    assert report.verdict.status == Status.GOOD and report.not_saved.startswith(texts.NOT_SAVED.split('(')[0])
+    assert not report.note
 
 
 def test_the_systems_own_maximum_capacity_is_the_health_and_the_raw_ratio_stays_a_detail(in_language):

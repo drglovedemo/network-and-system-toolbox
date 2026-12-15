@@ -3,12 +3,12 @@ from core.language import Plural
 
 TITLE = 'Programas de inicio'
 
-INTRO = ('Muestra qué se inicia con tu computadora y qué se está ejecutando en segundo plano ahora mismo. Solo lee; no '
-         'activa ni desactiva nada y no guarda nada.')
-CHECK_AGAIN = 'Actualizar'
-WORKING = 'Leyendo…'
+REFRESH = 'Actualizar'
+TRY_AGAIN = 'Inténtalo de nuevo'
+WORKING = 'Leyendo qué se inicia con tu computadora…'
 FILTER_PLACEHOLDER = 'Filtrar por nombre, editor o programa'
-FAILED = 'No se pudieron leer los programas de inicio. ({detail})'
+FAILED = 'No se pudieron leer los programas de inicio.'
+FAILED_DETAIL = '{detail}. Inténtalo de nuevo; si sigue pasando, reinicia la computadora.'
 STARTS_HEADING = 'Se inicia con tu computadora'
 RUNNING_HEADING = 'En ejecución en segundo plano'
 START_HEADERS = {'name': 'Nombre', 'publisher': 'Editor', 'starts': 'Se inicia', 'state': 'Estado', 'program': 'Programa'}

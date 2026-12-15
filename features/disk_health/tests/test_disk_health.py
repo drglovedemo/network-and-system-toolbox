@@ -2,6 +2,8 @@
 languages. Fakes only: saved-style smartctl answers (disk_samples.py) and a made-up platform."""
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from core.history import DiskHealthRow, History
@@ -314,3 +316,61 @@ def test_a_mac_that_gives_no_health_details_is_limited_and_never_failing(in_lang
     verdict = logic.verdict_for(drive, [])
     assert verdict.status == Status.LIMITED
     assert texts.REASONS[OS_NO_DETAILS] in verdict.text and '{' not in verdict.text
+
+
+# ----- the report rows (checks) of the page -----
+
+def rows_of(drive, previous=None):
+    return {check.key: check for check in logic.checks(drive, logic.tagged_findings(drive, previous))}
+
+
+def test_a_healthy_nvme_has_a_row_per_reading_with_scales_from_the_thresholds(in_language):
+    rows = rows_of(NVME)
+    assert list(rows) == ['own', 'temperature', 'used', 'spare', 'errors']
+    assert all(check.status == Status.GOOD and not check.reasons for check in rows.values())
+    temperature = rows['temperature'].scale
+    assert (temperature.low, temperature.high, temperature.band_low, temperature.band_high) == (0, 85.0, 0, 83.0)
+    assert temperature.value == 53.0 and temperature.value_text == '53 °C'
+    used = rows['used'].scale
+    assert (used.high, used.band_high, used.value) == (100, logic.USED_WARNING, 9)
+    spare = rows['spare'].scale
+    assert (spare.band_low, spare.band_high) == (10, 100)            # higher is better: the band touches the top
+    assert rows['sectors' if 'sectors' in rows else 'errors'].scale is None    # a count has no honest scale
+    assert rows['own'].result == texts.OWN_RESULTS['good']
+
+
+def test_each_finding_lands_on_its_own_row():
+    drive = replace(NVME, temperature=84.0, percentage_used=95, media_errors=3)
+    rows = rows_of(drive)
+    assert rows['temperature'].status == Status.WARNING and 'runs hot' in rows['temperature'].reasons[0]
+    assert rows['used'].status == Status.WARNING and rows['errors'].status == Status.WARNING
+    assert rows['own'].status == Status.GOOD and not rows['own'].reasons
+    sata = DriveHealth('PhysicalDrive3', 'Sample SATA SSD', 'S9', DRIVE_SSD, volumes=('E:',), reallocated=14,
+                       pending=2)
+    sectors = rows_of(sata)['sectors']
+    assert sectors.result == '16' and sectors.status == Status.WARNING and len(sectors.reasons) == 2
+
+
+def test_a_flag_only_drive_is_one_limited_row_with_the_reason_for_the_note(in_language):
+    rows = rows_of(SATA_FLAG_ONLY)
+    assert list(rows) == ['own'] and rows['own'].status == Status.LIMITED
+    assert rows['own'].result == texts.OWN_RESULTS['flag_ok']
+    assert logic.limited_reason(SATA_FLAG_ONLY) == texts.REASONS[NEEDS_ADMIN] and logic.limited_reason(NVME) == ''
+
+
+def test_a_finding_without_its_own_row_goes_on_the_first_row():
+    drive = DriveHealth('PhysicalDrive4', 'Example NVMe', 'X1', DRIVE_NVME, critical_warning=logic.CW_SPARE,
+                        os_status=OS_FAILING)
+    own = rows_of(drive)['own']
+    assert own.status == Status.CRITICAL and len(own.reasons) == 2       # failing flag + low spare (no spare number)
+
+
+def test_the_page_facts_are_the_numbers_that_are_not_judged():
+    assert logic.facts(NVME) == 'on for 7,901 hours · 113 unsafe shutdowns · read by the system'
+
+
+def test_a_flag_only_drive_keeps_the_headline_short_and_the_reason_for_its_note(in_language):
+    page, reports = logic.judge_all([MAC_FLAG_ONLY], now=1_800_000_000)
+    assert page.status == Status.LIMITED
+    assert page.text == texts.LIMITED_HEALTHY_SHORT.format(drive=reports[0].name)
+    assert reports[0].limited == texts.REASONS[NEEDS_SMARTCTL]
