@@ -15,6 +15,15 @@ from core.verdict import Status
 from features.storage import logic, texts
 
 
+
+@pytest.fixture(autouse=True)
+def logical_sizes(monkeypatch):
+    """Real files made by a test count their own size on every system (a Mac would count whole 4 KB blocks); the
+    space-on-disk rule is tested with made-up entries that carry ``st_blocks``."""
+    measure = logic._file_size
+    monkeypatch.setattr(logic, '_file_size',
+                        lambda stat: int(stat.st_size) if isinstance(stat, os.stat_result) else measure(stat))
+
 def pct(value) -> str:
     """A percentage as the current language writes it: '92%' in English, '92 %' in Spanish (Mexico)."""
     from core import language

@@ -176,6 +176,7 @@ def test_windows_reads_the_table_through_its_reader_and_survives_a_failure():
     assert system.neighbours() == Unavailable(NOT_SUPPORTED)
 
 
+@pytest.mark.skipif(sys.platform != 'win32', reason='Windows sizes: c_ulong is 8 bytes on a Mac')
 def test_the_windows_row_layout_is_88_bytes():
     import ctypes
     assert ctypes.sizeof(_neighbour_row_type()) == 88

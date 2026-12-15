@@ -4,6 +4,7 @@ reading with made-up property lists in a temporary folder (one damaged), and the
 made up (Example Corp; documentation-style paths); nothing real is read."""
 from __future__ import annotations
 
+import os
 import plistlib
 import struct
 import types
@@ -276,6 +277,7 @@ def mac(tmp_path, answers=None):
     return system
 
 
+GUI = f'gui/{getattr(os, "getuid", lambda: 0)()}'      # the person's own launchd domain, as mac.py asks it
 DISABLED = '\t"com.example.synced" => disabled\n\t"com.example.updater" => enabled\n\t"com.apple.other" => disabled\n'
 
 
@@ -297,14 +299,14 @@ def test_mac_says_what_it_could_not_read_without_crashing(tmp_path):
 
 
 def test_mac_takes_what_the_system_recorded_over_the_plist(tmp_path):
-    items = by_name(mac(tmp_path, {'system': DISABLED, 'gui/0': '\t"com.example.chat" => enabled\n'}).startup_items())
+    items = by_name(mac(tmp_path, {'system': DISABLED, GUI: '\t"com.example.chat" => enabled\n'}).startup_items())
     assert items['com.example.synced'].enabled is False                  # turned off in System Settings
     assert items['com.example.chat'].enabled is True                     # turned on again by the person
     assert items['com.example.updater'].enabled is True
 
 
 def test_mac_without_launchctl_answers_still_lists_the_files(tmp_path):
-    system = mac(tmp_path, {'system': ProgramProblem('no'), 'gui/0': ProgramProblem('no')})
+    system = mac(tmp_path, {'system': ProgramProblem('no'), GUI: ProgramProblem('no')})
     assert len(system.startup_items().items) == 5
 
 

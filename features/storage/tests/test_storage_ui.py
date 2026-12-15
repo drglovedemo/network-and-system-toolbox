@@ -12,7 +12,7 @@ from core.context import Context
 from core.platform import NOT_FOUND, DiskInfo, Unavailable
 from core.platform.common import BasePlatform
 from features.storage import feature, logic, texts, ui
-from features.storage.tests.test_storage import make_tree
+from features.storage.tests.test_storage import logical_sizes, make_tree  # noqa: F401 (an autouse fixture)
 
 
 def pct(value) -> str:
