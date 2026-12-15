@@ -8,6 +8,22 @@ Versions follow Semantic Versioning (`MAJOR.MINOR.PATCH`), written `v.X.Y.Z`:
 
 Newest first, one entry per version.
 
+## v.0.7.0 - 14 December 2026
+
+Milestone M7: two new tools.
+
+- **Wi-Fi:** shows how strong your Wi-Fi signal is, which channel and band (2.4, 5 or 6 GHz) you are on and your link
+  speed, updated every few seconds while the page is open. Click **Scan** to hear the Wi-Fi networks nearby: the page
+  says whether your channel is crowded and, when a quieter one exists, which channel to pick on your router. Nearby
+  networks are only counted per channel: their names are never read or shown. On a Mac (and possibly on newer Windows 11) the
+  details need Location permission; without it the page says where to allow it.
+- **Home devices:** click **Scan** to list the devices on your home network right now (name when it has one, address,
+  hardware address), with your router and this computer marked. Phones that use a private (randomised) hardware address
+  are marked too. It only looks at the home network this computer is on and stops when you click **Cancel**. Devices
+  that are asleep may be missed. On a Mac it needs Local Network permission; without it the page says so.
+- The slow-internet wizard and the Wi-Fi tool now share the same "weak signal" limits, so they never disagree.
+- The Mac app's permission messages now mention the Wi-Fi details and the home devices list.
+
 ## v.0.6.1 - 13 December 2026
 
 - **Licence:** the project is now free software under the GNU GPL, version 3 or later (`LICENSE`), with a list of the

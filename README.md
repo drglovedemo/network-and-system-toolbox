@@ -1,7 +1,7 @@
 # Health Multitool
 
 A desktop toolbox for Windows and Mac that answers "Why is my internet slow?" and "Is my computer healthy?" in plain
-language. Version **v.0.6.1** has eight tools (see [PROJECT-PLAN.md](PROJECT-PLAN.md) for what comes next):
+language. Version **v.0.7.0** has ten tools (see [PROJECT-PLAN.md](PROJECT-PLAN.md) for what comes next):
 
 - **Overview:** live processor, memory, graphics card, drives and network, with one plain verdict at the top.
 - **Slow internet:** one button, "Why is my internet slow?". It checks, in order, the connection (and on Wi-Fi the
@@ -12,6 +12,9 @@ language. Version **v.0.6.1** has eight tools (see [PROJECT-PLAN.md](PROJECT-PLA
   pings. The verdict says which side is the problem: your home network (Wi-Fi, cable, router) or beyond it (your
   internet provider). The targets can be changed in Settings. One summary per minute is saved to a history file while
   the page is open.
+- **Wi-Fi:** your signal, channel, band and link speed, live while the page is open. **Scan** hears the networks nearby
+  and says whether your channel is crowded and which quieter channel to pick on your router. Network names are never
+  read. On a Mac the details need Location permission (the page says where to allow it).
 - **DNS:** look up a name (addresses and how long it took) and compare your computer's DNS with Cloudflare, Google and
   Quad9 (speed, and whether the answers match). Flushing the DNS cache is not here: it changes the system, so it comes
   with the safe fixes later.
@@ -29,6 +32,9 @@ language. Version **v.0.6.1** has eight tools (see [PROJECT-PLAN.md](PROJECT-PLA
   your public address, the time and the program name "Health-Multitool". Nothing is saved.
 - **Connections:** which programs have network connections or open ports, and who can reach each port. Read-only; no
   administrator rights. A Mac shows only your own programs, so the page carries a grey "Limited" badge with the reason.
+- **Home devices:** **Scan** lists the devices on your home network right now (name, address, hardware address), with
+  your router and this computer marked. It sends a tiny empty message to each address of your home network only when
+  you click Scan, and saves nothing. On a Mac it needs Local Network permission.
 
 The app only reads; it never changes system or network settings and never runs as administrator. Things it can't
 see without administrator rights show a grey "Limited" badge with the reason.
@@ -47,7 +53,8 @@ Start or the taskbar. An existing installation stays in place. Open it to check 
 **Apple Silicon Mac** — Unzip the macOS download in Finder, drag **Health Multitool.app** to **Applications**
 and double-click it there. If a copy already exists, open it and use Settings instead of replacing it.
 This build has no Apple Developer ID or notarization. If macOS blocks it, stop and check the source and checksum.
-Checked on a real Apple Silicon Mac: it opens and runs the network tools without asking for any permission.
+Checked on a real Apple Silicon Mac (v.0.6.1): it opens and runs the network tools without asking for any permission.
+From v.0.7.0 the Wi-Fi and Home devices tools may ask for Location and Local Network permission (not checked yet).
 
 **Updates** — Choose **Settings → App updates → Check for updates**. Review the version and download size.
 **Install and restart** closes the app after the download and checks finish. You can cancel during preparation.

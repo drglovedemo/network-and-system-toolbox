@@ -6,6 +6,7 @@ import pytest
 
 from core.platform import (BAND_2_4, BAND_5, BAND_6, NO_WIFI, NOT_SUPPORTED, WIFI_LOCATION, Unavailable, WifiDetails,
                            WifiLink, WifiNetwork)
+from core.platform.common import BasePlatform
 from core.verdict import Status
 from features.wifi import logic, texts
 
@@ -156,11 +157,12 @@ def test_a_scan_refused_keeps_the_link_verdict_and_marks_the_channel_limited():
 
 
 def test_a_platform_without_the_questions_is_not_supported():
-    class Old:
+    class Old(BasePlatform):
         name = 'other'
-    assert logic.read(Old()) == Unavailable(NOT_SUPPORTED)
-    assert logic.scan(Old()) == Unavailable(NOT_SUPPORTED)
-    found = logic.judge(logic.read(Old()), logic.scan(Old()))
+    old = Old(ps=object())
+    assert logic.read(old) == Unavailable(NOT_SUPPORTED)
+    assert logic.scan(old) == Unavailable(NOT_SUPPORTED)
+    found = logic.judge(logic.read(old), logic.scan(old))
     assert found.verdict.text == texts.REASONS['not_supported']
 
 

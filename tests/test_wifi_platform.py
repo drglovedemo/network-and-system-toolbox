@@ -210,4 +210,5 @@ def test_every_wifi_platform_answers_the_new_questions(fake_ps):
     for name in ('win32', 'darwin'):
         system = platform.for_system(name)
         assert callable(system.wifi_details) and callable(system.wifi_scan)
-    assert not hasattr(BasePlatform(ps=fake_ps), 'wifi_scan')      # other systems: the tool says "not supported"
+    other = BasePlatform(ps=fake_ps)                                # other systems: the tool says "not supported"
+    assert other.wifi_details() == other.wifi_scan() == Unavailable(NOT_SUPPORTED)

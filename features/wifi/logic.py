@@ -8,7 +8,7 @@ channel.
 
 Thresholds (named constants below):
 - Signal: below 40 % (about -80 dBm) is weak (warning), below 20 % (about -90 dBm) very weak (critical). The same limits
-  as the slow-internet wizard, so the two tools never disagree. Around -80 dBm a connection starts to slow down and drop;
+  as the slow-internet wizard (both from core.checks.wifi), so the two tools never disagree. Around -80 dBm a connection starts to slow down and drop;
   at -90 it is barely usable.
 - Crowding: only radios heard at -82 dBm or stronger count. That is the level at which Wi-Fi devices must wait for
   each other before sending (the 802.11 rule for a 20 MHz channel); weaker ones barely slow you down. 3 or more such
@@ -22,13 +22,12 @@ from dataclasses import dataclass
 
 from core import platform as platforms
 from core.checks import format_mbps
+from core.checks.wifi import SIGNAL_VERY_WEAK, SIGNAL_WEAK, signal_status  # noqa: F401 (shared with the wizard)
 from core.platform import BAND_2_4, BAND_5, BAND_6, Unavailable, WifiDetails, WifiNetwork, signal_from_rssi
 from core.verdict import Status, Verdict
 
 from . import texts
 
-SIGNAL_WEAK = 40            # % (about -80 dBm): below → warning
-SIGNAL_VERY_WEAK = 20       # % (about -90 dBm): below → critical
 COUNTS_FROM = -82           # dBm: radios at least this strong make Wi-Fi devices wait for each other
 CROWDED = 3                 # other radios on (or, on 2.4 GHz, overlapping) your channel → crowded
 OVERLAP_2_4 = 4             # 2.4 GHz channels this close or closer overlap (20 MHz wide, 5 MHz apart)
@@ -72,15 +71,13 @@ class Snapshot:
 # ----- reading (on a worker thread) -----
 
 def read(system):
-    """The current link: WifiDetails or Unavailable. A platform without this question → NOT_SUPPORTED."""
-    ask = getattr(system, 'wifi_details', None)
-    return ask() if ask else Unavailable(platforms.NOT_SUPPORTED)
+    """The current link: WifiDetails or Unavailable (a system without the question answers NOT_SUPPORTED)."""
+    return system.wifi_details()
 
 
 def scan(system):
     """One scan: a tuple of WifiNetwork or Unavailable."""
-    ask = getattr(system, 'wifi_scan', None)
-    return ask() if ask else Unavailable(platforms.NOT_SUPPORTED)
+    return system.wifi_scan()
 
 
 # ----- the rules -----
@@ -90,16 +87,6 @@ def reason_text(reason: str, system_name: str = '') -> str:
     if reason == platforms.WIFI_LOCATION:
         return texts.REASONS[reason].format(where=texts.LOCATION_WHERE.get(system_name, texts.LOCATION_WHERE['other']))
     return texts.REASONS.get(reason, texts.REASONS[platforms.NOT_SUPPORTED])
-
-
-def signal_status(signal: int | None) -> Status:
-    if signal is None:
-        return Status.LIMITED
-    if signal < SIGNAL_VERY_WEAK:
-        return Status.CRITICAL
-    if signal < SIGNAL_WEAK:
-        return Status.WARNING
-    return Status.GOOD
 
 
 def counts(network: WifiNetwork) -> bool:

@@ -195,6 +195,16 @@ class BasePlatform:
         NO_WIFI (not on Wi-Fi), WIFI_LOCATION (hidden without Location permission) or NOT_SUPPORTED."""
         return Unavailable(NOT_SUPPORTED)
 
+    # ----- M7 Wi-Fi: defaults for a system without these questions (Windows and Mac answer them) -----
+
+    def wifi_details(self):
+        """The Wi-Fi link with its channel and band (a WifiDetails), or Unavailable like ``wifi_link``."""
+        return Unavailable(NOT_SUPPORTED)
+
+    def wifi_scan(self):
+        """One scan for nearby Wi-Fi radios (a tuple of WifiNetwork), or Unavailable."""
+        return Unavailable(NOT_SUPPORTED)
+
     @staticmethod
     def is_ipv4(host: str) -> bool:
         try:

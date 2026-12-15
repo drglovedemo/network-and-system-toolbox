@@ -26,12 +26,18 @@ for package in ['core', 'features', 'app']:
     for path in (root / package).rglob('texts_es_mx.py'):
         hidden.append('.'.join(path.relative_to(root).with_suffix('').parts))
 
-privacy = dict(NSLocalNetworkUsageDescription='Check whether your router responds and measure local network delay.',
-               NSLocationUsageDescription='Read Wi-Fi signal and link speed to diagnose a slow connection.')
+# Mac purpose strings. Location: macOS asks for it before showing Wi-Fi details; the same sentence under both keys
+# (NSLocationWhenInUseUsageDescription is the one current macOS reads, NSLocationUsageDescription the older one).
+location = 'Read the Wi-Fi signal, channel and nearby networks to diagnose a slow connection.'
+ubicacion = 'Leer la señal, el canal y las redes Wi-Fi cercanas para diagnosticar una conexión lenta.'
+privacy = dict(NSLocalNetworkUsageDescription='Check whether your router responds, measure local network delay and list '
+                                              'the devices on your home network.',
+               NSLocationUsageDescription=location, NSLocationWhenInUseUsageDescription=location)
 if mac:
     for locale, messages in [('en', privacy), ('es', dict(
-            NSLocalNetworkUsageDescription='Comprobar si tu router responde y medir la latencia de la red local.',
-            NSLocationUsageDescription='Leer la señal y la velocidad del Wi-Fi para diagnosticar una conexión lenta.'))]:
+            NSLocalNetworkUsageDescription='Comprobar si tu router responde, medir la latencia de la red local y '
+                                           'mostrar los dispositivos de la red de tu casa.',
+            NSLocationUsageDescription=ubicacion, NSLocationWhenInUseUsageDescription=ubicacion))]:
         folder = work / (locale + '.lproj')
         folder.mkdir()
         strings = folder / 'InfoPlist.strings'
