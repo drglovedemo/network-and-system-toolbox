@@ -25,7 +25,8 @@ UNDO_NOTE = {
                 'configuración.',
     'undo': 'Tu DNS quedará exactamente como estaba antes de ese arreglo.',
 }
-CHANGED_SINCE = 'Cuidado: esta configuración cambió después de ese arreglo (ahora: {now}). Deshacer la va a reemplazar.'
+UNUSUAL = 'Cuidado: la configuración anterior tiene {servers}, que normalmente no sería un servidor DNS. Vuelve a ponerla solo si sabes por qué estaba así.'
+CHANGED_SINCE = 'Cuidado: esta configuración cambió después de ese arreglo (ahora: {now}). Si deshaces, se reemplazará.'
 ADMIN_NOTE = {
     'none': 'Para esto no hace falta dar permiso.',
     'uac': 'Windows te pedirá permiso (una ventana de Control de cuentas de usuario). Solo este cambio se hace con ese '
@@ -89,6 +90,7 @@ RESULT_HEAD = {
     'not_restored': 'El arreglo no funcionó y no se pudo volver a poner tu configuración anterior.',
     'no_address': 'Tu computadora todavía no recupera su dirección.',
     'busy': 'Hay otro arreglo en curso.',
+    'unknown': 'El cambio no terminó a tiempo.',
     'unavailable': 'Este arreglo no se puede hacer ahora.',
 }
 RESULT_DETAIL = {
@@ -101,14 +103,17 @@ RESULT_DETAIL = {
     'stale': 'La configuración cambió después de que la viste (ahora: {now}). Ábrelo otra vez para verla.',
     'gone': '{reason}',
     'failed': '{reason} No se cambió nada.',
-    'rolled_back': '{reason}',
+    'rolled_back': '{reason} Ahora: {now}.',
     'not_restored': 'Ahora: {now}. Usa Deshacer en Arreglos recientes para intentarlo otra vez.',
     'no_address': 'Espera un minuto. Si el internet sigue sin funcionar, reinicia tu router.',
     'busy': 'Espera a que termine e inténtalo otra vez.',
+    'unknown': 'Todavía puede ocurrir. En un minuto revisa la configuración otra vez; Deshacer está en Arreglos recientes.',
     'unavailable': '{reason}',
 }
 REASONS = {
     'not_verified': 'La nueva configuración no se leyó como se esperaba.',
+    'timed_out': 'El sistema no terminó el cambio a tiempo.',
+    'journal_unavailable': 'La aplicación no pudo anotar el arreglo (hace falta para Deshacer), así que no lo hizo. Inténtalo otra vez en un momento.',
     'admin_declined': 'No diste permiso.',
     'command_failed': 'El sistema informó un problema con el cambio.',
     'target_gone': 'El adaptador de red en el que se hizo ya no está.',

@@ -3,7 +3,8 @@
 - **Which network service:** the interface of the default route (``route -n get default``, as the rest of the app),
   matched to its service in ``networksetup -listnetworkserviceorder`` ('en0' → 'Wi-Fi').
 - **Reading (no admin):** ``networksetup -getdnsservers <service>`` (one list for IPv4 and IPv6; "There aren't any
-  DNS Servers set" = automatic) and ``ipconfig getpacket <interface>`` (an answer = the address comes from DHCP).
+  DNS Servers set" = automatic) and ``networksetup -getinfo <service>`` (first line "DHCP Configuration" = the
+  address comes from the router; "Manually Using DHCP Router Configuration" and the rest are not renewed).
 - **Changing (admin):** ``osascript`` with a FIXED AppleScript that runs one command ``with administrator
   privileges`` (macOS's own password prompt). The service name, addresses and interface are passed as the script's
   arguments (never written into the script) and quoted for the inner shell by AppleScript's own ``quoted form of``.
@@ -17,14 +18,15 @@ import sys
 
 from ..errors import ProgramProblem
 from . import NO_GATEWAY, NOT_SUPPORTED, ROUTE_VPN, Unavailable
-from .netconfig import (ADMIN_DECLINED, ADMIN_MAC, COMMAND_FAILED, DNS_UNREADABLE, TARGET_GONE, VPN_ACTIVE, DnsSetting,
-                        NetworkFixes, NetworkTarget, checked_servers, parse_server)
+from .netconfig import (ADMIN_DECLINED, ADMIN_MAC, COMMAND_FAILED, DNS_UNREADABLE, TARGET_GONE, TIMED_OUT, VPN_ACTIVE,
+                        DnsSetting, NetworkFixes, NetworkTarget, checked_servers, parse_server)
 
 NETWORKSETUP = '/usr/sbin/networksetup'
 IPCONFIG = '/usr/sbin/ipconfig'
 OSASCRIPT = '/usr/bin/osascript'
 ADMIN_TIMEOUT = 300.0               # s: the password prompt waits for the owner
-USER_CANCELED = '-128'              # AppleScript's error number when the owner cancels the password prompt
+USER_CANCELED = re.compile(r'\(-128\)\s*\Z')   # AppleScript's error number when the owner cancels the prompt
+DHCP_INFO = 'DHCP Configuration'    # first line of ``networksetup -getinfo`` for a service fully on DHCP
 NO_SERVERS = "aren't any DNS Servers set"       # networksetup's (untranslated) answer for "automatic"
 DEFAULT_PROMPT = 'Health Multitool needs your permission for this one change.'
 
@@ -146,11 +148,12 @@ class MacFixes(NetworkFixes):
         return [item for item in parse_service_order(self._read(NETWORKSETUP, '-listnetworkserviceorder') or '')
                 if valid_service(item[0])]
 
-    def _dhcp(self, interface: str) -> bool:
-        return bool(INTERFACE.match(interface)) and bool((self._read(IPCONFIG, 'getpacket', interface) or '').strip())
+    def _dhcp(self, service: str) -> bool:
+        lines = (self._read(NETWORKSETUP, '-getinfo', service) or '').strip().splitlines()
+        return bool(lines) and lines[0].strip() == DHCP_INFO
 
     def _describe(self, service: str, interface: str) -> NetworkTarget:
-        return NetworkTarget(interface, service, service, self._dhcp(interface), True)
+        return NetworkTarget(interface, service, service, self._dhcp(service), True)
 
     def target(self):
         from .mac import route_kind
@@ -190,11 +193,11 @@ class MacFixes(NetworkFixes):
     def _admin(self, command):
         try:
             result = self.admin_runner(command)
-        except ProgramProblem:
-            return Unavailable(COMMAND_FAILED)
+        except ProgramProblem:                          # too slow (or never started): the outcome is unknown
+            return Unavailable(TIMED_OUT)
         if result.code == 0:
             return None
-        if USER_CANCELED in (result.err or ''):
+        if USER_CANCELED.search((result.err or '').strip()):
             return Unavailable(ADMIN_DECLINED)
         return Unavailable(COMMAND_FAILED)
 
@@ -202,7 +205,15 @@ class MacFixes(NetworkFixes):
         return self._admin(flush_command(self.prompt))
 
     def set_dns(self, target: NetworkTarget, setting: DnsSetting):
-        return self._admin(dns_command(target.name, setting, self.prompt))
+        try:
+            command = dns_command(target.name, setting, self.prompt)
+        except ValueError:                             # a value that is not safe (a damaged journal): nothing runs
+            return Unavailable(COMMAND_FAILED)
+        return self._admin(command)
 
     def renew(self, target: NetworkTarget):
-        return self._admin(renew_command(target.device, self.prompt))
+        try:
+            command = renew_command(target.device, self.prompt)
+        except ValueError:
+            return Unavailable(COMMAND_FAILED)
+        return self._admin(command)

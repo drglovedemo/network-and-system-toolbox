@@ -18,7 +18,7 @@ from .. import theme
 from ..jobs import DONE as JOB_DONE
 from ..platform import Unavailable
 from ..verdict import Status
-from ..widgets import Icon, button, label, tabular
+from ..widgets import Icon, button, label, rule, tabular
 from . import engine, journal, texts, words
 
 TOOL = 'fixes'
@@ -255,9 +255,7 @@ class FixDialog(QDialog):
             return
         for row, (name, value) in enumerate(words.preview(plan)):
             self.rows.addWidget(label(name, 'head'), row, 0, Qt.AlignmentFlag.AlignTop)
-            shown = label(value, 'data' if name in (texts.ROW_NOW, texts.ROW_AFTER) else None, wrap=True,
-                          selectable=True)
-            self.rows.addWidget(shown, row, 1)
+            self.rows.addWidget(label(value, wrap=True, selectable=True), row, 1)
         for kind, sentence in words.notes(plan):
             if kind == 'warning':
                 line = QHBoxLayout()
@@ -273,6 +271,7 @@ class FixDialog(QDialog):
         self.preview.show()
         self.notes.show()
         self.confirm_button.setEnabled(not plan.unchanged)
+        self.adjustSize()
 
     # ----- confirming and running (a job) -----
 
@@ -315,6 +314,8 @@ class FixDialog(QDialog):
         self.result_head.setText(headline)
         self.result_detail.setText(detail)
         self.result_detail.setVisible(bool(detail))
+        for part in (self.chooser, self.preview, self.notes):    # what was planned is history now
+            part.hide()
         self.outcome_box.show()
         self.setAccessibleDescription(f'{headline} {detail}'.strip())
         self.cancel_button.hide()
@@ -322,6 +323,7 @@ class FixDialog(QDialog):
         self.close_button.show()
         self.close_button.setDefault(True)
         self.close_button.setFocus()
+        self.adjustSize()
 
     # ----- never closed while a fix runs -----
 
@@ -366,24 +368,43 @@ class FixesPanel(QWidget):
         col.setSpacing(theme.SPACE[2])
         col.addWidget(label(texts.PANEL_HEADING, 'section'))
         col.addWidget(label(texts.PANEL_TEXT, 'dim', wrap=True))
-        row = QHBoxLayout()
-        row.setSpacing(theme.SPACE[2])
+        self.button_grid = QGridLayout()                    # one row, or one button per row when narrow
+        self.button_grid.setSpacing(theme.SPACE[2])
         self.buttons: dict[str, QPushButton] = {}
         for kind in kinds:
             self.buttons[kind] = button(texts.BUTTON[kind], on_click=lambda _=False, k=kind: self.open(k))
-            row.addWidget(self.buttons[kind])
-        row.addStretch(1)
-        col.addLayout(row)
+        self._wide = None
+        col.addLayout(self.button_grid)
         col.addSpacing(theme.SPACE[2])
-        self.recent_heading = label(texts.RECENT, 'head')
+        self.recent_heading = label(texts.RECENT, 'result')
         col.addWidget(self.recent_heading)
         self.list = QGridLayout()
         self.list.setHorizontalSpacing(theme.SPACE[4])
         self.list.setVerticalSpacing(theme.SPACE[1])
         self.list.setColumnStretch(1, 1)
+        self.list.setColumnStretch(2, 1)
         col.addLayout(self.list)
         self.undo_buttons: dict[str, QPushButton] = {}
+        self._place_buttons()
         self.refresh()
+
+    def _place_buttons(self):
+        needed = sum(b.sizeHint().width() for b in self.buttons.values()) + theme.SPACE[2] * len(self.buttons)
+        wide = self.width() >= needed
+        if wide == self._wide:
+            return
+        self._wide = wide
+        for number, widget in enumerate(self.buttons.values()):
+            self.button_grid.removeWidget(widget)
+            if wide:
+                self.button_grid.addWidget(widget, 0, number)
+            else:
+                self.button_grid.addWidget(widget, number, 0, Qt.AlignmentFlag.AlignLeft)
+        self.button_grid.setColumnStretch(len(self.buttons) if wide else 1, 1)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._place_buttons()
 
     def open(self, kind: str, entry=None) -> FixDialog:
         self.dialog = open_fix(self.ctx, kind, self.window(), entry, on_change=self.refresh)
@@ -403,7 +424,11 @@ class FixesPanel(QWidget):
         if not entries:
             self.list.addWidget(label(texts.NO_FIXES, 'small'), 0, 0, 1, 4)
             return
-        for row, entry in enumerate(entries):
+        for column, key in enumerate(('when', 'fix', 'result')):
+            self.list.addWidget(label(texts.HEAD[key], 'head'), 0, column)
+        self.list.addWidget(rule(strong=True), 1, 0, 1, 4)
+        for row, entry in enumerate(entries, start=2):
+            self.list.setRowMinimumHeight(row, theme.SIZE['control'])
             when, done, status, result = words.entry_line(entry)
             self.list.addWidget(tabular(label(when, 'small')), row, 0, Qt.AlignmentFlag.AlignVCenter)
             self.list.addWidget(label(done, 'cell', wrap=True), row, 1, Qt.AlignmentFlag.AlignVCenter)
@@ -412,7 +437,7 @@ class FixesPanel(QWidget):
             line.setContentsMargins(0, 0, 0, 0)
             line.setSpacing(theme.SPACE[1])
             line.addWidget(Icon(theme.STATUS[status.value]['icon'], f'status.{status.value}'))
-            line.addWidget(label(result, 'cell'))
+            line.addWidget(label(result, 'cell', wrap=True), 1)
             state.setAccessibleName(result)
             self.list.addWidget(state, row, 2, Qt.AlignmentFlag.AlignVCenter)
             if engine.can_undo(entry):

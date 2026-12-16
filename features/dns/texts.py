@@ -66,8 +66,8 @@ NO_SERVERS = 'There are no DNS servers to ask.'
 
 # ----- the page's states and its report table (redesign) -----
 INTRO = ('DNS is the internet’s phone book: it turns a name like example.com into an address. Type a name to see how '
-         'fast and how correctly your computer’s DNS answers, or compare it with public DNS servers. It only asks; it '
-         'changes nothing and saves nothing.')
+         'fast and how correctly your computer’s DNS answers, or compare it with public DNS servers. Looking up only asks; '
+         'it changes nothing and saves nothing.')
 EMPTY_TITLE = 'Nothing looked up yet'
 TRY_AGAIN = 'Try again'
 HEAD_STATUS = 'Status'

@@ -7,14 +7,14 @@ import threading
 
 from core.platform import NO_GATEWAY, Unavailable
 from core.platform.netconfig import (ADMIN_DECLINED, ADMIN_NONE, ADMIN_UAC, COMMAND_FAILED, DNS_UNREADABLE,
-                                     TARGET_GONE, DnsSetting, NetworkFixes, NetworkTarget)
+                                     TARGET_GONE, TIMED_OUT, DnsSetting, NetworkFixes, NetworkTarget)
 
 ADAPTER = NetworkTarget('12', 'Ethernet', '{12345678-ABCD-4ABC-8ABC-123456789ABC}', dhcp=True, ipv6=True)
 AUTOMATIC = DnsSetting(None, None, ('192.168.1.1',))
 CLOUDFLARE = DnsSetting(('1.1.1.1', '1.0.0.1'), ('2606:4700:4700::1111', '2606:4700:4700::1001'))
 GOOGLE = DnsSetting(('8.8.8.8', '8.8.4.4'), ('2001:4860:4860::8888', '2001:4860:4860::8844'))
 
-OK, DECLINE, FAIL, HALF, STICK = 'ok', 'decline', 'fail', 'half', 'stick'
+OK, DECLINE, FAIL, HALF, STICK, SLOW = 'ok', 'decline', 'fail', 'half', 'stick', 'slow'
 
 
 class FakeFixes(NetworkFixes):
@@ -68,6 +68,8 @@ class FakeFixes(NetworkFixes):
             return Unavailable(ADMIN_DECLINED)
         if step == FAIL:
             return Unavailable(COMMAND_FAILED)
+        if step == SLOW:
+            return Unavailable(TIMED_OUT)
         return step
 
     def flush_dns(self):

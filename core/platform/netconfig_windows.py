@@ -20,7 +20,8 @@ import sys
 
 from ..errors import ProgramProblem
 from . import NO_GATEWAY, NOT_SUPPORTED, Unavailable
-from .netconfig import (ADMIN_DECLINED, ADMIN_NONE, ADMIN_UAC, COMMAND_FAILED, DNS_UNREADABLE, TARGET_GONE, VPN_ACTIVE,
+from .netconfig import (ADMIN_DECLINED, ADMIN_NONE, ADMIN_UAC, COMMAND_FAILED, DNS_UNREADABLE, TARGET_GONE, TIMED_OUT,
+                        VPN_ACTIVE,
                         DnsSetting, NetworkFixes, NetworkTarget, checked_servers, parse_server)
 
 GUID = re.compile(r'^\{[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\}\Z')
@@ -36,7 +37,17 @@ class Declined(Exception):
     """The owner said no to the UAC prompt."""
 
 
+class TimedOut(OSError):
+    """The elevated command is still running after the wait: what it changed is not known yet."""
+
+
 # ---------------------------------------------------------------- the commands (pure: tests check every character)
+
+# Every script starts like this: stop at the first error, and load modules ONLY from Windows' own folder ($PSHOME).
+# The usual module path starts with the person's Documents folder, where any program could plant a fake DnsClient
+# module that would then run with the admin rights the owner granted.
+PREAMBLE = "$ErrorActionPreference = 'Stop'; $env:PSModulePath = Join-Path $PSHOME 'Modules'; "
+
 
 def interface_number(device) -> int:
     """The interface number as an int, from the system's own digits; ValueError for anything else."""
@@ -69,16 +80,17 @@ def dns_script(device, before: DnsSetting, after: DnsSetting) -> str:
             statements.append(f'{pick} | Set-DnsClientServerAddress -ServerAddresses {_quoted(servers)}')
     if not statements:
         raise ValueError('nothing to change')
-    return "$ErrorActionPreference = 'Stop'; " + '; '.join(statements)
+    return PREAMBLE + '; '.join(statements)
 
 
 def renew_script(device) -> str:
     """Renew the DHCP lease of ``device`` only (no release first: the address is usually kept)."""
     index = interface_number(device)
-    return ("$ErrorActionPreference = 'Stop'; "
+    return (PREAMBLE +
             f"$a = Get-CimInstance -ClassName Win32_NetworkAdapterConfiguration -Filter 'InterfaceIndex = {index}'; "
             "if (-not $a) { exit 3 }; "
-            "$r = Invoke-CimMethod -InputObject $a -MethodName RenewDHCPLease; exit [int]$r.ReturnValue")
+            "$r = Invoke-CimMethod -InputObject $a -MethodName RenewDHCPLease; "
+            "if ($r.ReturnValue -le 1) { exit 0 } else { exit 4 }")       # 1 = done, takes full effect after a restart
 
 
 _SAFE_SCRIPT = re.compile(r"[A-Za-z0-9_ $=';:,.|{}\[\]()\-]+")
@@ -157,7 +169,7 @@ def run_elevated(program: str, parameters: str, directory: str, timeout: float =
             raise OSError('no process handle')
         try:
             if kernel32.WaitForSingleObject(info.hProcess, int(timeout * 1000)) != 0:
-                raise OSError('the command did not finish in time')
+                raise TimedOut('the command did not finish in time')
             code = wintypes.DWORD()
             if not kernel32.GetExitCodeProcess(info.hProcess, ctypes.byref(code)):
                 raise OSError('no exit code')
@@ -324,6 +336,8 @@ class WindowsFixes(NetworkFixes):
             code = self.elevate(program, parameters, folder)
         except Declined:
             return Unavailable(ADMIN_DECLINED)
+        except TimedOut:
+            return Unavailable(TIMED_OUT)
         except OSError:
             return Unavailable(COMMAND_FAILED)
         return None if code == 0 else Unavailable(COMMAND_FAILED)
@@ -334,7 +348,15 @@ class WindowsFixes(NetworkFixes):
             return before
         if before == setting:
             return None
-        return self._elevated(dns_script(target.device, before, setting))
+        try:
+            script = dns_script(target.device, before, setting)
+        except ValueError:                             # a value that is not safe (a damaged journal): nothing runs
+            return Unavailable(COMMAND_FAILED)
+        return self._elevated(script)
 
     def renew(self, target: NetworkTarget):
-        return self._elevated(renew_script(target.device))
+        try:
+            script = renew_script(target.device)
+        except ValueError:
+            return Unavailable(COMMAND_FAILED)
+        return self._elevated(script)

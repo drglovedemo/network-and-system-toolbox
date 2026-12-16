@@ -12,7 +12,7 @@ from core.platform import Unavailable
 from core.platform.netconfig import (ADMIN_DECLINED, COMMAND_FAILED, DNS_UNREADABLE, NOT_DHCP, TARGET_GONE,
                                      DnsSetting, NetworkTarget)
 from core.verdict import Status
-from tests.fake_fixes import (ADAPTER, AUTOMATIC, CLOUDFLARE, DECLINE, FAIL, GOOGLE, HALF, STICK, FakeFixes)
+from tests.fake_fixes import (ADAPTER, AUTOMATIC, CLOUDFLARE, DECLINE, FAIL, GOOGLE, HALF, SLOW, STICK, FakeFixes)
 
 
 def no_wait(_seconds):
@@ -49,6 +49,42 @@ def test_apply_without_confirmation_runs_nothing():
         with pytest.raises(engine.NotConfirmed):
             engine.apply(fake, plan, ticket)
     assert fake.changes == [] and fake.state == AUTOMATIC and journal.Journal().entries() == []
+
+
+def test_a_confirmation_is_for_that_exact_plan():
+    import dataclasses
+    fake = FakeFixes()
+    plan = switch(fake)
+    ticket = engine.confirm(plan)
+    other = dataclasses.replace(plan, after=GOOGLE)               # same id, different change
+    with pytest.raises(engine.NotConfirmed):
+        engine.apply(fake, other, ticket)
+    assert fake.changes == []
+
+
+def test_a_command_that_does_not_finish_in_time_is_not_rolled_back_and_can_be_undone():
+    fake = FakeFixes(script=[SLOW])
+    outcome = run(fake, switch(fake))
+    assert outcome.result == engine.UNKNOWN and len(fake.changes) == 1
+    [entry] = journal.Journal().entries()
+    assert entry.status == journal.INTERRUPTED and engine.can_undo(entry)
+
+
+def test_no_fix_runs_when_the_journal_cannot_be_written():
+    paths.fixes_journal().mkdir(parents=True)                    # a folder where the file should be: unreadable
+    fake = FakeFixes()
+    outcome = run(fake, switch(fake))
+    assert outcome.result == engine.FAILED and outcome.reason == engine.JOURNAL_UNAVAILABLE
+    assert fake.changes == [] and journal.Journal().entries() == []
+
+
+def test_an_odd_address_to_put_back_is_pointed_out():
+    fake = FakeFixes(CLOUDFLARE)
+    book = journal.Journal()
+    entry = book.start(engine.SET_DNS, ADAPTER, DnsSetting(('127.0.0.1',), None), CLOUDFLARE, 'cloudflare')
+    book.finish(entry.id, journal.DONE)
+    plan = engine.plan_undo(fake, book.get(entry.id))
+    assert any(kind == 'warning' and '127.0.0.1' in text for kind, text in words.notes(plan))
 
 
 def test_a_confirmation_is_good_for_one_run_only():
@@ -345,7 +381,7 @@ def test_the_journal_keeps_the_newest_entries():
 OUTCOMES = [engine.Outcome(kind, result, COMMAND_FAILED, CLOUDFLARE)
             for kind in ('flush_dns', 'set_dns', 'undo', 'renew_ip')
             for result in (engine.DONE, engine.NOTHING, engine.DECLINED, engine.STALE, engine.GONE, engine.FAILED,
-                           engine.ROLLED_BACK, engine.NOT_RESTORED, engine.NO_ADDRESS, engine.BUSY)]
+                           engine.ROLLED_BACK, engine.NOT_RESTORED, engine.NO_ADDRESS, engine.BUSY, engine.UNKNOWN)]
 
 
 def test_every_outcome_and_preview_has_words(in_language):
@@ -361,7 +397,7 @@ def test_every_outcome_and_preview_has_words(in_language):
     for kind in (engine.FLUSH_DNS, engine.RENEW_IP):
         assert words.preview(engine.plan_of(engine.look(fake, kind)))
     for code in ('admin_declined', 'command_failed', 'target_gone', 'vpn_active', 'not_dhcp', 'dns_unreadable',
-                 'no_gateway', 'not_supported', engine.NOTHING_TO_UNDO):
+                 'no_gateway', 'not_supported', 'timed_out', engine.JOURNAL_UNAVAILABLE, engine.NOTHING_TO_UNDO):
         assert words.unavailable(Unavailable(code))[2]
 
 

@@ -61,7 +61,7 @@ NO_SERVERS = 'No hay servidores DNS a los que preguntar.'
 # ----- the page's states and its report table (redesign) -----
 INTRO = ('El DNS es la agenda de internet: convierte un nombre como example.com en una dirección. Escribe un nombre '
          'para ver qué tan rápido y qué tan bien responde el DNS de tu computadora, o compáralo con servidores DNS '
-         'públicos. Solo pregunta; no cambia nada y no guarda nada.')
+         'públicos. Buscar solo pregunta; no cambia nada y no guarda nada.')
 EMPTY_TITLE = 'Todavía no has buscado nada'
 TRY_AGAIN = 'Inténtalo de nuevo'
 HEAD_STATUS = 'Estado'

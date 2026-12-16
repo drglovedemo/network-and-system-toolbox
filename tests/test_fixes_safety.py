@@ -66,7 +66,7 @@ def test_only_the_engine_calls_the_changing_methods_and_only_after_the_ticket_ch
     assert places, 'no changing calls found: the test is looking at the wrong thing'
     for path, stack in places:
         assert path == 'core/fixes/engine.py', f'{path} {stack} calls a changing method'
-        assert stack and stack[0] in ('apply', '_simple', '_renew', '_switch'), f'{stack} is outside apply'
+        assert stack and stack[0] in ('_apply', '_simple', '_renew', '_switch'), f'{stack} is outside apply'
     engine = ast.parse((ROOT / 'core/fixes/engine.py').read_text(encoding='utf-8'))
     apply = next(n for n in engine.body if isinstance(n, ast.FunctionDef) and n.name == 'apply')
     first = apply.body[1]                                   # right after the docstring: the ticket check
@@ -74,7 +74,9 @@ def test_only_the_engine_calls_the_changing_methods_and_only_after_the_ticket_ch
     helpers = {'_simple', '_renew', '_switch'}
     callers = {stack[0] for name, stack in walk(engine, lambda n: getattr(getattr(n, 'func', None), 'id', None)
                                                  if isinstance(n, ast.Call) else None) if name in helpers}
-    assert callers == {'apply'}
+    assert callers == {'_apply'}
+    assert {stack[0] for name, stack in walk(engine, lambda n: getattr(getattr(n, 'func', None), 'id', None)
+            if isinstance(n, ast.Call) else None) if name == '_apply'} == {'apply'}
 
 
 def test_only_the_confirm_button_makes_a_ticket_and_runs_a_fix():

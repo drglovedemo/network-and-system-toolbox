@@ -24,6 +24,7 @@ UNDO_NOTE = {
     'renew_ip': 'Your connection may drop for a few seconds. It can’t be undone, only repeated: it changes no setting.',
     'undo': 'Your DNS will be exactly as it was before that fix.',
 }
+UNUSUAL = 'Careful: the old setting holds {servers}, which would not normally be a DNS server. Only put it back if you know why it was set.'
 CHANGED_SINCE = 'Careful: this setting changed after that fix (now: {now}). Undo will replace it.'
 ADMIN_NOTE = {
     'none': 'This needs no permission prompt.',
@@ -92,6 +93,7 @@ RESULT_HEAD = {
     'not_restored': 'The fix did not work, and your old setting could not be put back.',
     'no_address': 'Your computer has not got its address back yet.',
     'busy': 'Another fix is running.',
+    'unknown': 'The change did not finish in time.',
     'unavailable': 'This fix can’t be done now.',
 }
 RESULT_DETAIL = {
@@ -104,14 +106,17 @@ RESULT_DETAIL = {
     'stale': 'The setting changed after you looked (now: {now}). Open this again to see it.',
     'gone': '{reason}',
     'failed': '{reason} Nothing was changed.',
-    'rolled_back': '{reason}',
+    'rolled_back': '{reason} Now: {now}.',
     'not_restored': 'Now: {now}. Use Undo under Recent fixes to try again.',
     'no_address': 'Wait a minute. If the internet stays off, restart your router.',
     'busy': 'Wait for it to finish, then try again.',
+    'unknown': 'It may still happen. In a minute, look at the setting again; Undo is under Recent fixes.',
     'unavailable': '{reason}',
 }
 REASONS = {
     'not_verified': 'The new setting did not read back as expected.',
+    'timed_out': 'The system did not finish the change in time.',
+    'journal_unavailable': 'The app could not write down the fix (needed for Undo), so it did not run it. Try again in a moment.',
     'admin_declined': 'You did not give permission.',
     'command_failed': 'The system reported a problem with the change.',
     'target_gone': 'The network adapter it was made on is not there any more.',

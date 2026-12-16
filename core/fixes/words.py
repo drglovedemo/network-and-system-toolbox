@@ -7,6 +7,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from ..platform import Unavailable
+from ..platform.netconfig import usable_server
 from ..verdict import Status
 from . import engine, journal, texts
 
@@ -84,11 +85,23 @@ def notes(plan) -> list[tuple[str, str]]:
     found = []
     if plan.changed_since:
         found.append(('warning', texts.CHANGED_SINCE.format(now=setting_text(plan.before).replace('\n', '; '))))
+    if plan.undo_of and plan.after is not None:                 # the journal is a file: say what it would put back
+        odd = [s for s in plan.after.servers() if not _usable(s)]
+        if odd:
+            found.append(('warning', texts.UNUSUAL.format(servers=_join(odd))))
     if plan.unchanged:
         found.append(('warning', texts.ALREADY))
     found.append(('undo', texts.UNDO_NOTE[key_of(plan)]))
     found.append(('admin', texts.ADMIN_NOTE.get(plan.admin, texts.ADMIN_NOTE['none'])))
     return found
+
+
+def _usable(server: str) -> bool:
+    try:
+        usable_server(server)
+        return True
+    except ValueError:
+        return False
 
 
 def reason(code: str) -> str:
@@ -107,7 +120,8 @@ def unavailable(problem: Unavailable) -> tuple[Status, str, str]:
 _OUTCOME_STATUS = {engine.DONE: Status.GOOD, engine.NOTHING: Status.GOOD, engine.DECLINED: Status.LIMITED,
                    engine.STALE: Status.WARNING, engine.GONE: Status.WARNING, engine.FAILED: Status.CRITICAL,
                    engine.ROLLED_BACK: Status.WARNING, engine.NOT_RESTORED: Status.CRITICAL,
-                   engine.NO_ADDRESS: Status.WARNING, engine.BUSY: Status.LIMITED}
+                   engine.NO_ADDRESS: Status.WARNING, engine.BUSY: Status.LIMITED,
+                   engine.UNKNOWN: Status.WARNING}
 
 
 def outcome(result: engine.Outcome) -> tuple[Status, str, str]:

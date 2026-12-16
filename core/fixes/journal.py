@@ -34,6 +34,11 @@ _DEVICE = re.compile(r'^([0-9]{1,10}|[a-z]{1,15}[0-9]{1,5})\Z')
 _LOCK = threading.RLock()
 
 
+class Unreadable(OSError):
+    """The journal exists but can't be read right now (locked by a backup or virus scan…). Nothing is written then, so
+    no undo record is lost, and no fix runs."""
+
+
 @dataclass(frozen=True)
 class Entry:
     id: str
@@ -119,8 +124,8 @@ class Journal:
             raw = path.read_bytes()
         except FileNotFoundError:
             return []
-        except OSError:
-            return []
+        except OSError as error:
+            raise Unreadable(str(error)) from error
         try:
             data = json.loads(raw.decode('utf-8'))
             if not isinstance(data, dict) or not isinstance(data.get('entries'), list):
@@ -153,7 +158,7 @@ class Journal:
         path = self.path
         path.parent.mkdir(parents=True, exist_ok=True)
         body = {'format': FORMAT, 'entries': [entry.as_dict() for entry in entries[:KEEP]]}
-        temp = path.with_suffix('.tmp')
+        temp = path.with_name(f'{path.stem}.{os.getpid()}.tmp')
         with open(temp, 'wb') as handle:
             handle.write(json.dumps(body, indent=2, ensure_ascii=False).encode('utf-8'))
             handle.flush()
@@ -164,7 +169,11 @@ class Journal:
         """Newest first. A fix still marked ``started`` that is not running now was cut off: it reads as
         ``interrupted`` (and is saved so)."""
         with _LOCK:
-            entries = self._load()
+            try:
+                entries = self._load()
+            except Unreadable:
+                self.problem = 'unreadable'
+                return []
             from . import engine                            # which fix runs right now (none after a restart)
             running = engine.running_entry()
             cut = [e for e in entries if e.status == STARTED and e.id != running]
@@ -178,10 +187,11 @@ class Journal:
 
     # ----- writing -----
 
-    def start(self, kind: str, target=None, before=None, after=None, choice: str = '', undo_of: str = '') -> Entry:
-        """Write the fix down before it runs."""
+    def start(self, kind: str, target=None, before=None, after=None, choice: str = '', undo_of: str = '',
+              entry_id: str = '') -> Entry:
+        """Write the fix down before it runs (raises Unreadable / OSError when it can't: then nothing may run)."""
         with _LOCK:
-            entry = Entry(uuid.uuid4().hex, kind, self.clock().isoformat(timespec='seconds'), STARTED, target, before,
+            entry = Entry(entry_id or uuid.uuid4().hex, kind, self.clock().isoformat(timespec='seconds'), STARTED, target, before,
                           after, choice, undo_of)
             self._save([entry] + self._load())
             return entry

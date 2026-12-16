@@ -34,6 +34,12 @@ folder per test).
 - Startup apps (M9) with a fake registry, made-up Startup folder shortcuts (`.lnk` bytes built in the test), saved-style
   `schtasks` XML and launchd plists with made-up `Example` programs, fake `launchctl print-disabled` text and a fake
   psutil for the background programs (`tests/test_startup_platform.py`).
+- Safe fixes (M11) with a fake backend that simulates one adapter's DNS setting and records every change
+  (`tests/fake_fixes.py`): cancel / Enter / Esc run nothing, success, declined prompt, failure, half-way failure and
+  wrong read-back with rollback, rollback failing, time-out, undo after a restart, undo after the setting changed,
+  automatic restored exactly, typed-address and injection checks, a tampered journal; the exact Windows / Mac commands
+  with fake runners (`tests/test_fixes_commands.py`); `tests/test_fixes_safety.py` reads the code to prove nothing
+  changes the system without the Confirm button. The real elevated runners refuse to start under pytest.
 - `tests/test_language.py`: every text in Spanish with the same `{fields}`, and no text assigned twice in a file.
   `tests/test_versions.py`: the CHANGELOG, README and ARCHITECTURE version lines match `core.VERSION_TEXT`.
   `tests/test_version_tag.py`: code committed after the last `v.X.Y.Z` tag needs a new version (skipped without git,
@@ -43,10 +49,14 @@ folder per test).
 
 ## Real calls (read only, skipped elsewhere)
 
-Two tests call the real Windows IP Helper and one the real WLAN library; one reads the real Windows neighbour table
+One test reads the real Windows adapter and its DNS setting (never printed; any change attempt fails it). Two tests call the real Windows IP Helper and one the real WLAN library; one reads the real Windows neighbour table
 (shape only); one traceroute test calls the real IP Helper.
 
 ## Not covered by automatic tests
+
+- M11 safe fixes: no fix has ever run for real (no UAC or Mac password prompt, no real DNS change, flush or renew);
+  only reading the real Windows adapter and its DNS setting is tested. Manual lists: [FIXES-CHECKLIST.md](FIXES-CHECKLIST.md)
+  and MAC-CHECKLIST.md section J.
 
 - The look (checked by eye on Windows; offscreen sizes only for a short window) and Run tests' button in the real
   window.

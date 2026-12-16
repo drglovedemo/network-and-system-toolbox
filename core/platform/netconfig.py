@@ -26,7 +26,8 @@ from . import NO_GATEWAY, NOT_SUPPORTED, Unavailable      # noqa: F401  (re-expo
 
 # Reason codes (Unavailable.reason) of the fixes; core.fixes.texts has a plain sentence for each.
 ADMIN_DECLINED = 'admin_declined'           # the owner said no to (or closed) the system's admin prompt
-COMMAND_FAILED = 'command_failed'           # the system's command ran but reported a failure (or did not finish)
+COMMAND_FAILED = 'command_failed'           # the system's command ran but reported a failure
+TIMED_OUT = 'timed_out'                     # the command did not finish in time: whether it changed something is unknown
 TARGET_GONE = 'target_gone'                 # the network adapter / service is not there any more
 VPN_ACTIVE = 'vpn_active'                   # the internet goes through a VPN, which manages DNS itself
 NOT_DHCP = 'not_dhcp'                       # the address is set by hand, so there is no lease to renew

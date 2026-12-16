@@ -17,8 +17,8 @@ import uuid
 from dataclasses import dataclass, field
 
 from ..platform import Unavailable
-from ..platform.netconfig import (ADMIN_DECLINED, ADMIN_NONE, DNS_UNREADABLE, NOT_DHCP, NOT_SUPPORTED, DnsSetting,
-                                  NetworkTarget, usable_server)
+from ..platform.netconfig import (ADMIN_DECLINED, ADMIN_NONE, DNS_UNREADABLE, NOT_DHCP, NOT_SUPPORTED, TIMED_OUT,
+                                  DnsSetting, NetworkTarget, usable_server)
 from . import journal as journals
 from . import texts
 
@@ -26,6 +26,7 @@ FLUSH_DNS, SET_DNS, RENEW_IP = 'flush_dns', 'set_dns', 'renew_ip'
 KINDS = (FLUSH_DNS, SET_DNS, RENEW_IP)
 CUSTOM, RESTORE = 'custom', 'restore'
 NOTHING_TO_UNDO = 'nothing_to_undo'
+JOURNAL_UNAVAILABLE = 'journal_unavailable'     # the undo journal can't be written: nothing runs
 VERIFY_SECONDS = 6.0            # a new DNS setting must read back within this
 ADDRESS_SECONDS = 30.0          # after renewing: the address and router must be back within this
 POLL = 0.5
@@ -49,6 +50,7 @@ CHOICES = (*RESOLVERS, CUSTOM)
 # Outcomes of apply (core.fixes.texts.RESULT_HEAD / RESULT_DETAIL word each).
 DONE, NOTHING, DECLINED, STALE, GONE = 'done', 'nothing', 'declined', 'stale', 'gone'
 FAILED, ROLLED_BACK, NOT_RESTORED, NO_ADDRESS, BUSY = 'failed', 'rolled_back', 'not_restored', 'no_address', 'busy'
+UNKNOWN = 'unknown'             # the command did not finish in time: the journal offers Undo, nothing is rolled back
 
 
 @dataclass(frozen=True)
@@ -96,10 +98,10 @@ class NotConfirmed(Exception):
 
 class Ticket:
     """The owner's yes for one plan. Made only by ``confirm``; good for one ``apply``."""
-    __slots__ = ('plan_id', 'used')
+    __slots__ = ('plan', 'used')
 
-    def __init__(self, plan_id: str):
-        self.plan_id, self.used = plan_id, False
+    def __init__(self, plan: Plan):
+        self.plan, self.used = plan, False
 
 
 _issued: dict[str, Ticket] = {}
@@ -109,13 +111,13 @@ _running = ''                           # the journal entry of the fix running n
 
 def confirm(plan: Plan) -> Ticket:
     """The owner pressed Confirm in the dialog showing ``plan``. Called ONLY by core.fixes.ui (a test checks this)."""
-    ticket = Ticket(plan.id)
+    ticket = Ticket(plan)
     _issued[plan.id] = ticket
     return ticket
 
 
 def _take(plan: Plan, ticket) -> None:
-    if not isinstance(ticket, Ticket) or ticket.used or ticket.plan_id != plan.id or _issued.get(plan.id) is not ticket:
+    if not isinstance(ticket, Ticket) or ticket.used or ticket.plan is not plan or _issued.get(plan.id) is not ticket:
         raise NotConfirmed('a fix needs the owner’s confirmation')
     ticket.used = True
     del _issued[plan.id]
@@ -243,24 +245,38 @@ def apply(backend, plan: Plan, ticket, book=None, *, progress=None, sleep=time.s
     book = book or journals.Journal()
     say = progress or (lambda step: None)
     try:
-        if plan.kind == FLUSH_DNS:
-            return _simple(backend, plan, book, say, kind, lambda: backend.flush_dns())
-        target = backend.find(plan.target)
-        if isinstance(target, Unavailable):
-            return Outcome(kind, GONE, target.reason)
-        if plan.kind == RENEW_IP:
-            return _renew(backend, plan, target, book, say, sleep, clock)
-        return _switch(backend, plan, target, book, say, kind, sleep, clock)
+        return _apply(backend, plan, book, say, kind, sleep, clock)
+    except _NoJournal:                                  # nothing ran: without a record there would be no undo
+        return Outcome(kind, FAILED, JOURNAL_UNAVAILABLE)
     finally:
         _running = ''
         _lock.release()
 
 
+def _apply(backend, plan, book, say, kind, sleep, clock) -> Outcome:
+    if plan.kind == FLUSH_DNS:
+        return _simple(backend, plan, book, say, kind, lambda: backend.flush_dns())
+    target = backend.find(plan.target)
+    if isinstance(target, Unavailable):
+        return Outcome(kind, GONE, target.reason)
+    if plan.kind == RENEW_IP:
+        return _renew(backend, plan, target, book, say, sleep, clock)
+    return _switch(backend, plan, target, book, say, kind, sleep, clock)
+
+
+class _NoJournal(Exception):
+    pass
+
+
 def _start(book, plan: Plan, target=None):
+    """Write the fix down before it runs; marked as running first, so a reader never takes it for a cut-off fix."""
     global _running
-    entry = book.start(plan.kind, target or plan.target, plan.before, plan.after, plan.choice, plan.undo_of)
-    _running = entry.id
-    return entry
+    _running = uuid.uuid4().hex
+    try:
+        return book.start(plan.kind, target or plan.target, plan.before, plan.after, plan.choice, plan.undo_of,
+                          entry_id=_running)
+    except OSError as error:
+        raise _NoJournal() from error
 
 
 def _admin_step(plan: Plan) -> str:
@@ -323,6 +339,10 @@ def _switch(backend, plan, target, book, say, kind, sleep, clock) -> Outcome:
     if isinstance(said, Unavailable) and said.reason == ADMIN_DECLINED:
         book.forget(entry.id)
         return Outcome(kind, DECLINED, said.reason)
+    if isinstance(said, Unavailable) and said.reason == TIMED_OUT:
+        # The command may still be running: a rollback now could cross it. The journal offers Undo instead.
+        book.finish(entry.id, journals.INTERRUPTED)
+        return Outcome(kind, UNKNOWN, said.reason, entry=entry.id)
     say('checking')
     got = _wait(lambda: backend.read_dns(target), lambda s: s == plan.after, VERIFY_SECONDS, sleep, clock)
     if said is None and got == plan.after:

@@ -12,7 +12,8 @@ from core.platform import NO_GATEWAY, Unavailable
 from core.platform import netconfig_mac as mac
 from core.platform import netconfig_windows as win
 from core.platform.netconfig import (ADMIN_DECLINED, COMMAND_FAILED, DNS_UNREADABLE, NOT_SUPPORTED, TARGET_GONE,
-                                     VPN_ACTIVE, DnsSetting, NetworkTarget)
+                                     TIMED_OUT, VPN_ACTIVE, DnsSetting, NetworkTarget)
+from core.errors import ProgramProblem
 from core.platform.process import Result
 
 GUID = '{12345678-ABCD-4ABC-8ABC-123456789ABC}'
@@ -27,7 +28,7 @@ INJECTIONS = ['1.1.1.1; calc', '1.1.1.1 & calc', '1.1.1.1"; calc; "', "1.1.1.1';
 def test_windows_switch_script_is_exactly_the_template():
     script = win.dns_script('12', DnsSetting(), CLOUDFLARE)
     assert script == (
-        "$ErrorActionPreference = 'Stop'; "
+        "$ErrorActionPreference = 'Stop'; $env:PSModulePath = Join-Path $PSHOME 'Modules'; "
         "Get-DnsClientServerAddress -InterfaceIndex 12 -AddressFamily IPv4 | "
         "Set-DnsClientServerAddress -ServerAddresses '1.1.1.1','1.0.0.1'; "
         "Get-DnsClientServerAddress -InterfaceIndex 12 -AddressFamily IPv6 | "
@@ -37,15 +38,17 @@ def test_windows_switch_script_is_exactly_the_template():
 
 def test_windows_restore_to_automatic_resets_only_the_families_that_changed():
     script = win.dns_script('7', DnsSetting(('1.1.1.1',), None), DnsSetting())
-    assert script == ("$ErrorActionPreference = 'Stop'; Get-DnsClientServerAddress -InterfaceIndex 7 "
+    assert script == (win.PREAMBLE + "Get-DnsClientServerAddress -InterfaceIndex 7 "
                       "-AddressFamily IPv4 | Set-DnsClientServerAddress -ResetServerAddresses")
 
 
 def test_windows_renew_script_names_the_adapter_by_number_only():
     assert win.renew_script('12') == (
-        "$ErrorActionPreference = 'Stop'; $a = Get-CimInstance -ClassName Win32_NetworkAdapterConfiguration "
+        "$ErrorActionPreference = 'Stop'; $env:PSModulePath = Join-Path $PSHOME 'Modules'; "
+        "$a = Get-CimInstance -ClassName Win32_NetworkAdapterConfiguration "
         "-Filter 'InterfaceIndex = 12'; if (-not $a) { exit 3 }; "
-        "$r = Invoke-CimMethod -InputObject $a -MethodName RenewDHCPLease; exit [int]$r.ReturnValue")
+        "$r = Invoke-CimMethod -InputObject $a -MethodName RenewDHCPLease; "
+        "if ($r.ReturnValue -le 1) { exit 0 } else { exit 4 }")
     win.powershell_parameters(win.renew_script('12'))          # passes the character check
 
 
@@ -188,6 +191,10 @@ def test_windows_declined_and_failing_commands():
     assert fixes.renew(fixes.target()) == Unavailable(COMMAND_FAILED)
     fixes = windows(elevate=Elevate(OSError('ShellExecuteExW failed')))
     assert fixes.renew(fixes.target()) == Unavailable(COMMAND_FAILED)
+    fixes = windows(elevate=Elevate(win.TimedOut('still running')))
+    assert fixes.set_dns(fixes.target(), CLOUDFLARE) == Unavailable(TIMED_OUT)
+    fixes = windows()
+    assert fixes.set_dns(fixes.target(), DnsSetting((), None)) == Unavailable(COMMAND_FAILED)   # refused, not a crash
 
 
 def test_windows_flush_runs_ipconfig_without_admin():
@@ -298,8 +305,8 @@ def test_mac_renew_and_flush_commands():
 # ---------------------------------------------------------------- Mac: the backend with fakes
 
 class MacRunner:
-    def __init__(self, dns='There aren\'t any DNS Servers set on Wi-Fi.', packet='op = BOOTREPLY'):
-        self.dns, self.packet, self.calls = dns, packet, []
+    def __init__(self, dns='There aren\'t any DNS Servers set on Wi-Fi.', info='DHCP Configuration\nIP address: 192.168.1.20'):
+        self.dns, self.info, self.calls = dns, info, []
 
     def __call__(self, args, timeout=10):
         self.calls.append(list(args))
@@ -307,8 +314,8 @@ class MacRunner:
             return Result(0, SERVICE_ORDER, '')
         if args[:2] == [mac.NETWORKSETUP, '-getdnsservers']:
             return Result(0, self.dns, '')
-        if args[:2] == [mac.IPCONFIG, 'getpacket']:
-            return Result(0 if self.packet else 1, self.packet, '')
+        if args[:2] == [mac.NETWORKSETUP, '-getinfo']:
+            return Result(0, self.info, '')
         raise AssertionError(f'unexpected command {args}')
 
 
@@ -334,7 +341,8 @@ def test_mac_finds_the_service_and_reads_dns():
     assert mac_fixes(route=(None, None)).target() == Unavailable(NO_GATEWAY)
     assert mac_fixes(route=('10.0.0.1', 'utun3')).target() == Unavailable(VPN_ACTIVE)
     assert mac_fixes(route=('192.168.1.1', 'bridge0')).target() == Unavailable(NOT_SUPPORTED)   # disabled service
-    assert mac_fixes(runner=MacRunner(packet='')).target().dhcp is False
+    assert mac_fixes(runner=MacRunner(info='Manually Using DHCP Router Configuration\n')).target().dhcp is False
+    assert mac_fixes(runner=MacRunner(info='Manual Configuration\n')).target().dhcp is False
 
 
 def test_mac_changes_go_through_the_admin_prompt_only():
@@ -352,6 +360,13 @@ def test_mac_declined_and_failing_prompts():
     assert fixes.set_dns(fixes.target(), CLOUDFLARE) == Unavailable(ADMIN_DECLINED)
     fixes = mac_fixes(admin=Admin(Result(1, '', 'execution error: networksetup failed (1)')))
     assert fixes.renew(fixes.target()) == Unavailable(COMMAND_FAILED)
+    fixes = mac_fixes(admin=Admin(Result(1, '', 'Service -128 not found (2)')))
+    assert fixes.renew(fixes.target()) == Unavailable(COMMAND_FAILED)          # -128 only as the error number
+
+    def slow(command):
+        raise ProgramProblem('too slow')
+    fixes = mac_fixes(admin=slow)
+    assert fixes.set_dns(fixes.target(), CLOUDFLARE) == Unavailable(TIMED_OUT)
 
 
 def test_mac_finds_the_service_again_by_name():
