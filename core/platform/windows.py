@@ -721,12 +721,23 @@ class WindowsPlatform(BasePlatform):
 
     # ----- M9 Storage: show a file or folder in Explorer -----
 
+    def read_uncached(self, path, block: int = 4 * 2**20, on_block=None):
+        """M10 Benchmark: ``FILE_FLAG_NO_BUFFERING`` read (see ``uncached.py``)."""
+        from . import uncached
+        return self._uncached(uncached.read_windows, path, block, on_block)
+
     def reveal_command(self, path: str):
         """``explorer /select,<path>``: opens the folder with the item selected. Explorer's own exit code is not
         meaningful (it is 1 even when it worked), so nothing waits for it."""
         root = self.env.get('SystemRoot') or r'C:\Windows'
         program = Path(root) / 'explorer.exe'
         return [str(program) if program.is_file() else 'explorer', '/select,', str(Path(path))]
+
+    def open_command(self, path: str):
+        """``explorer <file>``: opens the file with its default program (the browser, for the Health report)."""
+        root = self.env.get('SystemRoot') or r'C:\Windows'
+        program = Path(root) / 'explorer.exe'
+        return [str(program) if program.is_file() else 'explorer', str(Path(path))]
 
     # ----- M9 Startup apps -----
     registry = None             # reads the registry (tests give a fake one: read(hive, path, view) → [(name, value)])

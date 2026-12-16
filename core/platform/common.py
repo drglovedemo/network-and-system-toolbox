@@ -409,6 +409,25 @@ class BasePlatform:
             return Unavailable(NOT_SUPPORTED)
         return None
 
+    def open_file(self, path):
+        """M10: open a file the app made (the Health report) with the program the system uses for it, like a double
+        click. Same answers as ``reveal``: None once asked, else Unavailable (NOT_FOUND, NOT_SUPPORTED)."""
+        target = str(path)
+        if not os.path.isabs(target) or not os.path.isfile(target):
+            return Unavailable(NOT_FOUND)
+        command = self.open_command(target)
+        if command is None:
+            return Unavailable(NOT_SUPPORTED)
+        try:
+            (getattr(self, 'detached', None) or start_detached)(command)
+        except OSError:
+            return Unavailable(NOT_SUPPORTED)
+        return None
+
+    def open_command(self, path: str):
+        """The command line that opens ``path`` like a double click, or None. Windows and Mac override this."""
+        return None
+
     def reveal_command(self, path: str):
         """The command line that makes the file manager show ``path`` (a full, existing path), or None when this
         computer has none. Windows and Mac override this."""
@@ -423,6 +442,30 @@ class BasePlatform:
         """Full paths a scan of ``path`` must not enter because their content is already reached another way (so
         nothing is counted twice). None by default."""
         return frozenset()
+
+    # ----- M10 Health report -----
+
+    def computer_name(self) -> str:
+        """This computer's own name on the network ('' when it cannot be read). The Health report hides it when the
+        owner asks; nothing else reads it."""
+        try:
+            return socket.gethostname()
+        except OSError:
+            return ''
+
+    # ----- M10 Benchmark -----
+
+    def read_uncached(self, path, block: int = 4 * 2**20, on_block=None):
+        """Read the whole file at ``path`` from the drive itself, not from the system's file cache. Returns the bytes
+        read (calling ``on_block(bytes_so_far)`` after each block), or Unavailable (NOT_SUPPORTED) when this computer
+        cannot (the Benchmark then reads normally and says the figure may be flattered by the cache)."""
+        return Unavailable(NOT_SUPPORTED)
+
+    def _uncached(self, reader, path, block, on_block):
+        try:
+            return reader(path, block, on_block)
+        except OSError:
+            return Unavailable(NOT_SUPPORTED)
 
     # ----- M9 Startup apps -----
 

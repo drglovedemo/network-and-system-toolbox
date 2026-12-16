@@ -366,10 +366,20 @@ class MacPlatform(BasePlatform):
 
     # ----- M9 Storage: show a file or folder in Finder -----
 
+    def read_uncached(self, path, block: int = 4 * 2**20, on_block=None):
+        """M10 Benchmark: ``F_NOCACHE`` read (see ``uncached.py``)."""
+        from . import uncached
+        return self._uncached(uncached.read_mac, path, block, on_block)
+
     def reveal_command(self, path: str):
         """``open -R <path>``: Finder opens the folder with the item selected."""
         program = self.find_program('open') or Path('/usr/bin/open')
         return [str(program), '-R', path]
+
+    def open_command(self, path: str):
+        """``open <file>``: opens the file with its default program (the browser, for the Health report)."""
+        program = self.find_program('open') or Path('/usr/bin/open')
+        return [str(program), path]
 
     # macOS 11+ splits the startup drive in two volumes: the sealed system volume at ``/`` and the Data volume
     # (``/System/Volumes/Data``) that holds Users, Applications, Library… and is joined into ``/`` by "firmlinks". The

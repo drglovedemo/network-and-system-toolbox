@@ -148,7 +148,7 @@ def test_prune_covers_every_table_with_one_history_length(tmp_path):
     history.add_disk_health([DiskHealthRow(when, 'Example · 0a1b2c3d', 'nvme', 'good', 'healthy', 'os') for when in (old, new)])
     history.add_battery_day(BatteryRow(old, 91.0, 120))
     history.add_battery_day(BatteryRow(new, 90.0, 130))
-    assert set(TABLES) == {'latency', 'speedtest', 'disk_health', 'battery'}
+    assert set(TABLES) == {'latency', 'speedtest', 'disk_health', 'battery', 'benchmark'}
     assert history.prune(365) == 4
     assert [r.time for r in history.disk_health()] == [new] and [r.time for r in history.battery()] == [new]
 
@@ -172,5 +172,5 @@ def test_an_older_history_file_gets_the_m8_tables(tmp_path):
     history = History(path, clock=Clock(100))
     assert history.prune(365) == 0 and history.battery() == [] and history.disk_health() == []
     with sqlite3.connect(path) as db:
-        assert db.execute('PRAGMA user_version').fetchone() == (3,)
+        assert db.execute('PRAGMA user_version').fetchone() == (4,)
         assert [c[1] for c in db.execute('PRAGMA table_info(battery)')] == ['day', 'time', 'health', 'cycles']
