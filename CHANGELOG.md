@@ -8,6 +8,25 @@ Versions follow Semantic Versioning (`MAJOR.MINOR.PATCH`), written `v.X.Y.Z`:
 
 Newest first, one entry per version.
 
+## v.0.11.0 - 15 December 2026
+
+Two new tools in the This computer group: Benchmark and Health report.
+
+- **Benchmark:** a quick test (about 10 to 20 seconds) of your processor (one core and all cores), memory and disk, with
+  progress and Cancel. It shows plain speeds, not a made-up score. Each run is saved, and the page tells you when this
+  run is 20% or more slower than your usual (the middle of your last five runs). The first run is only the starting
+  point. It writes one temporary file of about 128 MB in the app's own folder and always removes it, even on Cancel;
+  your own files are never touched. Needs about 400 MB free. Best with nothing else busy.
+- **Health report:** one button, **Export health report**, writes a single HTML file you can open in any browser or
+  print to PDF. It gathers the overview, network history, DNS servers, speed tests, disk health, battery, storage,
+  startup apps and the last benchmark; anything not measured says "Not measured". IP addresses, hardware addresses and
+  the computer's name are hidden by default (a switch turns that off); your user name and folders are never written.
+  It sends nothing anywhere, never overwrites an earlier report, and offers **Open the report** and **Show in folder**.
+- Both tools are in English and Spanish (Mexico), light and dark. Reports go to a new `reports` folder inside the app's
+  data folder.
+- README: a short **Download history** note says which versions have no download (v.0.5.0 withdrawn, v.0.6.0 never
+  published, v.0.7.0 and v.0.8.0 shipped inside v.0.9.0; v.0.6.1 is the first download with a licence).
+
 ## v.0.10.0 - 15 December 2026
 
 The new look (UI redesign). Nothing about what the tools check has changed.

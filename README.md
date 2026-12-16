@@ -1,7 +1,7 @@
 # Health Multitool
 
 A desktop toolbox for Windows and Mac that answers "Why is my internet slow?" and "Is my computer healthy?" in plain
-language. Version **v.0.10.0** has fourteen tools (see [PROJECT-PLAN.md](PROJECT-PLAN.md) for what comes next):
+language. Version **v.0.11.0** has sixteen tools (see [PROJECT-PLAN.md](PROJECT-PLAN.md) for what comes next):
 
 - **Overview:** live processor, memory, graphics card, drives and network, with one plain verdict at the top.
 - **Slow internet:** one button, "Why is my internet slow?". It checks, in order, the connection (and on Wi-Fi the
@@ -50,6 +50,15 @@ language. Version **v.0.10.0** has fourteen tools (see [PROJECT-PLAN.md](PROJECT
   programs are running in the background right now, with their processor and memory use. It only reads: turn things
   off in Task Manager (Windows) or System Settings (Mac). A Mac lists the login items only to administrators, so the
   page says that part is "Limited". Apps from the Microsoft Store are not listed yet (Task Manager shows them).
+- **Benchmark:** a quick test (about 10 to 20 seconds) of how fast this computer's processor, memory and disk are, in
+  plain speeds (no made-up score). Each run is kept, and the page says whether this run is slower than your usual
+  (the last five runs). It writes one temporary file in the app's own folder and removes it afterwards, even if you
+  cancel; your own files are never touched. Best with nothing else running.
+- **Health report:** one button, **Export health report**, writes a single HTML file (also good for printing to PDF)
+  that gathers what the other tools know: overview, network history, DNS servers, speed tests, disk health, battery,
+  storage, startup apps and the last benchmark. Anything not measured says "Not measured". IP addresses and device
+  names are hidden by default and your user name and folders are never written. It sends nothing anywhere and never
+  overwrites an earlier report.
 
 The app only reads; it never changes system or network settings and never runs as administrator. Things it can't
 see without administrator rights show a grey "Limited" badge with the reason.
@@ -77,7 +86,13 @@ and double-click it there. If a copy already exists, open it and use Settings in
 This build has no Apple Developer ID or notarization. If macOS blocks it, check the source and checksum first, then on macOS 15 and later open **System Settings → Privacy &
 Security**, scroll down and click **Open Anyway** (on older macOS: right-click the app → Open → Open).
 Checked on a real Apple Silicon Mac (v.0.6.1): it opens and runs the network tools without asking for any permission.
-From v.0.7.0 the Wi-Fi and Home devices tools may ask for Location and Local Network permission (not checked yet).
+From v.0.9.0 (the first download that has them) the Wi-Fi and Home devices tools may ask for Location and Local Network
+permission (not checked yet).
+
+**Download history** — Some versions have a tag on GitHub but no download. v.0.5.0 was published and then withdrawn
+because it had no licence; v.0.6.0 was never published; **v.0.6.1 is the first download with a licence**. v.0.7.0 and
+v.0.8.0 were never published as downloads: their changes (Wi-Fi, Home devices, Disk health, Battery) arrived in
+**v.0.9.0**, the next download. Releases after that are all published.
 
 **Updates** — Choose **Settings → App updates → Check for updates**. Review the version and download size.
 **Install and restart** closes the app after the download and checks finish. You can cancel during preparation.
@@ -148,8 +163,8 @@ The Mac-only parts have not been run on a real Mac yet: [docs/MAC-CHECKLIST.md](
 
 ## Where things are stored
 
-Settings, the history (`history.db`: latency summaries, speed tests, disk health checks and one battery reading a
-day), the helper programs (`programs`) and a few
+Settings, the history (`history.db`: latency summaries, speed tests, disk health checks, one battery reading a
+day and benchmark runs), the health reports you export (`reports`), the helper programs (`programs`) and a few
 small drawn files (`cache`) live in your user data folder, never in your own documents:
 Windows `%APPDATA%\Health Multitool`, Mac `~/Library/Application Support/Health Multitool`. The exact folder is shown
 in Settings.

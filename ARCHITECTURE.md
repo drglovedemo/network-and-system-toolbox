@@ -2,8 +2,8 @@ This file is how the code is built today. For goals, scope and roadmap, see PROJ
 
 # Health Multitool: Architecture
 
-**Status (15 December 2026) — v.0.10.0 (UI redesign).** Fourteen tools in the new look (light and dark, DESIGN.md);
-M9 added Storage and Startup apps; M8 Disk health and Battery; M7 Wi-Fi and Home devices; M6 Traceroute, Public IP and
+**Status (15 December 2026) — v.0.11.0 (Benchmark and Health report).** Sixteen tools in the new look (light and dark, DESIGN.md);
+M10 added Benchmark and Health report; M9 added Storage and Startup apps; M8 Disk health and Battery; M7 Wi-Fi and Home devices; M6 Traceroute, Public IP and
 Connections. Packaged installation, offline diagnostics and optional GitHub updates. [Build and release checks](docs/RELEASE.md) include manual Mac
 first-open checks; [docs/MAC-CHECKLIST.md](docs/MAC-CHECKLIST.md) lists what to try on a real Mac. M5 (v.0.5.0) was
 published and then withdrawn for a missing licence; v.0.6.1 is the first download that includes the licence. v.0.7.0
@@ -64,11 +64,11 @@ app/
   texts.py (+ _es_mx), setup/texts.py (+ _es_mx)    owner-facing texts
 core/
   __init__.py                   APP_NAME, __version__, VERSION_TEXT (single version source)
-  paths.py                      EVERY data path: data_dir, settings_file, history_db, programs_dir, cache_dir (+ code_dir,
-                                assets_dir, packaged)
+  paths.py                      EVERY data path: data_dir, settings_file, history_db, programs_dir, cache_dir, temp_dir,
+                                reports_dir (+ code_dir, assets_dir, packaged)
   settings.py                   settings.json (damaged file kept aside as settings.broken-<date>.json, defaults used)
   history.py                    History: SQLite at paths.history_db(); tables latency (M2), speedtest (M3), disk_health and
-                                battery (M8): add / read; prune() covers every table (TABLES); no Qt
+                                battery (M8), benchmark (M10): add / read; prune() covers every table (TABLES); no Qt
   jobs.py                       Job + JobManager (one-off background work), Ticker (repeating live readings)
   cancel.py                     CancelToken (Cancel stops a running program at once)
   errors.py                     HealthError, Cancelled, ProgramProblem; explain(error) → plain sentence
@@ -118,13 +118,15 @@ core/
     disks_windows.py, disks_mac.py, battery_windows.py, battery_mac.py   M8 readers (storage queries, diskutil, ioreg)
     startup.py                  M9: pure parsers (command lines, .lnk targets, schtasks XML, launchd plists)
     bundle.py                   package layouts, installation paths, Mac HTTPS roots, launching children, helper errors
+    uncached.py                 M10: disk read that skips the OS cache (Windows ctypes, Mac F_NOCACHE)
     process.py                  run()/stream(): no shell, no console window, whole tree stopped on timeout/cancel
 features/<name>/                one folder per tool, always: feature.py (spec read by the registry: ID, ORDER, title(),
                                 build(ctx), optional settings_section(ctx)), logic.py (no Qt), ui.py (the page),
                                 texts.py + texts_es_mx.py, tests/ (the tool's own tests); extra files named below
 features/overview, wizard,      one folder per tool, sidebar ORDER: overview 10, wizard (Slow internet) 15, latency 20,
   latency, dns, speedtest,      dns 30, speedtest 40, traceroute 50, public_ip 60, connections 70, wifi 75, lan_devices
-  traceroute, public_ip, ...    (Home devices) 80, disk_health 100, battery 110, storage 120, startup_apps 130. Extra files:
+  traceroute, public_ip, ...    (Home devices) 80, disk_health 100, battery 110, storage 120, startup_apps 130, benchmark
+                                140, report 150 (M10; report/ has mask.py, sources.py, render.py). Extra files:
                                 latency/timeline.py + speedtest/chart.py (QtCharts, restyled on a mode switch),
                                 latency + speedtest settings_ui.py, disk_health/smartctl.py. What each logic.py holds:
                                 docs/FEATURES.md (section "Short list")
@@ -154,7 +156,9 @@ docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...); 
 3. **OS-specific code only in `core/platform/`.** Tools ask `ctx.platform`; they never run OS commands themselves.
    `app/selftest.py` starts pytest through `core.platform.process` too.
 4. **Features never import each other** (nor `app`). A tool that fails to load or build shows an error page; the rest
-   keeps working. Deleting a tool's folder breaks nothing else. Tools that combine others (the wizard) go through `core`:
+   keeps working. Deleting a tool's folder breaks nothing else. One deliberate exception: `features/report/sources.py`
+   reads other tools' `logic` through guarded imports ("Not measured" if one is missing or fails). Tools that combine
+   others (the wizard) go through `core`:
    a rule or runner that a second tool needs moves into `core/checks/` with its tests (M4: the ping thresholds and
    targets, asking and judging DNS servers, running and judging a speed test; M7: the Wi-Fi signal limits), so each
    threshold exists once. `core.checks` returns statuses and numbers (DNS: a `Finding` kind); each tool keeps its own
@@ -182,7 +186,7 @@ docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...); 
    - Helper-program downloads from each publisher (pinned versions, checksums, only after Install); GitHub Releases
      only on a manual check or update.
    - Disk health, Battery (M8), Storage and Startup apps (M9) send nothing: they only ask this computer (and a
-     smartctl the owner installed). M9 added no outbound connection.
+     smartctl the owner installed). M9 added no outbound connection. Benchmark and Health report (M10) send nothing.
 9. **Errors are plain-language messages**; "no internet" is a verdict, not a crash. An unexpected error shows a plain
    message box (`app/main.py` crash handler) and the app keeps running.
 
@@ -246,6 +250,14 @@ Every tool after the Overview is told step by step, with every threshold, in [do
   once) → biggest first, drill down, Up; refused folders → Limited note. Verdict: a whole drive's fullness (≥ 90 %
   warning, ≥ 95 % critical), else the folder's size, + the biggest thing inside. "Show in File Explorer / Finder" →
   `platform.reveal`. Only `storage_folder` is saved.
+- **Benchmark (M10):** Start → a job → CPU (one core, all cores), memory (copy, read), disk (128 MiB scratch file in
+  `temp/`: sequential write, then an uncached read where the OS allows, else flagged "cached"); Cancel stops it; the
+  file is always removed (old `benchmark-*.tmp` too, at the next start) → a row in `benchmark`; verdict against the
+  median of the last 5 earlier runs (≥ 20 % slower = warning; floors disk 40 MB/s, memory 1000 MB/s). Cancel saves nothing.
+- **Health report (M10):** Export → a job → `sources` reads each section from the saved history and the other tools'
+  logic (a section that fails is "Not measured"; nothing starts network traffic) → `mask` hides IPs, hardware addresses
+  and the computer name by default (user name and home paths always) → `render` writes
+  `reports/health-report-YYYY-MM-DD-HHMMSS[-N].html` (inline CSS and icons, never overwrites). Details: docs/BENCHMARK-REPORT.md.
 - **Startup apps (M9):** first show and Refresh → a job → `platform.startup_items()` (Windows: Run / RunOnce keys,
   StartupApproved, Startup folders, sign-in / start-up tasks, automatic services counted; Mac: launchd plists +
   `launchctl print-disabled`; login items only for administrators → a Limited note) and `background_programs()` (0.6 s
@@ -260,20 +272,22 @@ Every tool after the Overview is told step by step, with every threshold, in [do
 | History (SQLite, from M2; speed tests from M3) | same folder, `history.db` | same folder, `history.db` |
 | Helper programs (from M3) | same folder, `programs\` | same folder, `programs/` |
 | Cache (v.0.10.0: drop-down arrow SVGs, remade when missing) | same folder, `cache\` | same folder, `cache/` |
+| Health reports (M10, never overwritten) / benchmark scratch file (removed after each run) | same folder, `reports\` / `temp\` | same folder, `reports/` / `temp/` |
 | Packaged app (M5) | `%LOCALAPPDATA%\Programs\Health Multitool\` | `/Applications/Health Multitool.app` |
 
 Settings keys: `language` (`en`, `es-MX`, null until chosen), `setup_done`, `history_days` (365; no screen yet),
 `latency_router` (`''` = the computer's router) and `latency_public` (`1.1.1.1`), edited in Settings → Latency monitor
 and also read by the wizard (`core.checks.ping`); `speedtest_server` (`''` = automatic, else LibreSpeed's number) and
 `speedtest_server_name` (only to show it), edited in Settings → Speed test; `appearance` (`system` / `light` / `dark`, v.0.10.0); `storage_folder` (M9: the last folder chosen
-in Storage, no default). History tables (`PRAGMA user_version` = 3; an older file gets new tables when opened; pruning
+in Storage, no default). History tables (`PRAGMA user_version` = 4; an older file gets new tables when opened; pruning
 by `history_days` covers every table: `History.prune`, `TABLES`):
 - `latency`: one row per minute per target (`time`, `target`, `address`, `connection`, `sent`, `lost`, `avg_ms`, `max_ms`).
 - `speedtest`: one row per test (`time`, `connection` = wifi / wired / other / unknown, `server` name, `download` /
   `upload` Mbps, `ping` / `jitter` ms); never the Wi-Fi network's name or the computer's address (owner's decision, M3).
 - `disk_health` (M8): one row per drive per check (`time`, `drive` = model + 8 hex of the serial's SHA-256, `kind`,
   `status`, `os_status`, `source`, temperature, power-on hours, % used, spare, media errors, reallocated, pending,
-  uncorrectable). `battery` (M8): one row per local day (`day`, `time`, `health` %, `cycles`).
+  uncorrectable). `battery` (M8): one row per local day (`day`, `time`, `health` %, `cycles`). `benchmark` (M10): one
+  row per finished run (CPU single / all cores, memory copy / read, disk write / read speeds, whether the read was cached).
 Storage and Startup apps (M9) save nothing else. `HEALTH_MULTITOOL_DATA` replaces the data folder (tests: a temp one).
 
 ## 7. Design
