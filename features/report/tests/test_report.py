@@ -380,6 +380,8 @@ def test_open_file_asks_the_system_like_reveal_does(tmp_path):
                           (MacPlatform(ps=FakePsutil()), '/usr/bin/open')):
         seen = []
         system.detached = seen.append
+        if first == '/usr/bin/open':
+            system.find_program = lambda name: None   # CI hosts can have another 'open' (e.g. R's) on PATH
         assert system.open_file(target) is None
         assert str(target) in seen[0] and first in str(seen[0][0]).replace('\\', '/')
         assert system.open_file(tmp_path / 'gone.html') == Unavailable('not_found')

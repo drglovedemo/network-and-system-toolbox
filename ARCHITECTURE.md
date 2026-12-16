@@ -2,7 +2,7 @@ This file is how the code is built today. For goals, scope and roadmap, see PROJ
 
 # Health Multitool: Architecture
 
-**Status (15 December 2026) — v.0.13.0 (Tray mode and alerts).** Seventeen tools in the new look (light and dark, DESIGN.md);
+**Status (16 December 2026) — v.0.13.1 (Tray mode and alerts; test fixes).** Seventeen tools in the new look (light and dark, DESIGN.md);
 M12 added the tray icon and background alerts (opt-in); M11 added three confirmed, undoable fixes (DNS page, Slow-internet wizard); M10 added Benchmark and Health report; M9 added Storage and Startup apps; M8 Disk health and Battery; M7 Wi-Fi and Home devices; M6 Traceroute, Public IP and
 Connections. Packaged installation, offline diagnostics and optional GitHub updates. [Build and release checks](docs/RELEASE.md) include manual Mac
 first-open checks; [docs/MAC-CHECKLIST.md](docs/MAC-CHECKLIST.md) lists what to try on a real Mac. M5 (v.0.5.0) was
@@ -157,6 +157,7 @@ docs/FLOWS.md                   the longer tools step by step (speed test, insta
 docs/PLATFORM.md, FEATURES.md   the platform layer file by file; every tool's files in detail
 docs/TESTING.md                 what the tests fake, real calls, what they do not cover
 docs/MAC-CHECKLIST.md           what to try on a real Mac and what to send back
+docs/FIXES-CHECKLIST.md         how to try the safe fixes for real on Windows (Mac: MAC-CHECKLIST.md section K)
 docs/RELEASE.md                 build and release checks
 docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...); local only, git-ignored, not in the repo
 ```

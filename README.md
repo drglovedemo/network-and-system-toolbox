@@ -1,7 +1,7 @@
 # Health Multitool
 
 A desktop toolbox for Windows and Mac that answers "Why is my internet slow?" and "Is my computer healthy?" in plain
-language. Version **v.0.13.0** has seventeen tools (see [PROJECT-PLAN.md](PROJECT-PLAN.md) for what comes next):
+language. Version **v.0.13.1** has seventeen tools (see [PROJECT-PLAN.md](PROJECT-PLAN.md) for what comes next):
 
 - **Overview:** live processor, memory, graphics card, drives and network, with one plain verdict at the top.
 - **Slow internet:** one button, "Why is my internet slow?". It checks, in order, the connection (and on Wi-Fi the
@@ -106,7 +106,8 @@ permission (not checked yet).
 **Download history** — Some versions have a tag on GitHub but no download. v.0.5.0 was published and then withdrawn
 because it had no licence; v.0.6.0 was never published; **v.0.6.1 is the first download with a licence**. v.0.7.0 and
 v.0.8.0 were never published as downloads: their changes (Wi-Fi, Home devices, Disk health, Battery) arrived in
-**v.0.9.0**, the next download. Releases after that are all published.
+**v.0.9.0**, the next download. v.0.10.0 is a download. v.0.11.0 (Benchmark, Health report), v.0.12.0 (Safe fixes)
+and v.0.13.0 (Tray mode and alerts) were never published as downloads: they all arrived in **v.0.13.1**, the next download.
 
 **Updates** — Choose **Settings → App updates → Check for updates**. Review the version and download size.
 **Install and restart** closes the app after the download and checks finish. You can cancel during preparation.

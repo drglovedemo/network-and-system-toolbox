@@ -8,6 +8,15 @@ Versions follow Semantic Versioning (`MAJOR.MINOR.PATCH`), written `v.X.Y.Z`:
 
 Newest first, one entry per version.
 
+## v.0.13.1 - 16 December 2026
+
+Nothing changes in the app you use. This is the first download that includes Benchmark and Health report (v.0.11.0),
+Safe fixes (v.0.12.0) and Tray mode and alerts (v.0.13.0); those three versions were never published as downloads.
+
+- Fixed two automatic checks that failed on GitHub's Mac and Windows test computers (not in the app): the Windows
+  fix commands now build their program paths the Windows way on any computer, and the report test no longer picks up
+  another program named "open".
+
 ## v.0.13.0 - 15 December 2026
 
 Tray mode and alerts: the app can keep watching quietly after you close the window.

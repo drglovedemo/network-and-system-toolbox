@@ -13,7 +13,7 @@
 """
 from __future__ import annotations
 
-import os
+import ntpath
 import re
 import socket
 import sys
@@ -321,7 +321,7 @@ class WindowsFixes(NetworkFixes):
     # ----- changing (only core.fixes.engine.apply calls these) -----
 
     def flush_dns(self):
-        program = os.path.join(self.system_folder(), 'ipconfig.exe')
+        program = ntpath.join(self.system_folder(), 'ipconfig.exe')
         try:
             result = self.platform.runner([program, '/flushdns'], timeout=20)
         except ProgramProblem:
@@ -330,7 +330,7 @@ class WindowsFixes(NetworkFixes):
 
     def _elevated(self, script: str):
         folder = self.system_folder()
-        program = os.path.join(folder, 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+        program = ntpath.join(folder, 'WindowsPowerShell', 'v1.0', 'powershell.exe')
         parameters = powershell_parameters(script)
         try:
             code = self.elevate(program, parameters, folder)
