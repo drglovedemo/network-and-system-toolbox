@@ -38,6 +38,12 @@ def history_db() -> Path:
     return data_dir() / 'history.db'
 
 
+def fixes_journal() -> Path:
+    """M11: the undo journal of the safe fixes (what each fix changed and the setting before), so Undo works after a
+    restart or a crash."""
+    return data_dir() / 'fixes.json'
+
+
 def programs_dir() -> Path:
     """Helper programs the setup window installs for the app (never system-wide)."""
     return data_dir() / 'programs'

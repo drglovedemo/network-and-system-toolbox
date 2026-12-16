@@ -13,7 +13,9 @@ from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QWidget
 
 from core import history as histories, theme
+from core.fixes.ui import fix_button
 from core.jobs import CANCELLED, DONE
+from core.verdict import Status
 from core.widgets import (PageState, StatusBadge, VerdictHeader, button, label, restyle, rule, scrolling_page,
                           split_verdict, tabular)
 
@@ -121,6 +123,14 @@ class WizardPage(QWidget):
         outer.addWidget(self.advice)
         self.advice_heading.hide()
         self.advice.hide()
+        fixes = QHBoxLayout()                               # M11: the matching safe fix after a verdict
+        self.fix_buttons = {logic.DNS: fix_button(ctx, 'set_dns'), logic.ROUTER: fix_button(ctx, 'renew_ip')}
+        self.fix_buttons[logic.INTERNET] = self.fix_buttons[logic.ROUTER]
+        for widget in (self.fix_buttons[logic.DNS], self.fix_buttons[logic.ROUTER]):
+            fixes.addWidget(widget)
+            widget.hide()
+        fixes.addStretch(1)
+        outer.addLayout(fixes)
         self.message = label('', 'small', wrap=True)        # "Check cancelled…"
         self.message.hide()
         outer.addWidget(self.message)
@@ -153,6 +163,7 @@ class WizardPage(QWidget):
         self.header.hide()
         self.advice_heading.hide()
         self.advice.hide()
+        self._offer_fix(None)
         for row in self.rows.values():
             row.waiting()
         self.rows[logic.WIFI].set_visible(False)
@@ -230,3 +241,14 @@ class WizardPage(QWidget):
         self.rows[logic.WIFI].set_visible(any(c.key == logic.WIFI for c in result.checks))
         for check in result.checks:
             self.rows[check.key].show(check)
+        self._offer_fix(result)
+
+    def _offer_fix(self, result):
+        """M11: after a verdict that points at DNS, offer Switch DNS; at the router or the internet, Renew IP."""
+        cause = None
+        if result is not None and result.verdict.status in (Status.WARNING, Status.CRITICAL):
+            cause = next((c.key for c in result.checks if c.verdict is not None
+                          and c.verdict.status == result.verdict.status), None)
+        shown = self.fix_buttons.get(cause)
+        for widget in set(self.fix_buttons.values()):
+            widget.setVisible(widget is shown)

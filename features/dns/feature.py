@@ -1,5 +1,6 @@
 """DNS tools: look up a name (which addresses, and how long it took) and compare your computer's DNS with a few public
-ones (speed, and whether the answers match). Read-only: flushing the DNS cache is a fix and waits for M11.
+ones (speed, and whether the answers match). The fixes (clear the DNS cache, switch the DNS server, renew the
+address) come from core.fixes (M11): explained, confirmed and undoable.
 """
 ID = 'dns'
 ORDER = 30

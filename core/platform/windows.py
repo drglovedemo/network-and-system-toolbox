@@ -721,6 +721,10 @@ class WindowsPlatform(BasePlatform):
 
     # ----- M9 Storage: show a file or folder in Explorer -----
 
+    def network_fixes(self):                                    # M11 safe fixes
+        from .netconfig_windows import WindowsFixes
+        return WindowsFixes(self)
+
     def reveal_command(self, path: str):
         """``explorer /select,<path>``: opens the folder with the item selected. Explorer's own exit code is not
         meaningful (it is 1 even when it worked), so nothing waits for it."""

@@ -366,6 +366,10 @@ class MacPlatform(BasePlatform):
 
     # ----- M9 Storage: show a file or folder in Finder -----
 
+    def network_fixes(self):                                    # M11 safe fixes
+        from .netconfig_mac import MacFixes
+        return MacFixes(self)
+
     def reveal_command(self, path: str):
         """``open -R <path>``: Finder opens the folder with the item selected."""
         program = self.find_program('open') or Path('/usr/bin/open')
