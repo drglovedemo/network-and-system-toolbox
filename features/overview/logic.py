@@ -13,6 +13,7 @@ from collections import deque
 from dataclasses import dataclass
 
 from core import platform as platforms
+from core.checks.disk import DRIVE_FULL, DRIVE_LOW      # shared with the tray alerts (M12)
 from core.errors import explain
 from core.platform import Unavailable
 from core.verdict import Scale, Status, Verdict, overall
@@ -23,8 +24,6 @@ CPU_BUSY = 90               # % busy, on average over the last CPU_WINDOW sample
 CPU_WINDOW = 10             # samples (one a second)
 MEMORY_HIGH = 85            # % in use → warning
 MEMORY_FULL = 95            # % in use → critical
-DRIVE_LOW = 10              # % free → warning
-DRIVE_FULL = 5              # % free → critical
 GPU_HOT = 83                # °C → warning (NVIDIA cards start slowing themselves down around here)
 GPU_VERY_HOT = 90           # °C → critical
 GPU_EVERY = 2.0             # seconds between GPU readings (nvidia-smi is a separate program)

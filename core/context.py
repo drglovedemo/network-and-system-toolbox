@@ -17,3 +17,4 @@ class Context:
     jobs: object            # core.jobs.JobManager
     platform: object        # core.platform BasePlatform (Windows, Mac or other)
     theme: object = field(default_factory=_theme)   # core.appearance.ThemeManager: ``theme_changed`` after a switch
+    tray: object = None     # core.alerts.tray.TrayController (M12): tray mode, the alert watch; None in a bare context

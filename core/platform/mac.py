@@ -196,6 +196,12 @@ def parse_ioreg(text: str) -> list[GpuInfo]:
 class MacPlatform(BasePlatform):
     name = 'mac'
     size_base = 1000          # Finder counts drive sizes in 1000s
+    menu_bar_tray = True      # M12: the tray icon is a menu bar icon
+    objc_runtime = None       # tests put a fake Objective-C runtime here
+
+    def dock_icon(self, visible: bool) -> bool:
+        from . import tray_mac
+        return tray_mac.set_dock_icon(visible, self.objc_runtime)
 
     def user_data_root(self) -> Path:
         return self.home / 'Library' / 'Application Support'

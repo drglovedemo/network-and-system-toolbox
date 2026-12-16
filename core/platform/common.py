@@ -278,6 +278,15 @@ class BasePlatform:
     def set_app_identity(self, app_id: str) -> None:
         """Tell the OS this program is its own app (Windows: so the taskbar shows the app's icon and not Python's)."""
 
+    # ----- M12 Tray mode -----
+
+    menu_bar_tray = False                   # the tray icon sits in a menu bar (Mac), not a notification area (Windows)
+
+    def dock_icon(self, visible: bool) -> bool:
+        """Show or hide the app's Dock icon while its window is hidden in the tray. Only a Mac has a Dock: False
+        (nothing changed) everywhere else."""
+        return False
+
     # ----- helper programs -----
 
     def exe_name(self, name: str) -> str:

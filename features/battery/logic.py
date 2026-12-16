@@ -13,18 +13,13 @@ import time
 from dataclasses import dataclass, replace
 from datetime import datetime
 
+from core.checks.battery import CRITICAL_BELOW, GOOD_FROM, health      # shared with the tray alerts (M12)
 from core.platform import BATTERY_SERVICE, BATTERY_WORN, NO_BATTERY, NOT_SUPPORTED, BatteryInfo, Unavailable
 from core.errors import HealthError
 from core.history import BatteryRow, History
 from core.verdict import RANK, Scale, Status, Verdict
 
 from . import texts
-
-# Thresholds, % of the original capacity. Laptop makers count a battery as worn below 80 % (Apple rates its batteries
-# to keep 80 % for their rated cycles and its "Service Recommended" usually appears there; Windows laptop makers'
-# warranties use the same line). Below 60 % a day's use is gone by early afternoon: replace it.
-GOOD_FROM = 80
-CRITICAL_BELOW = 60
 
 
 @dataclass(frozen=True)
@@ -50,15 +45,6 @@ class Report:
     checked: str = ''           # 'Checked: 14:32.'
     not_saved: str = ''         # why today's reading was not saved in the history ('' = saved or nothing to save)
     no_battery: bool = False    # a desktop: a calm fact, not a problem
-
-
-def health(info: BatteryInfo) -> float | None:
-    """% of the original capacity: the system's own figure when it shows one, else full ÷ design; None when unknown."""
-    if info.os_health is not None:
-        return info.os_health
-    if info.design_capacity and info.full_capacity:
-        return 100.0 * info.full_capacity / info.design_capacity
-    return None
 
 
 def whole(percent: float) -> int:

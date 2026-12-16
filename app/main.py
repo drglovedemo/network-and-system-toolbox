@@ -11,6 +11,8 @@ from PySide6.QtCore import QLibraryInfo, QLocale, QTranslator
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from core import APP_NAME, appearance, language, platform, settings, theme
+from core.alerts.monitor import Monitor
+from core.alerts.tray import TrayController
 from core.context import Context
 from core.errors import explain
 from core.jobs import JobManager
@@ -56,6 +58,7 @@ def main() -> int:
     appearance.manager().start(app, store)      # fonts, style, the saved mode; follows the OS while on System
     use_language(app, store)
     ctx = Context(settings=store, jobs=JobManager(app), platform=platform.current(), theme=appearance.manager())
+    ctx.tray = TrayController(ctx.platform, store, Monitor(ctx.platform, store), app=app)    # M12: off until switched on
 
     if language.saved(store) is None or not store.get('setup_done'):
         run_setup(None, ctx)                # first start: language step, then helper programs
@@ -74,5 +77,7 @@ def main() -> int:
             window.banner.show()
 
     window.setup_requested.connect(setup_again)
+    ctx.tray.attach(window)
     window.show()
+    ctx.tray.start()                        # tray mode left on in Settings: the icon and the watch come back
     return app.exec()

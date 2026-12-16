@@ -16,7 +16,7 @@ TEXT_MODULES = ['core.texts', 'app.texts', 'app.setup.texts', 'features.overview
                 'features.public_ip.texts', 'features.connections.texts',
                 'features.lan_devices.texts', 'features.wifi.texts',
                 'features.disk_health.texts', 'features.battery.texts', 'features.storage.texts',
-                'features.startup_apps.texts']
+                'features.startup_apps.texts', 'core.alerts.texts', 'features.alerts.texts']
 
 
 def _fields(text) -> set[str]:

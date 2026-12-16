@@ -38,6 +38,11 @@ def history_db() -> Path:
     return data_dir() / 'history.db'
 
 
+def alerts_file() -> Path:
+    """The short list of the last tray alerts (M12), JSON."""
+    return data_dir() / 'alerts.json'
+
+
 def programs_dir() -> Path:
     """Helper programs the setup window installs for the app (never system-wide)."""
     return data_dir() / 'programs'
