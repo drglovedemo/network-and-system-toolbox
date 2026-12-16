@@ -228,6 +228,7 @@ it on; the alerts are described in docs/ALERTS.md.
 - **L10 CPU.** With the window closed and tray mode on, Activity Monitor → CPU → search "Health": *Works:* mostly 0.0 % with
   a tiny blip every 30 seconds. *Bad:* a steady 1 % or more.
 - **L11 Not started by itself.** Restart the Mac: the app does **not** open on its own and no icon appears.
+- **L12 Update with tray mode on (v.0.13.3).** With tray mode on and an older installed copy, Settings → check for updates → **Install and restart**. *Works:* the app closes completely (the icon disappears and it is gone from Activity Monitor), the update installs, and the new version opens again with the icon back. *Problem:* it stays running, or a message says the app could not close.
 
 ## Terminal commands (copy one block at a time into Terminal; all read-only)
 
