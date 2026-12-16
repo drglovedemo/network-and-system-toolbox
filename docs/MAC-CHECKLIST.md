@@ -137,6 +137,30 @@ prompts only appear once. Write down which page you were on when each prompt app
 - **I8 Public IP / Connections** (quick): both open and answer; Connections shows the grey "Limited" badge (Mac shows only
   your own programs). Only worth detail if you use a VPN: does "VPN looks on" match reality?
 
+## J. Benchmark and Health report [M10]
+
+- **J1 Benchmark runs.** Open **Benchmark**, click **Run benchmark**. *Works:* a progress bar and the part running now
+  ("Processor, one core…" … "Drive, reading…"), about 10 to 20 seconds, then a verdict and six rows with speeds. The window
+  stays usable and **Cancel** stops it within about a second. *Send:* how long it took and the six speeds (they are only
+  numbers). On an Apple Silicon Mac the drive should read several GB/s.
+- **J2 Drive test skips the file cache.** After a run, the **Drive read** row should NOT say "This computer would not skip
+  its file cache…". *Bad:* that sentence appears (the Mac refused `F_NOCACHE`: the read speed is then flattered by memory).
+- **J3 Scratch file is gone.** After a run, and after a **Cancel**, the folder `~/Library/Application Support/Health
+  Multitool/temp/` holds no `benchmark-*.tmp` file. *Send:* what is in it, if anything (file names only).
+- **J4 Second run compares.** Run it a second time. *Works:* "Your computer ran as fast as usual." (or names what is slower),
+  strips under "Where it sits", and two rows under **Earlier runs**.
+- **J5 Export health report.** Open **Health report**, leave **Hide IP addresses and device names** ticked, click **Export
+  health report**. *Works:* a file `health-report-<date>-<time>.html` appears in `~/Library/Application Support/Health
+  Multitool/reports/` and **Open the report** opens it in your browser; **Show in folder** shows it in Finder.
+- **J6 Nothing private in the file.** Open the file in a text editor and search for your Mac user name, your Mac's name,
+  `192.168.`, `10.` and `:`-separated hardware addresses. *Works:* none is found. Then untick the box, export again:
+  *Works:* the router and DNS addresses and the Mac's name now appear, but your user name and `/Users/` never do.
+  *Send:* "found / not found" for each search (never the values).
+- **J7 Print to PDF.** In the browser choose Print → Save as PDF. *Works:* clean pages, no cut-off table, no page that is
+  mostly empty. *Send:* a screenshot if a table is cut.
+- **J8 Sections on a Mac.** In the report, **Disk health**, **Startup apps** and **Battery** (a laptop) show real values or
+  an honest "Limited"/"No battery"; **Internet speed** and **Benchmark** say "Not measured" until you have run them.
+
 ## Terminal commands (copy one block at a time into Terminal; all read-only)
 
 **T1 Wi-Fi** (filtered so your network name is not shown):

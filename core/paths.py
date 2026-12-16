@@ -48,6 +48,17 @@ def cache_dir() -> Path:
     return data_dir() / 'cache'
 
 
+def temp_dir() -> Path:
+    """Scratch files the app makes and always deletes again (the Benchmark's disk test file). Never the owner's own
+    folders: always inside the app's data folder."""
+    return data_dir() / 'temp'
+
+
+def reports_dir() -> Path:
+    """Where "Export health report" writes its HTML files: a new timestamped file every time, never overwritten."""
+    return data_dir() / 'reports'
+
+
 def code_dir() -> Path:
     """The folder with the app's code (the project folder now; inside the packaged app later). Read-only: only used
     to find the tests for Settings → Advanced → Run tests."""

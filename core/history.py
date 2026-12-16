@@ -1,10 +1,11 @@
 """The history: records kept over time in one SQLite file (``core.paths.history_db()``), standard library only. No Qt.
 
-Four tables. **latency** (M2): one row per minute per target (not every ping): the minute, which target, the
+Five tables. **latency** (M2): one row per minute per target (not every ping): the minute, which target, the
 kind of connection, how many pings were sent and lost, and the average and highest delay. **speedtest** (M3): one row
 per test: when, the kind of connection (never the Wi-Fi network's name: the owner's decision), which server, download
 and upload in Mbps, ping and jitter in ms. **disk_health** (M8): one row per drive per check (never a serial number).
-**battery** (M8): at most one row per day (time, health %, charge cycles). Later milestones add their own tables here.
+**battery** (M8): at most one row per day (time, health %, charge cycles). **benchmark** (M10): one row per
+finished run (processor, memory and disk speeds, plain numbers). Later milestones add their own tables here.
 The slow-internet wizard (M4) reads them back. ``prune`` deletes old rows from every table (``TABLES``), so the
 history length (``history_days``) applies in one place.
 
@@ -22,9 +23,9 @@ from pathlib import Path
 from . import paths, texts
 from .errors import HealthError
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 DAY = 86400
-TABLES = ('latency', 'speedtest', 'disk_health', 'battery')       # every table ``prune`` covers
+TABLES = ('latency', 'speedtest', 'disk_health', 'battery', 'benchmark')       # every table ``prune`` covers
 
 
 @dataclass(frozen=True)
@@ -68,6 +69,7 @@ class History:
         _disk_table(db)
         db.execute('CREATE TABLE IF NOT EXISTS battery ('
                    'day TEXT PRIMARY KEY, time INTEGER NOT NULL, health REAL, cycles INTEGER)')
+        _benchmark_table(db)
         db.execute(f'PRAGMA user_version = {SCHEMA_VERSION}')
         return db
 
@@ -187,6 +189,29 @@ class History:
             raise self._problem(error) from error
 
 
+    # ----- benchmark (M10): one row per finished run (see BenchmarkRow below) -----
+
+    def add_benchmark(self, row: 'BenchmarkRow') -> None:
+        """Save one finished run (a run saved twice in the same second is replaced)."""
+        try:
+            with closing(self._connect()) as db, db:
+                db.execute(f'INSERT OR REPLACE INTO benchmark VALUES ({",".join("?" * len(_BENCH_COLUMNS))})',
+                           tuple(getattr(row, name) for name in _BENCH_COLUMNS))
+        except (sqlite3.Error, OSError) as error:
+            raise self._problem(error) from error
+
+    def benchmarks(self, since: float = 0, until: float | None = None) -> list:
+        """Saved runs (``BenchmarkRow``) from ``since`` up to ``until`` (default: now), oldest first."""
+        until = self.clock() if until is None else until
+        try:
+            with closing(self._connect()) as db:
+                return [BenchmarkRow(*row) for row in db.execute(
+                    f'SELECT {",".join(_BENCH_COLUMNS)} FROM benchmark WHERE time >= ? AND time <= ? ORDER BY time',
+                    (int(since), int(until)))]
+        except (sqlite3.Error, OSError) as error:
+            raise self._problem(error) from error
+
+
 @dataclass(frozen=True)
 class BatteryRow:
     time: int                       # when it was read (seconds since 1970, UTC); one row per local day
@@ -225,3 +250,28 @@ def _disk_table(db: sqlite3.Connection) -> None:
                'percentage_used INTEGER, available_spare INTEGER, media_errors INTEGER, reallocated INTEGER, '
                'pending INTEGER, uncorrectable INTEGER, PRIMARY KEY (time, drive))')
 
+
+
+# ===== Benchmark (M10): one row per finished run =====
+
+@dataclass(frozen=True)
+class BenchmarkRow:
+    time: int                               # when the run finished (seconds since 1970, UTC)
+    cores: int                              # logical processors used by the all-cores test
+    cpu_single: float | None = None         # processor, one core: MB/s of hashing (None: not measured)
+    cpu_multi: float | None = None          # processor, every core
+    ram_copy: float | None = None           # memory copy speed, MB/s
+    ram_read: float | None = None           # memory read speed, MB/s
+    disk_write: float | None = None         # drive, sequential write, MB/s
+    disk_read: float | None = None          # drive, sequential read, MB/s
+    disk_cached: int = 0                    # 1 = the read could not skip the system's cache, so it may be flattered
+
+
+_BENCH_COLUMNS = ('time', 'cores', 'cpu_single', 'cpu_multi', 'ram_copy', 'ram_read', 'disk_write', 'disk_read',
+                  'disk_cached')
+
+
+def _benchmark_table(db: sqlite3.Connection) -> None:
+    db.execute('CREATE TABLE IF NOT EXISTS benchmark ('
+               'time INTEGER PRIMARY KEY, cores INTEGER NOT NULL, cpu_single REAL, cpu_multi REAL, ram_copy REAL, '
+               'ram_read REAL, disk_write REAL, disk_read REAL, disk_cached INTEGER NOT NULL DEFAULT 0)')
