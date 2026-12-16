@@ -2,7 +2,7 @@ This file is how the code is built today. For goals, scope and roadmap, see PROJ
 
 # Health Multitool: Architecture
 
-**Status (16 December 2026) — v.0.13.1 (Tray mode and alerts; test fixes).** Seventeen tools in the new look (light and dark, DESIGN.md);
+**Status (16 December 2026) — v.0.13.2 (Tray mode and alerts; test fixes).** Seventeen tools in the new look (light and dark, DESIGN.md);
 M12 added the tray icon and background alerts (opt-in); M11 added three confirmed, undoable fixes (DNS page, Slow-internet wizard); M10 added Benchmark and Health report; M9 added Storage and Startup apps; M8 Disk health and Battery; M7 Wi-Fi and Home devices; M6 Traceroute, Public IP and
 Connections. Packaged installation, offline diagnostics and optional GitHub updates. [Build and release checks](docs/RELEASE.md) include manual Mac
 first-open checks; [docs/MAC-CHECKLIST.md](docs/MAC-CHECKLIST.md) lists what to try on a real Mac. M5 (v.0.5.0) was

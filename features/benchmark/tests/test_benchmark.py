@@ -273,7 +273,23 @@ def test_the_all_cores_row_says_how_many_times_one_core(in_language):
 
 # ----- the whole run and the history -----
 
-def test_a_run_is_saved_and_the_next_one_is_compared_with_it(tmp_path, in_language):
+@pytest.fixture
+def speeds_do_not_matter(monkeypatch):
+    """The tiny plan writes 2 MB and times it, and a slow or busy disk (a shared GitHub runner) can fall under the
+    "slow for any drive" floors. These tests are about saving and comparing, not about how fast this machine is."""
+    monkeypatch.setattr(logic, 'DISK_FLOOR', 0.0)
+    monkeypatch.setattr(logic, 'RAM_FLOOR', 0.0)
+
+
+def test_a_slow_real_drive_is_a_plain_warning_not_a_crash(tmp_path, in_language, monkeypatch):
+    monkeypatch.setattr(logic, 'DISK_FLOOR', 1e12)                      # whatever this drive does, it is "slow"
+    outcome = logic.run(Computer(), logic.TINY, None, History(tmp_path / 'h.db', clock=lambda: 3000.0))
+    assert outcome.report.verdict.status == Status.WARNING
+    assert outcome.report.verdict.text.startswith(texts.SLOW_FOR_ANY['disk_write'])
+    assert outcome.row is not None and temp_files() == []
+
+
+def test_a_run_is_saved_and_the_next_one_is_compared_with_it(tmp_path, in_language, speeds_do_not_matter):
     history = History(tmp_path / 'h.db', clock=lambda: 3000.0)
     clock = iter([1000.0, 2000.0])
     first = logic.run(Computer(), logic.TINY, None, history, clock=lambda: next(clock))

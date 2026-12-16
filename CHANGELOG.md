@@ -8,6 +8,17 @@ Versions follow Semantic Versioning (`MAJOR.MINOR.PATCH`), written `v.X.Y.Z`:
 
 Newest first, one entry per version.
 
+## v.0.13.2 - 16 December 2026
+
+Nothing changes in the app you use. Fixed one automatic check that failed on GitHub's Windows test computer (not in
+the app).
+
+- The check "a benchmark run is saved and the next one is compared with it" timed a tiny 2 MB drive write on the
+  test computer's real disk and expected a "first run" verdict. On a slow, shared test disk that write came out under the
+  40 MB/s "slow for any drive" line, so the benchmark rightly warned about the drive and the check failed. The check
+  now ignores the speed floors (it is about saving and comparing, not speed), and a new check proves that a slow drive
+  gives a plain warning and still saves the run. The real benchmark writes 128 MB, so it was not affected.
+
 ## v.0.13.1 - 16 December 2026
 
 Nothing changes in the app you use. This is the first download that includes Benchmark and Health report (v.0.11.0),
