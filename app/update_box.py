@@ -1,6 +1,6 @@
 """A single Settings row for an explicit check, then an explicit installation."""
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QProgressBar, QVBoxLayout, QWidget
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 
 from core import paths
 from core.install import size_text
@@ -9,6 +9,9 @@ from core.platform import bundle
 from core.updates import releases, stage, texts
 from core.widgets import button, label
 from . import texts as app_texts
+
+
+STUCK_MS = 15_000
 
 
 class UpdateBox(QWidget):
@@ -78,6 +81,22 @@ class UpdateBox(QWidget):
     def _cancel(self):
         self.job.cancel()
 
+    def _exit_for_update(self):
+        """The helper is waiting for this process to end. Closing the window is not enough in tray mode (it would only
+        hide to the tray), so go through the tray's real quit first: it stops the watch and takes the icon away."""
+        tray = getattr(self.ctx, 'tray', None)
+        try:
+            if tray is not None:
+                tray.quit()
+            QApplication.closeAllWindows()
+            QApplication.quit()
+        finally:
+            QTimer.singleShot(STUCK_MS, self._still_running)     # never fails quietly if something keeps the app alive
+
+    def _still_running(self):
+        self.status.setText(texts.WONT_CLOSE)
+        self.status.show()
+
     def _progress(self):
         progress = self.job.progress
         self.bar.setRange(0, 0 if progress is None else 100)
@@ -91,7 +110,7 @@ class UpdateBox(QWidget):
             self.status.setText(texts.CANCELLED if self.job.state == CANCELLED else self.job.error)
         elif self.installing:
             if result is True:
-                QApplication.closeAllWindows()
+                self._exit_for_update()
                 return
             if self.ctx.jobs.active():
                 self.status.setText(texts.BUSY)

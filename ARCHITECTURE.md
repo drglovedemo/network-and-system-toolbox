@@ -2,7 +2,7 @@ This file is how the code is built today. For goals, scope and roadmap, see PROJ
 
 # Health Multitool: Architecture
 
-**Status (16 December 2026) — v.0.13.2 (Tray mode and alerts; test fixes).** Seventeen tools in the new look (light and dark, DESIGN.md);
+**Status (16 December 2026) — v.0.13.3 (Tray mode and alerts; update works with tray mode on).** Seventeen tools in the new look (light and dark, DESIGN.md);
 M12 added the tray icon and background alerts (opt-in); M11 added three confirmed, undoable fixes (DNS page, Slow-internet wizard); M10 added Benchmark and Health report; M9 added Storage and Startup apps; M8 Disk health and Battery; M7 Wi-Fi and Home devices; M6 Traceroute, Public IP and
 Connections. Packaged installation, offline diagnostics and optional GitHub updates. [Build and release checks](docs/RELEASE.md) include manual Mac
 first-open checks; [docs/MAC-CHECKLIST.md](docs/MAC-CHECKLIST.md) lists what to try on a real Mac. M5 (v.0.5.0) was
@@ -259,7 +259,9 @@ Every tool after the Overview is told step by step, with every threshold, in [do
   HTML file in `reports/`. Details: docs/FLOWS.md, docs/BENCHMARK-REPORT.md.
 - **Tray mode and alerts (M12):** with the setting on, closing the window hides it and the icon stays; one background thread reads
   every 30 s (pings; drives and battery every 2 min) and the `Engine` announces a problem once, then "recovered". Details:
-  docs/FLOWS.md, docs/ALERTS.md.
+  docs/FLOWS.md, docs/ALERTS.md. Installing an update always does a real exit: `update_box._exit_for_update` calls
+  `TrayController.quit()` (bypasses hide-to-tray, stops the watch and icon) before the helper swaps folders; if the app
+  is still alive after 15 s it says so. The saved tray setting is untouched, so the new version comes back in tray mode.
 - **Startup apps (M9):** a job → `platform.startup_items()` and `background_programs()`; the verdict only counts; unreadable parts get a Limited note. Nothing saved, nothing turned on or off.
 
 ## 6. Data on disk

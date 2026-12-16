@@ -313,3 +313,34 @@ def test_a_close_with_the_tray_icon_gone_really_closes(world):
     world.tray._tray.hide()                                    # the icon vanished behind our back
     assert world.tray.intercept_close(world.window) is False
     assert QApplication.instance().quitOnLastWindowClosed() is True        # so the close ends the app
+
+
+def test_an_update_really_exits_even_with_tray_mode_on(world, qtbot, monkeypatch):
+    """The update helper waits for this process to end. With tray mode on, a plain window close only hides to the
+    tray, so Install update must go through the real quit; a normal close must still hide."""
+    from types import SimpleNamespace
+
+    from app.update_box import UpdateBox
+
+    class Window(QMainWindow):
+        def closeEvent(self, event):
+            if world.tray.intercept_close(self):
+                event.ignore()
+            else:
+                super().closeEvent(event)
+
+    world.window = Window()
+    world.tray.attach(world.window)
+    world.tray.set_enabled(True)
+    world.window.show()
+    world.window.close()                                        # the normal close button
+    assert world.window.isHidden() and world.quits == 0 and not world.tray.quitting
+    world.window.show()
+    box = UpdateBox(SimpleNamespace(tray=world.tray, jobs=None, settings=None))
+    qtbot.addWidget(box)
+    monkeypatch.setattr(QApplication, 'quit', staticmethod(lambda: None))     # never end the test run itself
+    box._exit_for_update()
+    assert world.tray.quitting and world.quits == 1             # the real quit was requested
+    assert world.window.isHidden()                              # the window closed instead of hiding
+    assert world.monitor.status().state == OFF                  # the watch is stopped
+    assert not world.tray._tray.isVisible()                     # the icon is gone

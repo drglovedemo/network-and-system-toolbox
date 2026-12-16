@@ -8,6 +8,13 @@ Versions follow Semantic Versioning (`MAJOR.MINOR.PATCH`), written `v.X.Y.Z`:
 
 Newest first, one entry per version.
 
+## v.0.13.3 - 16 December 2026
+
+Fixed: **Install and restart now works while "Keep running in the tray" is on.** Before, the app only hid in the tray
+instead of closing, so the update never started and you had to switch tray mode off first. Now an update always
+closes the app completely, installs, and the new version opens again (in the tray if tray mode was on). The tray
+menu's Quit, signing out and Cmd+Q still quit as before. If the app ever cannot close, it now tells you what to do.
+
 ## v.0.13.2 - 16 December 2026
 
 Nothing changes in the app you use. Fixed one automatic check that failed on GitHub's Windows test computer (not in
