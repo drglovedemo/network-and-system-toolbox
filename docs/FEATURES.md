@@ -38,6 +38,7 @@ features/storage/               Storage (120, M9): scan() (iterative os.scandir 
 features/startup_apps/          Startup apps (130, M9): read() = Snapshot (verdict, limited, info, starts, running,
                                 running_text), read_starts(), read_running() (top 25 by memory, grouped), filtered();
                                 page: Refresh, filter, startup table and background table
+features/dns/ (M11)             also shows core.fixes.ui.FixesPanel; features/wizard/ui.py offers fix buttons after a verdict
 features/benchmark/             Benchmark (140, M10): logic.py (cpu / memory / disk tests, judge() against the median of
                                 the last 5 runs, floors, run() saves to history, scratch file always removed); ui.py
 features/report/                Health report (150, M10): sources.py (one reader per section, guarded imports of other

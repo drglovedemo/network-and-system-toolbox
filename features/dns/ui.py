@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QComboBox, QGridLayout, QHBoxLayout, QLineEdit, QW
 
 from core import theme
 from core.jobs import DONE
+from core.fixes.ui import FixesPanel
 from core.verdict import Scale, Status
 from core.widgets import PageState, ReportTable, VerdictHeader, button, label, scrolling_page, split_verdict, tabular
 
@@ -79,6 +80,9 @@ class DnsPage(QWidget):
         self.report = self._new_report(texts.HEAD_SERVER)
         self.report.hide()
         outer.addWidget(self.report)
+        outer.addSpacing(theme.SPACE[5])
+        self.fixes = FixesPanel(ctx)                        # M11: clear the cache, switch DNS, renew the address
+        outer.addWidget(self.fixes)
         outer.addStretch(1)
         self.state.empty(texts.EMPTY_TITLE, texts.INTRO)
         self._fit()

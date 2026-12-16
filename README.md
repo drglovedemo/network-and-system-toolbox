@@ -1,7 +1,7 @@
 # Health Multitool
 
 A desktop toolbox for Windows and Mac that answers "Why is my internet slow?" and "Is my computer healthy?" in plain
-language. Version **v.0.11.0** has sixteen tools (see [PROJECT-PLAN.md](PROJECT-PLAN.md) for what comes next):
+language. Version **v.0.12.0** has sixteen tools (see [PROJECT-PLAN.md](PROJECT-PLAN.md) for what comes next):
 
 - **Overview:** live processor, memory, graphics card, drives and network, with one plain verdict at the top.
 - **Slow internet:** one button, "Why is my internet slow?". It checks, in order, the connection (and on Wi-Fi the
@@ -13,8 +13,8 @@ language. Version **v.0.11.0** has sixteen tools (see [PROJECT-PLAN.md](PROJECT-
   internet provider). The targets can be changed in Settings. One summary per minute is saved to a history file while
   the page is open.
 - **DNS:** look up a name (addresses and how long it took) and compare your computer's DNS with Cloudflare, Google and
-  Quad9 (speed, and whether the answers match). Flushing the DNS cache is not here: it changes the system, so it comes
-  with the safe fixes later.
+  Quad9 (speed, and whether the answers match). Its **Fixes** section can clear the DNS cache, switch your DNS server
+  and renew your IP address (see "Safe fixes" below); the Slow internet tool offers the same fixes after a verdict.
 - **Speed test:** measures download, upload, ping and jitter (about 45 seconds) and says what your connection is good
   for, for example "fine for browsing and email, HD video and video calls, but not for 4K video". Every result is
   saved and drawn as a chart, so you can see whether it was always like this. The test server can be picked in
@@ -60,8 +60,17 @@ language. Version **v.0.11.0** has sixteen tools (see [PROJECT-PLAN.md](PROJECT-
   names are hidden by default and your user name and folders are never written. It sends nothing anywhere and never
   overwrites an earlier report.
 
-The app only reads; it never changes system or network settings and never runs as administrator. Things it can't
-see without administrator rights show a grey "Limited" badge with the reason.
+## Safe fixes
+
+The tools only read. The one exception is the **Fixes** section on the DNS page (and the offers in Slow internet):
+**Clear DNS cache**, **Switch DNS server** and **Renew IP address**. Each one shows exactly what it will do first and
+waits for your **Confirm** (Cancel is the default); a fix that needs administrator rights uses Windows' own prompt (or
+the Mac password prompt) for that one action, because the app itself never runs as administrator. **Undo** (in Recent
+fixes) puts back exactly the earlier setting, including "automatic". Fixes are refused when they could not be put
+back (no network, a VPN, a setting that can't be read exactly). Nothing else is ever changed.
+These fixes have so far been tested only against a pretend system; try them with
+[docs/FIXES-CHECKLIST.md](docs/FIXES-CHECKLIST.md) (Windows) and section K of [docs/MAC-CHECKLIST.md](docs/MAC-CHECKLIST.md) (Mac).
+Things the app can't see without administrator rights show a grey "Limited" badge with the reason.
 
 ## Look: light or dark
 
@@ -164,7 +173,7 @@ The Mac-only parts have not been run on a real Mac yet: [docs/MAC-CHECKLIST.md](
 ## Where things are stored
 
 Settings, the history (`history.db`: latency summaries, speed tests, disk health checks, one battery reading a
-day and benchmark runs), the health reports you export (`reports`), the helper programs (`programs`) and a few
+day and benchmark runs), the list of fixes you made (`fixes.json`, for Undo), the health reports you export (`reports`), the helper programs (`programs`) and a few
 small drawn files (`cache`) live in your user data folder, never in your own documents:
 Windows `%APPDATA%\Health Multitool`, Mac `~/Library/Application Support/Health Multitool`. The exact folder is shown
 in Settings.

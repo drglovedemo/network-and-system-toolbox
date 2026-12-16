@@ -2,8 +2,8 @@ This file is how the code is built today. For goals, scope and roadmap, see PROJ
 
 # Health Multitool: Architecture
 
-**Status (15 December 2026) — v.0.11.0 (Benchmark and Health report).** Sixteen tools in the new look (light and dark, DESIGN.md);
-M10 added Benchmark and Health report; M9 added Storage and Startup apps; M8 Disk health and Battery; M7 Wi-Fi and Home devices; M6 Traceroute, Public IP and
+**Status (15 December 2026) — v.0.12.0 (Safe fixes).** Sixteen tools in the new look (light and dark, DESIGN.md);
+M11 added three confirmed, undoable fixes (DNS page, Slow-internet wizard); M10 added Benchmark and Health report; M9 added Storage and Startup apps; M8 Disk health and Battery; M7 Wi-Fi and Home devices; M6 Traceroute, Public IP and
 Connections. Packaged installation, offline diagnostics and optional GitHub updates. [Build and release checks](docs/RELEASE.md) include manual Mac
 first-open checks; [docs/MAC-CHECKLIST.md](docs/MAC-CHECKLIST.md) lists what to try on a real Mac. M5 (v.0.5.0) was
 published and then withdrawn for a missing licence; v.0.6.1 is the first download that includes the licence. v.0.7.0
@@ -65,7 +65,7 @@ app/
 core/
   __init__.py                   APP_NAME, __version__, VERSION_TEXT (single version source)
   paths.py                      EVERY data path: data_dir, settings_file, history_db, programs_dir, cache_dir, temp_dir,
-                                reports_dir (+ code_dir, assets_dir, packaged)
+                                reports_dir, fixes_journal (+ code_dir, assets_dir, packaged)
   settings.py                   settings.json (damaged file kept aside as settings.broken-<date>.json, defaults used)
   history.py                    History: SQLite at paths.history_db(); tables latency (M2), speedtest (M3), disk_health and
                                 battery (M8), benchmark (M10): add / read; prune() covers every table (TABLES); no Qt
@@ -101,6 +101,10 @@ core/
                                 word), VerdictHeader, RangeStrip, ReportTable (columns by width, with hysteresis),
                                 LimitedNote, PageState, split_verdict, Meter, FocusRing, the 100 ms hover fade,
                                 scrolling_page(), tidy_table(), style_chart(), chart_font()
+  fixes/                        M11 safe fixes (docs/FIXES.md): engine.py (look → plan → Ticket from the Confirm button only →
+                                apply: re-check, journal, ONE command, read-back, automatic rollback), journal.py (undo journal),
+                                words.py (preview / outcome in plain words), ui.py (FixDialog, FixesPanel, fix_button),
+                                texts.py (+ _es_mx); used by the DNS page and the wizard, no Qt in engine / journal / words
   context.py                    Context(settings, jobs, platform, theme): what every tool page gets
   language.py                   English / Spanish (Mexico) switching (copied from Audio Multitool)
   texts.py (+ _es_mx)           status words, error texts, helper program descriptions
@@ -118,6 +122,9 @@ core/
     disks_windows.py, disks_mac.py, battery_windows.py, battery_mac.py   M8 readers (storage queries, diskutil, ioreg)
     startup.py                  M9: pure parsers (command lines, .lnk targets, schtasks XML, launchd plists)
     bundle.py                   package layouts, installation paths, Mac HTTPS roots, launching children, helper errors
+    netconfig.py                M11: NetworkTarget, DnsSetting, reason codes, strict address checks, NetworkFixes interface
+    netconfig_windows.py, netconfig_mac.py   M11 backends: read the setting; run ONE command (Windows: PowerShell through UAC
+                                `runas`; Mac: `osascript` with administrator privileges, values as arguments)
     uncached.py                 M10: disk read that skips the OS cache (Windows ctypes, Mac F_NOCACHE)
     process.py                  run()/stream(): no shell, no console window, whole tree stopped on timeout/cancel
 features/<name>/                one folder per tool, always: feature.py (spec read by the registry: ID, ORDER, title(),
@@ -150,8 +157,10 @@ docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...); 
 ## 4. Ground rules
 
 1. **Read-only by default.** Anything that changes the system or network is a *fix*: from a fixed allowed list,
-   explained, confirmed, undoable, using the OS's own admin prompt for one action at a time (M11).
-2. **Never runs as admin.** Each tool declares what it can't see without admin and shows a "Limited" badge with a
+   explained, confirmed, undoable, using the OS's own admin prompt for one action at a time. M11 has exactly three:
+   clear the DNS cache, switch the DNS server, renew the IP address (`core/fixes`, docs/FIXES.md). Only the Confirm
+   button makes the single-use ticket the engine needs; tests use a fake system and never change the real one.
+2. **Never runs as admin** (a fix asks the OS for one elevated command at a time). Each tool declares what it can't see without admin and shows a "Limited" badge with a
    plain reason (`Unavailable(reason)` from the platform layer → the tool's `REASONS` text).
 3. **OS-specific code only in `core/platform/`.** Tools ask `ctx.platform`; they never run OS commands themselves.
    `app/selftest.py` starts pytest through `core.platform.process` too.
@@ -185,6 +194,7 @@ docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...); 
      server (which may be a public one).
    - Helper-program downloads from each publisher (pinned versions, checksums, only after Install); GitHub Releases
      only on a manual check or update.
+   - Fixes (M11): a fix runs one local command; it makes no outbound connection of its own.
    - Disk health, Battery (M8), Storage and Startup apps (M9) send nothing: they only ask this computer (and a
      smartctl the owner installed). M9 added no outbound connection. Benchmark and Health report (M10) send nothing.
 9. **Errors are plain-language messages**; "no internet" is a verdict, not a crash. An unexpected error shows a plain
@@ -213,7 +223,8 @@ Every tool after the Overview is told step by step, with every threshold, in [do
 - **Latency:** `Ticker` 1 s while visible → router + public server pinged together (`core.checks.ping` limits) → the
   side with the problem named (home network or beyond the router); one summary per minute saved in `latency`.
 - **DNS:** a job: `lookup` (A + AAAA) or `compare` (own servers + Cloudflare, Google, Quad9, 3 times each, at the same
-  time, `core.checks.dns`). Flush DNS waits for M11.
+  time, `core.checks.dns`). The page's **Fixes** section (M11): clear DNS cache, switch DNS server, renew IP address, and
+  Recent fixes with Undo (also offered by the wizard after a DNS / router / internet verdict).
 - **Speed test (M3):** Start → a job → `platform.stream_program(librespeed-cli --json-stream --concurrent 6)` → one
   JSON object per line (phase, progress, result) → a `SpeedRow` saved in `core.history` → verdict by what the speed is
   good for (`core.checks.speed.assess`). Missing program → Limited + Install.
@@ -250,6 +261,12 @@ Every tool after the Overview is told step by step, with every threshold, in [do
   once) → biggest first, drill down, Up; refused folders → Limited note. Verdict: a whole drive's fullness (≥ 90 %
   warning, ≥ 95 % critical), else the folder's size, + the biggest thing inside. "Show in File Explorer / Finder" →
   `platform.reveal`. Only `storage_folder` is saved.
+- **Safe fix (M11):** a job reads the connection the internet uses and its DNS setting (refused with a plain reason: no
+  network, VPN, address set by hand for Renew, setting unreadable) → preview (Network / Now / After, undoable?, which
+  admin prompt) → Confirm (Cancel is the default; Enter, Esc, closing run nothing) → apply: re-read (stop if it
+  changed), write the undo journal, run ONE command, read back; a failed or wrong read-back puts the old setting back
+  (a timeout does not roll back; Undo stays offered). Undo = the same preview and confirmation, restores exactly the
+  earlier setting, "automatic" included, also after a restart. Never run on a real system by tests (docs/FIXES.md).
 - **Benchmark (M10):** Start → a job → CPU (one core, all cores), memory (copy, read), disk (128 MiB scratch file in
   `temp/`: sequential write, then an uncached read where the OS allows, else flagged "cached"); Cancel stops it; the
   file is always removed (old `benchmark-*.tmp` too, at the next start) → a row in `benchmark`; verdict against the
@@ -272,6 +289,7 @@ Every tool after the Overview is told step by step, with every threshold, in [do
 | History (SQLite, from M2; speed tests from M3) | same folder, `history.db` | same folder, `history.db` |
 | Helper programs (from M3) | same folder, `programs\` | same folder, `programs/` |
 | Cache (v.0.10.0: drop-down arrow SVGs, remade when missing) | same folder, `cache\` | same folder, `cache/` |
+| Undo journal of the fixes (M11) | same folder, `fixes.json` | same folder, `fixes.json` |
 | Health reports (M10, never overwritten) / benchmark scratch file (removed after each run) | same folder, `reports\` / `temp\` | same folder, `reports/` / `temp/` |
 | Packaged app (M5) | `%LOCALAPPDATA%\Programs\Health Multitool\` | `/Applications/Health Multitool.app` |
 
@@ -279,7 +297,9 @@ Settings keys: `language` (`en`, `es-MX`, null until chosen), `setup_done`, `his
 `latency_router` (`''` = the computer's router) and `latency_public` (`1.1.1.1`), edited in Settings → Latency monitor
 and also read by the wizard (`core.checks.ping`); `speedtest_server` (`''` = automatic, else LibreSpeed's number) and
 `speedtest_server_name` (only to show it), edited in Settings → Speed test; `appearance` (`system` / `light` / `dark`, v.0.10.0); `storage_folder` (M9: the last folder chosen
-in Storage, no default). History tables (`PRAGMA user_version` = 4; an older file gets new tables when opened; pruning
+in Storage, no default). `fixes.json` (M11) sits beside `settings.json`: the undo journal, newest first, at most 50
+entries (id, kind, time, status, target, before / after, choice); written before each fix runs, replaced in one step; a
+damaged file is kept aside as `fixes.broken-<date>.json`; a `started` entry from an earlier run reads as interrupted. History tables (`PRAGMA user_version` = 4; an older file gets new tables when opened; pruning
 by `history_days` covers every table: `History.prune`, `TABLES`):
 - `latency`: one row per minute per target (`time`, `target`, `address`, `connection`, `sent`, `lost`, `avg_ms`, `max_ms`).
 - `speedtest`: one row per test (`time`, `connection` = wifi / wired / other / unknown, `server` name, `download` /

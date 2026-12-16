@@ -161,6 +161,35 @@ prompts only appear once. Write down which page you were on when each prompt app
 - **J8 Sections on a Mac.** In the report, **Disk health**, **Startup apps** and **Battery** (a laptop) show real values or
   an honest "Limited"/"No battery"; **Internet speed** and **Benchmark** say "Not measured" until you have run them.
 
+## K. Safe fixes [Fixes] (the version that adds "Fixes" to the DNS page)
+
+The first part of the app that **changes** something. Each fix explains itself, asks first (Cancel is the default) and,
+where it needs it, shows macOS's **own** administrator password prompt for that one command. Details: [FIXES.md](FIXES.md).
+None of this has ever run on a real Mac.
+
+**Before you start:** System Settings → Network → your connection (Wi-Fi: Details…) → **DNS**: write down or photograph
+the list (empty / greyed addresses = automatic, from the router). This is your way back. Read-only check:
+`networksetup -getdnsservers Wi-Fi` (use your service name; "There aren't any DNS Servers set" = automatic).
+
+- **K1 Clear DNS cache:** DNS page → Fixes → Clear DNS cache… → press **Enter** first: the window must close with nothing
+  done. Open again → **Clear the cache** → expect the macOS prompt "**osascript** wants to make changes" (or the app's
+  name) with the line "Health Multitool needs your permission for this one change." and your password field. Click
+  **Cancel** first: expect "Nothing was changed." Then again with your password: expect "DNS cache cleared."
+- **K2 Switch DNS:** Fixes → Switch DNS server… → check *Network* (your service, e.g. "Wi-Fi") and *Now* match your note
+  → choose Cloudflare → **Switch DNS** → password → expect "DNS switched. Now: Cloudflare: 1.1.1.1, 1.0.0.1".
+  System Settings → DNS now lists 1.1.1.1, 1.0.0.1 and two Cloudflare IPv6 addresses. Websites still open.
+- **K3 Undo after a restart:** quit the app (⌘Q), open it, DNS page → Recent fixes → **Undo** → *After* must equal your
+  note → **Put it back** → password → System Settings → DNS is exactly as before (empty if it was automatic).
+- **K4 Renew IP address:** Fixes → Renew IP address… → (if it says the address is set by hand, that is the answer: note
+  it) → **Renew address** → password → Wi-Fi may drop for a few seconds → expect "IP address renewed." within 30 s.
+  Afterwards System Settings → Network → your connection → Details → TCP/IP must still say **Using DHCP**.
+- **K5 Wrong password / cancel:** in any prompt, Cancel → "Nothing was changed"; a wrong password three times → macOS
+  gives up → the app should say the fix did not work and nothing changed.
+
+**If something goes wrong:** use Undo; if that fails, System Settings → Network → your connection → DNS → remove the
+added addresses with **–** (or type back your noted ones) → OK. Send back: which step, the window's words, what the
+password prompt said (screenshot, addresses covered), your macOS version.
+
 ## Terminal commands (copy one block at a time into Terminal; all read-only)
 
 **T1 Wi-Fi** (filtered so your network name is not shown):

@@ -61,5 +61,10 @@ has one line per file; this page has what each one does. If the two disagree, th
 - **`startup.py` (M9):** pure parsers, no system calls: command_program, expand, disabled_by_approval, shortcut_target
   (.lnk bytes → local path, no library), tasks_from_xml (Windows' own `\Microsoft\Windows\` tasks skipped), plist_item
   (launchd), disabled_labels (`launchctl print-disabled`).
+- **`netconfig.py`, `netconfig_windows.py`, `netconfig_mac.py` (M11 safe fixes):** the only code that may change the
+  computer: NetworkTarget / DnsSetting, the fixes' reason codes, strict address checks, and the `NetworkFixes` backend
+  each platform returns from `network_fixes()` (Base: NOT_SUPPORTED). Windows reads the registry and runs one elevated
+  PowerShell through UAC (`ShellExecuteExW` runas); a Mac runs one fixed AppleScript `with administrator privileges`.
+  Only `core.fixes.engine.apply` calls the changing methods. Exact commands: [FIXES.md](FIXES.md).
 - **`process.py`:** run() / stream(): no shell, no console window, the whole tree stopped on timeout or cancel.
 - **`bundle.py`:** package layouts, installation paths, Mac HTTPS roots, launching children, helper errors.

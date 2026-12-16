@@ -467,6 +467,13 @@ class BasePlatform:
         except OSError:
             return Unavailable(NOT_SUPPORTED)
 
+    # ----- M11 safe fixes -----
+
+    def network_fixes(self):
+        """The backend that may change the network setup (core.platform.netconfig.NetworkFixes), used only by
+        core.fixes after the owner confirmed; Unavailable(NOT_SUPPORTED) on a computer that has none."""
+        return Unavailable(NOT_SUPPORTED)
+
     # ----- M9 Startup apps -----
 
     def startup_items(self):

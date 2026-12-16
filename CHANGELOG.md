@@ -8,6 +8,27 @@ Versions follow Semantic Versioning (`MAJOR.MINOR.PATCH`), written `v.X.Y.Z`:
 
 Newest first, one entry per version.
 
+## v.0.12.0 - 15 December 2026
+
+The first time the app can change something on your computer: three safe fixes, each asking first and each undoable.
+
+- **DNS page → Fixes:** **Clear DNS cache**, **Switch DNS server** (Cloudflare, Google Public DNS, Quad9, or an address
+  you type) and **Renew IP address**. A **Recent fixes** list shows the last six, with **Undo** where it makes sense.
+- **Slow internet** now offers **Switch DNS server…** after a DNS verdict and **Renew IP address…** after a router or
+  internet verdict.
+- **Always asks first:** every fix shows what it will do (the network, the setting now and after, whether it can be
+  undone, which administrator prompt will appear). **Cancel** is the default button; Enter, Esc or closing the window
+  never run anything. Changes that need it use Windows' own administrator prompt (or the Mac password prompt) for that
+  one action; the app itself still never runs as administrator.
+- **Undo restores exactly the earlier setting**, including "automatic (from the router)", and still works after you
+  restart the app. If the setting is changed meanwhile, the undo says so first. If a fix fails half-way or reads back
+  wrong, the app puts the old setting back by itself.
+- **Safe by refusing:** no fix runs with no network, over a VPN, or when the current setting can't be read exactly
+  (so it could not be put back). Renew only works on an address that comes from the router.
+- **Not tested for real:** these fixes were tested only against a pretend system, never against a real Windows or Mac
+  computer's DNS or IP. Please try them with [docs/FIXES-CHECKLIST.md](docs/FIXES-CHECKLIST.md) (Windows) and section K
+  of [docs/MAC-CHECKLIST.md](docs/MAC-CHECKLIST.md) (Mac).
+
 ## v.0.11.0 - 15 December 2026
 
 Two new tools in the This computer group: Benchmark and Health report.
