@@ -201,6 +201,10 @@ class MainWindow(QMainWindow):
         self.banner.show()
 
     def closeEvent(self, event):
+        tray = getattr(self.ctx, 'tray', None)
+        if tray is not None and tray.intercept_close(self):      # tray mode: the window hides, the app keeps running
+            event.ignore()
+            return
         for page in self.pages.values():
             stop = getattr(page, 'stop', None)
             if callable(stop):

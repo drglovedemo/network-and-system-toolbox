@@ -2,8 +2,8 @@ This file is how the code is built today. For goals, scope and roadmap, see PROJ
 
 # Health Multitool: Architecture
 
-**Status (15 December 2026) — v.0.12.0 (Safe fixes).** Sixteen tools in the new look (light and dark, DESIGN.md);
-M11 added three confirmed, undoable fixes (DNS page, Slow-internet wizard); M10 added Benchmark and Health report; M9 added Storage and Startup apps; M8 Disk health and Battery; M7 Wi-Fi and Home devices; M6 Traceroute, Public IP and
+**Status (15 December 2026) — v.0.13.0 (Tray mode and alerts).** Seventeen tools in the new look (light and dark, DESIGN.md);
+M12 added the tray icon and background alerts (opt-in); M11 added three confirmed, undoable fixes (DNS page, Slow-internet wizard); M10 added Benchmark and Health report; M9 added Storage and Startup apps; M8 Disk health and Battery; M7 Wi-Fi and Home devices; M6 Traceroute, Public IP and
 Connections. Packaged installation, offline diagnostics and optional GitHub updates. [Build and release checks](docs/RELEASE.md) include manual Mac
 first-open checks; [docs/MAC-CHECKLIST.md](docs/MAC-CHECKLIST.md) lists what to try on a real Mac. M5 (v.0.5.0) was
 published and then withdrawn for a missing licence; v.0.6.1 is the first download that includes the licence. v.0.7.0
@@ -65,7 +65,7 @@ app/
 core/
   __init__.py                   APP_NAME, __version__, VERSION_TEXT (single version source)
   paths.py                      EVERY data path: data_dir, settings_file, history_db, programs_dir, cache_dir, temp_dir,
-                                reports_dir, fixes_journal (+ code_dir, assets_dir, packaged)
+                                reports_dir, fixes_journal, alerts_file (+ code_dir, assets_dir, packaged)
   settings.py                   settings.json (damaged file kept aside as settings.broken-<date>.json, defaults used)
   history.py                    History: SQLite at paths.history_db(); tables latency (M2), speedtest (M3), disk_health and
                                 battery (M8), benchmark (M10): add / read; prune() covers every table (TABLES); no Qt
@@ -82,6 +82,7 @@ core/
     speed.py                    run_test() (librespeed-cli `--json-stream`), assess() + ACTIVITIES (what a speed is good for)
     names.py                    clean_name(): what was typed or pasted → a host name (DNS and Traceroute)
     wifi.py                     SIGNAL_WEAK / SIGNAL_VERY_WEAK and signal_status() (the wizard and the Wi-Fi tool, M7)
+    battery.py, disk.py         M12: battery health and drive free-space limits (Battery, Overview and the alerts use them)
     texts.py (+ _es_mx)         the speed test's progress, failure and verdict texts
   programs.py                   helper programs per OS, whether each is found, and for installable ones the pinned download
                                 (address, SHA-256, size) per system: nvidia-smi and smartctl (Mac; detected only, never
@@ -101,11 +102,15 @@ core/
                                 word), VerdictHeader, RangeStrip, ReportTable (columns by width, with hysteresis),
                                 LimitedNote, PageState, split_verdict, Meter, FocusRing, the 100 ms hover fade,
                                 scrolling_page(), tidy_table(), style_chart(), chart_font()
+  alerts/                       M12 tray mode and alerts (docs/ALERTS.md): rules.py (kinds, settings keys, Engine: once / recovered /
+                                cooldown; no Qt), checks.py (one background reading, judged; no Qt), log.py (last 50 alerts),
+                                messages.py + texts (+ _es_mx), monitor.py (Ticker, pause / resume), tray.py (TrayController: icon,
+                                menu, hide on close, quit), icons.py
   fixes/                        M11 safe fixes (docs/FIXES.md): engine.py (look → plan → Ticket from the Confirm button only →
                                 apply: re-check, journal, ONE command, read-back, automatic rollback), journal.py (undo journal),
                                 words.py (preview / outcome in plain words), ui.py (FixDialog, FixesPanel, fix_button),
                                 texts.py (+ _es_mx); used by the DNS page and the wizard, no Qt in engine / journal / words
-  context.py                    Context(settings, jobs, platform, theme): what every tool page gets
+  context.py                    Context(settings, jobs, platform, theme, tray): what every tool page gets
   language.py                   English / Spanish (Mexico) switching (copied from Audio Multitool)
   texts.py (+ _es_mx)           status words, error texts, helper program descriptions
   updates/                      releases.py (GitHub), archive.py (safe ZIP), stage.py (prepare and confirm),
@@ -125,6 +130,7 @@ core/
     netconfig.py                M11: NetworkTarget, DnsSetting, reason codes, strict address checks, NetworkFixes interface
     netconfig_windows.py, netconfig_mac.py   M11 backends: read the setting; run ONE command (Windows: PowerShell through UAC
                                 `runas`; Mac: `osascript` with administrator privileges, values as arguments)
+    tray_mac.py                 M12: Mac Dock icon hide / show (Objective-C runtime through ctypes; failure returns False)
     uncached.py                 M10: disk read that skips the OS cache (Windows ctypes, Mac F_NOCACHE)
     process.py                  run()/stream(): no shell, no console window, whole tree stopped on timeout/cancel
 features/<name>/                one folder per tool, always: feature.py (spec read by the registry: ID, ORDER, title(),
@@ -133,7 +139,8 @@ features/<name>/                one folder per tool, always: feature.py (spec re
 features/overview, wizard,      one folder per tool, sidebar ORDER: overview 10, wizard (Slow internet) 15, latency 20,
   latency, dns, speedtest,      dns 30, speedtest 40, traceroute 50, public_ip 60, connections 70, wifi 75, lan_devices
   traceroute, public_ip, ...    (Home devices) 80, disk_health 100, battery 110, storage 120, startup_apps 130, benchmark
-                                140, report 150 (M10; report/ has mask.py, sources.py, render.py). Extra files:
+                                140, report 150 (M10; report/ has mask.py, sources.py, render.py), alerts 17 (M12: page +
+                                Settings section; the watch itself is core/alerts). Extra files:
                                 latency/timeline.py + speedtest/chart.py (QtCharts, restyled on a mode switch),
                                 latency + speedtest settings_ui.py, disk_health/smartctl.py. What each logic.py holds:
                                 docs/FEATURES.md (section "Short list")
@@ -178,7 +185,7 @@ docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...); 
 7. **Never touches the owner's files.** Storage (M9) only reads sizes (links and junctions never followed) and asks
    Explorer / Finder to show an item (`platform.reveal`); it has no delete, move or rename. Startup apps (M9) only
    reads: nothing is turned on or off, nothing is saved.
-8. **Outbound connections only when the owner acts** (nothing at start, no telemetry):
+8. **Outbound connections only when the owner acts** (nothing at start, no telemetry), except the opt-in tray watch below:
    - Latency: pings to your router and one public server (1.1.1.1 by default), only while its page is open.
    - Wizard (its button): 60 pings each to the same two targets, `one.one.one.one` asked of your DNS and three public
      ones, one speed test.
@@ -194,6 +201,9 @@ docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...); 
      server (which may be a public one).
    - Helper-program downloads from each publisher (pinned versions, checksums, only after Install); GitHub Releases
      only on a manual check or update.
+   - Tray mode (M12, **off by default**, explained before it is first switched on): while on and not paused, even
+     with the window closed, 4 small pings every 30 s to the router and to the public server from Settings
+     (1.1.1.1 by default); every 2 minutes the drives and battery are read locally. Nothing else leaves the computer.
    - Fixes (M11): a fix runs one local command; it makes no outbound connection of its own.
    - Disk health, Battery (M8), Storage and Startup apps (M9) send nothing: they only ask this computer (and a
      smartctl the owner installed). M9 added no outbound connection. Benchmark and Health report (M10) send nothing.
@@ -233,53 +243,23 @@ Every tool after the Overview is told step by step, with every threshold, in [do
 - **Slow-internet wizard (M4):** one job, checks in order, stopping at the first clear cause: connection (+ the Wi-Fi
   signal, `core.checks.wifi`), router, internet (pings, `core.checks.ping`), DNS (`core.checks.dns`), speed (compared
   with your usual). The verdict is the cause + "What to do"; it changes nothing.
-- **Traceroute (M6):** Trace → a job → three probes per hop at the same time (`platform.probe`, a hop limit; no program
-  text read), up to 30 hops or 8 silent ones → verdict names where it slows down (home network or beyond the router).
-- **Public IP and leak check (M6):** Check → a job → this computer's side first (`platform.route_to`: a VPN looks on?
-  which DNS servers go where), then one HTTPS question to Cloudflare's trace page; a DNS server reached outside the VPN
-  = **DNS leak** (warning). Never saved.
-- **Connections (M6):** reads when first shown and on Refresh (a job → `platform.connections()`); a Mac hides other
-  users' and system programs → Limited with the reason in a note (risk 4).
-- **Wi-Fi (M7):** `Ticker` while visible (5 s; longer after a slow reading, at most 30 s) → `platform.wifi_details()`;
-  Scan → a job → `platform.wifi_scan()` → signal (`core.checks.wifi`) and crowded-channel verdict with a quieter
-  channel to pick (the own router's extra networks within 2 dB are not crowding; a scan is dropped when the link
-  changes channel or band; Wi-Fi switched off on Windows reads as "Wi-Fi is off"). Names and hardware addresses never read;
-  nothing saved.
-- **Home devices (M7):** Scan → a job → the home network (private, at most a /24) → an empty UDP message to each
-  address, twice → the computer's neighbour table (Windows re-reads it about 9 s later and keeps only confirmed
-  entries; the Mac cannot tell, a note says so) → reverse names. Nothing saved; hardware addresses only on screen.
-- **Disk health (M8):** first show and Check again → a job → `logic.read`: `platform.drive_health()` (Windows: storage
-  queries + health flag; Mac: `diskutil`), then smartctl when found; joined by serial → `judge` per drive (OS failing,
-  NVMe warning bits, spare, % used ≥ 90 / 100, bad sectors, errors grown since the last check, temperature) → one row per
-  drive saved in `disk_health` (never the serial) → prune. Only the OS flag readable → Limited with the reason (SATA on
-  Windows: admin; a Mac drive macOS says "Not Supported" for: `os_no_details`).
-- **Battery (M8):** every show and Refresh → a job → `platform.battery()` → health % (≥ 80 good, 60-79 warning, < 60
-  critical; the system's own "Service Recommended" never reads good) + cycles, charge, time left. The first reading of
-  each day is saved (`battery`), never without a battery. No battery → Limited "This computer has no battery."
-- **Storage (M9):** first show lists the drives (a job); Scan → one job → `logic.scan` walks the folder (Cancel,
-  progress, short rests; links and junctions never followed; another drive inside not entered; Mac firmlinks counted
-  once) → biggest first, drill down, Up; refused folders → Limited note. Verdict: a whole drive's fullness (≥ 90 %
-  warning, ≥ 95 % critical), else the folder's size, + the biggest thing inside. "Show in File Explorer / Finder" →
-  `platform.reveal`. Only `storage_folder` is saved.
-- **Safe fix (M11):** a job reads the connection the internet uses and its DNS setting (refused with a plain reason: no
-  network, VPN, address set by hand for Renew, setting unreadable) → preview (Network / Now / After, undoable?, which
-  admin prompt) → Confirm (Cancel is the default; Enter, Esc, closing run nothing) → apply: re-read (stop if it
-  changed), write the undo journal, run ONE command, read back; a failed or wrong read-back puts the old setting back
-  (a timeout does not roll back; Undo stays offered). Undo = the same preview and confirmation, restores exactly the
-  earlier setting, "automatic" included, also after a restart. Never run on a real system by tests (docs/FIXES.md).
-- **Benchmark (M10):** Start → a job → CPU (one core, all cores), memory (copy, read), disk (128 MiB scratch file in
-  `temp/`: sequential write, then an uncached read where the OS allows, else flagged "cached"); Cancel stops it; the
-  file is always removed (old `benchmark-*.tmp` too, at the next start) → a row in `benchmark`; verdict against the
-  median of the last 5 earlier runs (≥ 20 % slower = warning; floors disk 40 MB/s, memory 1000 MB/s). Cancel saves nothing.
-- **Health report (M10):** Export → a job → `sources` reads each section from the saved history and the other tools'
-  logic (a section that fails is "Not measured"; nothing starts network traffic) → `mask` hides IPs, hardware addresses
-  and the computer name by default (user name and home paths always) → `render` writes
-  `reports/health-report-YYYY-MM-DD-HHMMSS[-N].html` (inline CSS and icons, never overwrites). Details: docs/BENCHMARK-REPORT.md.
-- **Startup apps (M9):** first show and Refresh → a job → `platform.startup_items()` (Windows: Run / RunOnce keys,
-  StartupApproved, Startup folders, sign-in / start-up tasks, automatic services counted; Mac: launchd plists +
-  `launchctl print-disabled`; login items only for administrators → a Limited note) and `background_programs()` (0.6 s
-  of processor use, memory; top 25). The verdict only counts; what could not be read gets its own Limited note.
-  Nothing saved, nothing turned on or off.
+- **Traceroute (M6):** three probes per hop at once (`platform.probe`), up to 30 hops or 8 silent; the verdict names where it slows down.
+- **Public IP and leak check (M6):** this computer's side first (`platform.route_to`: VPN? which DNS servers go where), then one HTTPS question to Cloudflare; a DNS server reached outside the VPN = DNS leak. Never saved.
+- **Connections (M6):** a job on first show and Refresh (`platform.connections()`); a Mac hides other users' programs → Limited with the reason.
+- **Wi-Fi (M7):** a Ticker while visible (5 s) → `platform.wifi_details()`; Scan → signal and crowded-channel verdict with a quieter channel. Names and hardware addresses never read; nothing saved.
+- **Home devices (M7):** Scan → a job: an empty UDP message to each address of the home network (private, at most a /24), then the neighbour table and reverse names. Nothing saved.
+- **Disk health (M8):** a job: `platform.drive_health()` (+ smartctl when found) joined by serial → `judge` per drive → one row per drive in `disk_health` (never the serial). Only the OS flag readable → Limited.
+- **Battery (M8):** a job → `platform.battery()` → health % (≥ 80 good, 60-79 warning, < 60 critical); the first reading of each day is saved. No battery → Limited.
+- **Storage (M9):** Scan → one job walks the folder (Cancel, progress; links never followed; another drive not entered) → biggest first, drill down. "Show in Explorer / Finder" → `platform.reveal`. Only `storage_folder` is saved.
+- **Safe fix (M11):** read → preview → Confirm (the only way to get the engine's ticket) → re-check, journal, ONE command,
+  read-back, automatic rollback; Undo restores exactly the earlier setting. Details: docs/FLOWS.md, docs/FIXES.md.
+- **Benchmark (M10):** a job: CPU, memory, a 128 MiB scratch file (always removed); judged against the last 5 runs. Details: docs/FLOWS.md.
+- **Health report (M10):** a job gathers every section (a failing one is "Not measured"), masks private values, writes one
+  HTML file in `reports/`. Details: docs/FLOWS.md, docs/BENCHMARK-REPORT.md.
+- **Tray mode and alerts (M12):** with the setting on, closing the window hides it and the icon stays; one background thread reads
+  every 30 s (pings; drives and battery every 2 min) and the `Engine` announces a problem once, then "recovered". Details:
+  docs/FLOWS.md, docs/ALERTS.md.
+- **Startup apps (M9):** a job → `platform.startup_items()` and `background_programs()`; the verdict only counts; unreadable parts get a Limited note. Nothing saved, nothing turned on or off.
 
 ## 6. Data on disk
 
@@ -289,6 +269,7 @@ Every tool after the Overview is told step by step, with every threshold, in [do
 | History (SQLite, from M2; speed tests from M3) | same folder, `history.db` | same folder, `history.db` |
 | Helper programs (from M3) | same folder, `programs\` | same folder, `programs/` |
 | Cache (v.0.10.0: drop-down arrow SVGs, remade when missing) | same folder, `cache\` | same folder, `cache/` |
+| Last 50 tray alerts (M12; no names or addresses) | same folder, `alerts.json` | same folder, `alerts.json` |
 | Undo journal of the fixes (M11) | same folder, `fixes.json` | same folder, `fixes.json` |
 | Health reports (M10, never overwritten) / benchmark scratch file (removed after each run) | same folder, `reports\` / `temp\` | same folder, `reports/` / `temp/` |
 | Packaged app (M5) | `%LOCALAPPDATA%\Programs\Health Multitool\` | `/Applications/Health Multitool.app` |
@@ -297,7 +278,9 @@ Settings keys: `language` (`en`, `es-MX`, null until chosen), `setup_done`, `his
 `latency_router` (`''` = the computer's router) and `latency_public` (`1.1.1.1`), edited in Settings → Latency monitor
 and also read by the wizard (`core.checks.ping`); `speedtest_server` (`''` = automatic, else LibreSpeed's number) and
 `speedtest_server_name` (only to show it), edited in Settings → Speed test; `appearance` (`system` / `light` / `dark`, v.0.10.0); `storage_folder` (M9: the last folder chosen
-in Storage, no default). `fixes.json` (M11) sits beside `settings.json`: the undo journal, newest first, at most 50
+in Storage, no default). Tray / alerts (M12): `tray_enabled`, `tray_explained`, `alert_minutes`, `alert_slow_ms`,
+`alert_disk_percent`, `alert_battery_percent` and the switches `alert_router`, `alert_internet`, `alert_slow`, `alert_disk`,
+`alert_battery_low`, `alert_battery_worn` (defaults live in `core/alerts/rules.py`, not in `core/settings.py`). `fixes.json` (M11) sits beside `settings.json`: the undo journal, newest first, at most 50
 entries (id, kind, time, status, target, before / after, choice); written before each fix runs, replaced in one step; a
 damaged file is kept aside as `fixes.broken-<date>.json`; a `started` entry from an earlier run reads as interrupted. History tables (`PRAGMA user_version` = 4; an older file gets new tables when opened; pruning
 by `history_days` covers every table: `History.prune`, `TABLES`):

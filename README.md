@@ -1,7 +1,7 @@
 # Health Multitool
 
 A desktop toolbox for Windows and Mac that answers "Why is my internet slow?" and "Is my computer healthy?" in plain
-language. Version **v.0.12.0** has sixteen tools (see [PROJECT-PLAN.md](PROJECT-PLAN.md) for what comes next):
+language. Version **v.0.13.0** has seventeen tools (see [PROJECT-PLAN.md](PROJECT-PLAN.md) for what comes next):
 
 - **Overview:** live processor, memory, graphics card, drives and network, with one plain verdict at the top.
 - **Slow internet:** one button, "Why is my internet slow?". It checks, in order, the connection (and on Wi-Fi the
@@ -50,6 +50,11 @@ language. Version **v.0.12.0** has sixteen tools (see [PROJECT-PLAN.md](PROJECT-
   programs are running in the background right now, with their processor and memory use. It only reads: turn things
   off in Task Manager (Windows) or System Settings (Mac). A Mac lists the login items only to administrators, so the
   page says that part is "Limited". Apps from the Microsoft Store are not listed yet (Task Manager shows them).
+- **Alerts and the tray icon:** an optional watch that keeps running in the Windows notification area (Mac: menu bar)
+  after you close the window and tells you when your router or internet stops answering, the internet is slow, a drive
+  is almost full or the battery is low or worn. It is **off by default** (Settings → Tray mode and alerts), explains
+  itself before you turn it on, and while on pings your router and one public server every 30 seconds. See
+  [docs/ALERTS.md](docs/ALERTS.md).
 - **Benchmark:** a quick test (about 10 to 20 seconds) of how fast this computer's processor, memory and disk are, in
   plain speeds (no made-up score). Each run is kept, and the page says whether this run is slower than your usual
   (the last five runs). It writes one temporary file in the app's own folder and removes it afterwards, even if you
@@ -173,7 +178,7 @@ The Mac-only parts have not been run on a real Mac yet: [docs/MAC-CHECKLIST.md](
 ## Where things are stored
 
 Settings, the history (`history.db`: latency summaries, speed tests, disk health checks, one battery reading a
-day and benchmark runs), the list of fixes you made (`fixes.json`, for Undo), the health reports you export (`reports`), the helper programs (`programs`) and a few
+day and benchmark runs), the list of fixes you made (`fixes.json`, for Undo), the last tray alerts (`alerts.json`), the health reports you export (`reports`), the helper programs (`programs`) and a few
 small drawn files (`cache`) live in your user data folder, never in your own documents:
 Windows `%APPDATA%\Health Multitool`, Mac `~/Library/Application Support/Health Multitool`. The exact folder is shown
 in Settings.

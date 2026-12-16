@@ -170,7 +170,7 @@ clicking Dark, the setup window itself has switched: the live preview).
 |---|---|---|---|---|
 | IBM Plex Sans Regular, Medium, SemiBold (TTF, unmodified) | release `@ibm/plex-sans@1.3.6` | SIL OFL 1.1 (Reserved Font Name "Plex": never subset or rename) | github.com/IBM/plex/releases | yes, `core/assets/fonts/` (packaged) |
 | IBM Plex Mono Regular (TTF, unmodified) | release `@ibm/plex-mono@2.5.0` | SIL OFL 1.1 | github.com/IBM/plex/releases | yes, same folder |
-| Lucide icons (21 SVGs) | `lucide-static` 1.91.0 | ISC (parts MIT, from Feather) | lucide.dev, npm `lucide-static` | yes, `core/assets/icons/` (packaged) |
+| Lucide icons (22 SVGs) | `lucide-static` 1.91.0 | ISC (parts MIT, from Feather) | lucide.dev, npm `lucide-static` | yes, `core/assets/icons/` (packaged) |
 The licence texts sit beside the files (`OFL.txt`, `LICENSE`). The implementation must add both to
 THIRD-PARTY-NOTICES.md and ship them in the packaged app (`license` skill). Note: the fonts are full, unmodified
 files on purpose; a subset (e.g. Fontsource's) would be a modified version under the Plex reserved name.

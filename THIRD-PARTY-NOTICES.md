@@ -17,7 +17,7 @@ The packaged app contains these programs and libraries. Each keeps its own licen
 | PyInstaller (build tool, its small start-up program is in the app) | makes the packaged app | GPL-2.0-or-later with an exception that allows any licence for the app |
 | certifi (Mac packaged app only) | HTTPS certificate list | MPL-2.0 |
 | IBM Plex Sans (Regular, Medium, SemiBold) and IBM Plex Mono (Regular), release `@ibm/plex-sans@1.3.6` / `@ibm/plex-mono@2.5.0`, unmodified TTF files from https://github.com/IBM/plex | the app's fonts | SIL Open Font License 1.1, Reserved Font Name "Plex" (text: `core/assets/fonts/OFL.txt`) |
-| Lucide icons (`lucide-static` 1.91.0, 21 SVG files, from https://lucide.dev, plus the `chevron-down` shape written by the app as its drop-down arrow), recoloured while drawing | the icons in the sidebar, buttons and status badges | ISC; the parts that come from Feather are MIT (text: `core/assets/icons/LICENSE`) |
+| Lucide icons (`lucide-static` 1.91.0, 22 SVG files, from https://lucide.dev, plus the `chevron-down` shape written by the app as its drop-down arrow), recoloured while drawing | the icons in the sidebar, buttons and status badges | ISC; the parts that come from Feather are MIT (text: `core/assets/icons/LICENSE`) |
 
 Exact versions: `requirements-build.txt`. The fonts and icons ship inside the app in `core/assets/` with their licence
 texts beside them. Each package's own licence text is in its folder inside the app, in the

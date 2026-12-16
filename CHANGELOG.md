@@ -8,6 +8,28 @@ Versions follow Semantic Versioning (`MAJOR.MINOR.PATCH`), written `v.X.Y.Z`:
 
 Newest first, one entry per version.
 
+## v.0.13.0 - 15 December 2026
+
+Tray mode and alerts: the app can keep watching quietly after you close the window.
+
+- **Tray icon:** a small pulse icon in the Windows notification area (Windows 11 may keep it behind the **^** arrow) or
+  the Mac menu bar. Its menu has **Open Health Multitool**, a status line, **Pause / Resume monitoring** and **Quit**.
+  The icon fades when paused and gets a dot while a problem is active.
+- **Off by default.** Settings → **Tray mode and alerts** → "Keep running in the tray when I close the window". The first
+  time you switch it on, a box explains what will happen; "Not now" leaves it off. With it on, closing the window only
+  hides it; only **Quit** (or ⌘Q) really exits. A computer with no tray can't turn it on and the setting says so.
+- **Background watch** (only while tray mode is on and not paused): every 30 seconds it pings your router and the public
+  server (the same two targets as the Latency monitor), and every 2 minutes it looks at your drives and battery. It uses
+  almost no processor (measured about 0.01% of one core).
+- **Six alerts, each with its own switch:** router not answering, internet not answering, internet slow or losing data,
+  drive almost full, battery almost empty (off the charger), battery worn out. A network problem must last 1, 2, **3**, 5
+  or 10 minutes first. You are told **once** when a problem starts, and once more when it is over; a problem that goes and
+  comes back within 10 minutes stays quiet.
+- **Alerts page** (top of the sidebar): whether the watch is off, starting, all good, paused or has a problem, one button
+  (turn on, pause, resume), the last 50 alerts, and a **Send a test notification** button in Settings.
+- **How to see an alert for yourself:** [docs/ALERTS.md](docs/ALERTS.md).
+- **New:** one icon (a bell, Lucide, ISC licence). English and Spanish (Mexico), light and dark.
+
 ## v.0.12.0 - 15 December 2026
 
 The first time the app can change something on your computer: three safe fixes, each asking first and each undoable.

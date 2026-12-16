@@ -194,3 +194,30 @@ the other flows; if the two disagree, the code and ARCHITECTURE.md win.
   no scores; Limited only when nothing could be read at all. What could not be read is a separate "Limited" badge and
   note; services counted and what is not listed are a plain info line. A filter box narrows the startup table.
   Nothing is saved, nothing is turned on or off.
+
+## Newer tools: Benchmark, Health report, safe fixes (v.0.11.0, v.0.12.0)
+
+- **Safe fix (M11):** a job reads the connection the internet uses and its DNS setting (refused with a plain reason: no
+  network, VPN, address set by hand for Renew, setting unreadable) → preview (Network / Now / After, undoable?, which
+  admin prompt) → Confirm (Cancel is the default; Enter, Esc, closing run nothing) → apply: re-read (stop if it
+  changed), write the undo journal, run ONE command, read back; a failed or wrong read-back puts the old setting back
+  (a timeout does not roll back; Undo stays offered). Undo = the same preview and confirmation, restores exactly the
+  earlier setting, "automatic" included, also after a restart. Never run on a real system by tests (docs/FIXES.md).
+- **Benchmark (M10):** Start → a job → CPU (one core, all cores), memory (copy, read), disk (128 MiB scratch file in
+  `temp/`: sequential write, then an uncached read where the OS allows, else flagged "cached"); Cancel stops it; the
+  file is always removed (old `benchmark-*.tmp` too, at the next start) → a row in `benchmark`; verdict against the
+  median of the last 5 earlier runs (≥ 20 % slower = warning; floors disk 40 MB/s, memory 1000 MB/s). Cancel saves nothing.
+- **Health report (M10):** Export → a job → `sources` reads each section from the saved history and the other tools'
+  logic (a section that fails is "Not measured"; nothing starts network traffic) → `mask` hides IPs, hardware addresses
+  and the computer name by default (user name and home paths always) → `render` writes
+  `reports/health-report-YYYY-MM-DD-HHMMSS[-N].html` (inline CSS and icons, never overwrites). Details: docs/BENCHMARK-REPORT.md.
+
+- **Tray mode and alerts (M12):** the setting is off by default; the first time it is switched on, a box explains what will
+  happen. While on and not paused, a `Ticker` thread reads every 30 s: 4 pings to the router and 4 to the public server
+  (`core.checks.ping`); every 4th reading also the drives (`platform.disks`) and the battery. `core.alerts.rules.Engine`
+  turns the readings into alerts: a problem is announced once when it starts (after "a network problem must last"
+  minutes), not repeated, and one "recovered" message follows; a problem that clears and returns within 10 minutes of its
+  last announcement stays quiet; a gap of over 3 readings (sleep) restarts the window. Closing the window hides it
+  (`TrayController.intercept_close`); only the menu's Quit, ⌘Q, Restart now or the OS signing out really exit. Alerts are
+  shown through Qt's tray notifications and kept in `alerts.json` (last 50). Full description and how to see an alert:
+  docs/ALERTS.md.

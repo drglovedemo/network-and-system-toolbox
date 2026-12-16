@@ -190,6 +190,45 @@ the list (empty / greyed addresses = automatic, from the router). This is your w
 added addresses with **–** (or type back your noted ones) → OK. Send back: which step, the window's words, what the
 password prompt said (screenshot, addresses covered), your macOS version.
 
+## L. Tray mode and alerts [M12]
+
+None of this has run on a Mac. Use the packaged app. Settings → **Tray mode and alerts**. Tray mode is OFF until you switch
+it on; the alerts are described in docs/ALERTS.md.
+
+- **L1 Switch it on.** Tick **Keep running in the tray when I close the window**. *Works:* a box "Keep running in the tray?"
+  whose first bullet says the app keeps running in the **menu bar at the top of the screen**; press **Turn on**. A small icon
+  appears at the right of the menu bar: a **pulse line**, black on a light menu bar and white on a dark one (macOS tints it
+  itself). *Bad:* no icon; a coloured square instead of a line; an icon you cannot see on a dark menu bar. *Send:* a photo of
+  the menu bar (cover other icons) and whether the menu bar is crowded (Macs with a notch hide extra icons).
+- **L2 Close the window** (red button or ⌘W). *Works:* the window disappears, the **Dock icon disappears too**, the menu bar
+  icon stays, and a notification "Health Multitool is still running" appears (see J5 if it does not). *Bad:* the app quits;
+  the Dock icon stays (harmless, report it); the window disappears but cannot be brought back.
+- **L3 The menu.** Click the menu bar icon. *Works:* **Open Health Multitool**, a status line ("All good. Last check 14:32."),
+  **Pause monitoring**, **Quit**. **Open** brings the window back in front and the **Dock icon returns**. *Bad:* the window
+  appears behind other windows or without the Dock icon, or opening it twice makes two windows.
+- **L4 Reopen from outside.** Close the window again, then double-click **Health Multitool** in Applications (or Spotlight).
+  *Works:* the same window comes back (no second copy, no second menu bar icon).
+- **L5 Notification permission.** Press **Send a test notification** (Settings, same section). *Works:* the first time macOS
+  asks "Health Multitool would like to send you notifications": press **Allow**; a banner "Test notification" appears. If
+  nothing appears, open **System Settings → Notifications**: *Send:* whether **Health Multitool** is in that list, which
+  alert style it has (None / Banners / Alerts), and whether a Focus (Do Not Disturb) was on. The app is not Apple-signed, so
+  a missing entry is possible and important to report.
+- **L6 A real alert.** Set "A network problem must last" to **1 minute**, close the window, turn **Wi-Fi off** in the menu
+  bar for 2 minutes. *Works:* a notification "Your router is not answering" (the router and the internet are both gone) after
+  1-2 minutes, and nothing more while it stays off; turn Wi-Fi on: "Your router answers again" within 30 seconds. Open the
+  window: the **Alerts** page lists both. *Bad:* nothing appears; it repeats every minute; no "answers again" message.
+- **L7 Pause.** In the icon's menu choose **Pause monitoring**. *Works:* the icon fades, the status line says "Monitoring is
+  paused.", the menu item now says **Resume monitoring**. Turn Wi-Fi off for 2 minutes while paused: no alert. Resume: the
+  icon is normal again.
+- **L8 Quit.** Menu → **Quit**. *Works:* the icon disappears at once and **Health Multitool is gone from Activity Monitor**.
+  Also test **⌘Q** with the window open and tray mode on: *Works:* the app really quits (it must not hide). *Bad:* ⌘Q only
+  hides the window; a process is left in Activity Monitor.
+- **L9 Language restart.** Switch the language in Settings and press **Restart now** with tray mode on. *Works:* one new copy
+  opens and the old one is gone. *Bad:* two copies, or two menu bar icons.
+- **L10 CPU.** With the window closed and tray mode on, Activity Monitor → CPU → search "Health": *Works:* mostly 0.0 % with
+  a tiny blip every 30 seconds. *Bad:* a steady 1 % or more.
+- **L11 Not started by itself.** Restart the Mac: the app does **not** open on its own and no icon appears.
+
 ## Terminal commands (copy one block at a time into Terminal; all read-only)
 
 **T1 Wi-Fi** (filtered so your network name is not shown):
