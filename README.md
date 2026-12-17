@@ -111,6 +111,7 @@ and v.0.13.0 (Tray mode and alerts) were never published as downloads: they all 
 
 **Updates** — Choose **Settings → App updates → Check for updates**. Review the version and download size.
 **Install and restart** closes the app after the download and checks finish. You can cancel during preparation.
+Updating FROM v.0.13.2 or older with "Keep running in the tray" ticked still needs tray mode unticked once for that single update (the fix lives in the app that is running). From v.0.13.3 on, updating works with tray mode on.
 Settings, history and helpers stay in the data folder. A previous copy stays in **Health Multitool recovery-…**
 beside the app. See [verification and recovery](docs/RELEASE.md) if an update is interrupted.
 

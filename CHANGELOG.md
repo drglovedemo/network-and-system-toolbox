@@ -15,6 +15,8 @@ instead of closing, so the update never started and you had to switch tray mode 
 closes the app completely, installs, and the new version opens again (in the tray if tray mode was on). The tray
 menu's Quit, signing out and Cmd+Q still quit as before. If the app ever cannot close, it now tells you what to do.
 
+**One-time catch:** Updating FROM v.0.13.2 or older with "Keep running in the tray" ticked still needs tray mode unticked once for that single update (the fix lives in the app that is running). From v.0.13.3 on, updating works with tray mode on.
+
 ## v.0.13.2 - 16 December 2026
 
 Nothing changes in the app you use. Fixed one automatic check that failed on GitHub's Windows test computer (not in
