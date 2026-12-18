@@ -15,22 +15,11 @@ A desktop app (Python + PySide6) for Windows and macOS (Apple Silicon) that chec
 and gives plain-language verdicts. One window, a sidebar of tools, slow work in background jobs. English and Spanish
 (Mexico). Reference app: Audio Multitool (`github.com/drglovedemo/audio-multitool`), whose shell is copied, not shared.
 
-## 2. Stack (each with the reason and what was rejected)
+## 2. Stack
 
-| Part | Choice | Why | Rejected |
-|---|---|---|---|
-| Language + UI | Python 3.12 or newer (CI tests 3.12 and 3.15; packages are built with 3.15), PySide6 6.12 | Same as Audio Multitool; its shell (jobs, setup, language, theme, Run tests) is proven | Electron/web UI: heavier, new stack |
-| System numbers | psutil | CPU, RAM, disks, network, processes on both OSes from one library | Separate per-OS code for every number |
-| DNS (M2) | dnspython | Lookups and resolver comparison without reading `nslookup` text, which changes with the Windows language; also reads the computer's own DNS servers | Parsing `nslookup` |
-| Speed test (M3) | librespeed-cli 1.0.15 (installed by the setup window, Settings or the Speed test page), `--json-stream` output | Open, uses public LibreSpeed servers, small binary for both OSes; one JSON object per line, nothing parsed from text | Ookla (owner's rule); iperf3 parked (needs a second machine) |
-| Disk health (M8) | Windows: storage queries through ctypes on a drive opened with no access rights (NVMe health log, temperature) + the Windows health flag (`MSFT_PhysicalDisk` via PowerShell `Get-CimInstance` JSON); Mac: `diskutil` + `system_profiler`; `smartctl` only when the owner installed it | Full NVMe numbers without admin (risk 5) | Installing smartmontools (admin-only installer, no SHA-256: risk 6) |
-| Battery (M8) | psutil (charge); Windows: the battery driver through ctypes (SetupAPI + `IOCTL_BATTERY_*`); Mac: `ioreg` + `system_profiler SPPowerDataType` | No admin, nothing written, no translated text | WMI (no library, PowerShell slow), `powercfg /batteryreport` (writes a file) |
-| GPU (Windows) | `nvidia-smi` | Ships with the NVIDIA driver; usage and temperature without admin | Vendor SDKs |
-| GPU (Mac) | `ioreg -c IOAccelerator` ("Device Utilization %") | No admin needed; else "not available on this Mac" | `powermetrics` (needs admin) |
-| Charts | Qt's built-in charts (`PySide6.QtCharts`), used by the Latency timeline. Risk 9 tested: a full hour of 1-second samples (3600 points ×2, worst case with many lost pings) redraws in about 60 ms per second, so no pyqtgraph | No new dependency | pyqtgraph (not needed) |
-| Ping (M2) | Windows: `IcmpSendEcho` from `iphlpapi` through ctypes; Mac/Linux: an unprivileged ICMP socket, then the `ping` program as fallback | No admin and no translated text (risk 1): the OS answers with numbers | Parsing `ping` output on Windows (translated) |
-| History (M2, M3) | SQLite (Python built-in), file `history.db`, `core/history.py` | Many small timed records, queries by date; latency summaries (M2) and speed tests (M3) | JSON files (slow to search as history grows) |
-| Packaging (M5) | Native PyInstaller directory builds, Windows x64 and macOS arm64 | Fast launch, independent replacement helper | A self-extracting main app |
+Python 3.12 or newer + PySide6 (one window, background jobs); psutil for system numbers; dnspython for DNS; librespeed-cli for the speed test
+(installed on demand); SQLite for history; Qt's own charts; native PyInstaller builds. OS-only readings (ping, disk health, battery, GPU) go
+through `core/platform/` with no admin and no translated text. Every part with its reason and what was rejected: [docs/STACK.md](docs/STACK.md).
 
 ## 3. Files
 
@@ -155,6 +144,9 @@ docs/design/                    the approved style tiles (PNG), made by tools/st
 docs/FLOWS.md                   the longer tools step by step (speed test, installs, wizard, latency, DNS, traceroute,
                                 public IP, connections, Wi-Fi, home devices, disk health, battery, storage, startup apps)
 docs/PLATFORM.md, FEATURES.md   the platform layer file by file; every tool's files in detail
+docs/STACK.md, DATA.md          stack choices with reasons; settings keys, history tables, undo journal
+docs/NETWORK-CALLS.md           every outbound connection and what triggers it
+docs/TOOL-FLOWS.md              one paragraph per tool (the short form of FLOWS.md)
 docs/TESTING.md                 what the tests fake, real calls, what they do not cover
 docs/MAC-CHECKLIST.md           what to try on a real Mac and what to send back
 docs/FIXES-CHECKLIST.md         how to try the safe fixes for real on Windows (Mac: MAC-CHECKLIST.md section K)
@@ -186,28 +178,11 @@ docs/handoffs/                  one handoff per session ("M1 HANDOFF.md", ...); 
 7. **Never touches the owner's files.** Storage (M9) only reads sizes (links and junctions never followed) and asks
    Explorer / Finder to show an item (`platform.reveal`); it has no delete, move or rename. Startup apps (M9) only
    reads: nothing is turned on or off, nothing is saved.
-8. **Outbound connections only when the owner acts** (nothing at start, no telemetry), except the opt-in tray watch below:
-   - Latency: pings to your router and one public server (1.1.1.1 by default), only while its page is open.
-   - Wizard (its button): 60 pings each to the same two targets, `one.one.one.one` asked of your DNS and three public
-     ones, one speed test.
-   - DNS: the queries the owner triggers. Traceroute (Trace): three small pings per hop, up to 30 hops, to the site
-     typed (its name looked up like the DNS tool does).
-   - Speed test (Start): a LibreSpeed server; the server list from librespeed.org only on "Get the server list";
-     librespeed-cli is never given `--share`, so nothing is uploaded.
-   - Public IP (Check): one HTTPS request to `https://1.1.1.1/cdn-cgi/trace` (Cloudflare, chosen by the owner on 12
-     December 2026); it sees the public address, the time and the program name "Health-Multitool"; nothing is saved.
-   - Wi-Fi (Scan): the adapter listens for nearby radios; the link is read every 5 s while the page is open, nothing
-     sent. Home devices (Scan): one empty UDP message to port 9 to each address of the home network (private ranges
-     only, at most a /24, two rounds), then the computer's own neighbour table and reverse names from its own DNS
-     server (which may be a public one).
-   - Helper-program downloads from each publisher (pinned versions, checksums, only after Install); GitHub Releases
-     only on a manual check or update.
-   - Tray mode (M12, **off by default**, explained before it is first switched on): while on and not paused, even
-     with the window closed, 4 small pings every 30 s to the router and to the public server from Settings
-     (1.1.1.1 by default); every 2 minutes the drives and battery are read locally. Nothing else leaves the computer.
-   - Fixes (M11): a fix runs one local command; it makes no outbound connection of its own.
-   - Disk health, Battery (M8), Storage and Startup apps (M9) send nothing: they only ask this computer (and a
-     smartctl the owner installed). M9 added no outbound connection. Benchmark and Health report (M10) send nothing.
+8. **Outbound connections only when the owner acts** (nothing at start, no telemetry). The exceptions are the opt-in tray watch
+   (M12, **off by default**, explained before it is first switched on: small pings every 30 s to the router and the public server, even with
+   the window closed), helper-program downloads (pinned versions, checksums, only after Install) and GitHub Releases (manual check or update).
+   Disk health, Battery, Storage, Startup apps, Benchmark, Health report and the fixes send nothing. The full list, tool by tool:
+   [docs/NETWORK-CALLS.md](docs/NETWORK-CALLS.md).
 9. **Errors are plain-language messages**; "no internet" is a verdict, not a crash. An unexpected error shows a plain
    message box (`app/main.py` crash handler) and the app keeps running.
 
@@ -231,38 +206,11 @@ Every tool after the Overview is told step by step, with every threshold, in [do
   staged copy tested, a separate helper switches folders with rollback. Step by step in docs/FLOWS.md.
 - **Language change:** saved at once; widgets keep their texts, so Settings offers **Restart now** (starts a new copy,
   quits this one). Run setup again from Settings switches back after the dialog and says a restart is needed.
-- **Latency:** `Ticker` 1 s while visible → router + public server pinged together (`core.checks.ping` limits) → the
-  side with the problem named (home network or beyond the router); one summary per minute saved in `latency`.
-- **DNS:** a job: `lookup` (A + AAAA) or `compare` (own servers + Cloudflare, Google, Quad9, 3 times each, at the same
-  time, `core.checks.dns`). The page's **Fixes** section (M11): clear DNS cache, switch DNS server, renew IP address, and
-  Recent fixes with Undo (also offered by the wizard after a DNS / router / internet verdict).
-- **Speed test (M3):** Start → a job → `platform.stream_program(librespeed-cli --json-stream --concurrent 6)` → one
-  JSON object per line (phase, progress, result) → a `SpeedRow` saved in `core.history` → verdict by what the speed is
-  good for (`core.checks.speed.assess`). Missing program → Limited + Install.
-- **Install a helper program:** Install → a job → pinned https download → SHA-256 check → only the program copied into
-  `programs/`; Cancel or a failure leaves nothing behind.
-- **Slow-internet wizard (M4):** one job, checks in order, stopping at the first clear cause: connection (+ the Wi-Fi
-  signal, `core.checks.wifi`), router, internet (pings, `core.checks.ping`), DNS (`core.checks.dns`), speed (compared
-  with your usual). The verdict is the cause + "What to do"; it changes nothing.
-- **Traceroute (M6):** three probes per hop at once (`platform.probe`), up to 30 hops or 8 silent; the verdict names where it slows down.
-- **Public IP and leak check (M6):** this computer's side first (`platform.route_to`: VPN? which DNS servers go where), then one HTTPS question to Cloudflare; a DNS server reached outside the VPN = DNS leak. Never saved.
-- **Connections (M6):** a job on first show and Refresh (`platform.connections()`); a Mac hides other users' programs → Limited with the reason.
-- **Wi-Fi (M7):** a Ticker while visible (5 s) → `platform.wifi_details()`; Scan → signal and crowded-channel verdict with a quieter channel. Names and hardware addresses never read; nothing saved.
-- **Home devices (M7):** Scan → a job: an empty UDP message to each address of the home network (private, at most a /24), then the neighbour table and reverse names. Nothing saved.
-- **Disk health (M8):** a job: `platform.drive_health()` (+ smartctl when found) joined by serial → `judge` per drive → one row per drive in `disk_health` (never the serial). Only the OS flag readable → Limited.
-- **Battery (M8):** a job → `platform.battery()` → health % (≥ 80 good, 60-79 warning, < 60 critical); the first reading of each day is saved. No battery → Limited.
-- **Storage (M9):** Scan → one job walks the folder (Cancel, progress; links never followed; another drive not entered) → biggest first, drill down. "Show in Explorer / Finder" → `platform.reveal`. Only `storage_folder` is saved.
-- **Safe fix (M11):** read → preview → Confirm (the only way to get the engine's ticket) → re-check, journal, ONE command,
-  read-back, automatic rollback; Undo restores exactly the earlier setting. Details: docs/FLOWS.md, docs/FIXES.md.
-- **Benchmark (M10):** a job: CPU, memory, a 128 MiB scratch file (always removed); judged against the last 5 runs. Details: docs/FLOWS.md.
-- **Health report (M10):** a job gathers every section (a failing one is "Not measured"), masks private values, writes one
-  HTML file in `reports/`. Details: docs/FLOWS.md, docs/BENCHMARK-REPORT.md.
-- **Tray mode and alerts (M12):** with the setting on, closing the window hides it and the icon stays; one background thread reads
-  every 30 s (pings; drives and battery every 2 min) and the `Engine` announces a problem once, then "recovered". Details:
-  docs/FLOWS.md, docs/ALERTS.md. Installing an update always does a real exit: `update_box._exit_for_update` calls
-  `TrayController.quit()` (bypasses hide-to-tray, stops the watch and icon) before the helper swaps folders; if the app
-  is still alive after 15 s it says so. The saved tray setting is untouched, so the new version comes back in tray mode.
-- **Startup apps (M9):** a job → `platform.startup_items()` and `background_programs()`; the verdict only counts; unreadable parts get a Limited note. Nothing saved, nothing turned on or off.
+- **Installing an update** always does a real exit: `update_box._exit_for_update` calls `TrayController.quit()` (bypasses hide-to-tray, stops
+  the watch and icon) before the helper swaps folders; if the app is still alive after 15 s it says so. The saved tray setting is untouched.
+- **Each tool** (Latency, DNS, Speed test, Install a helper program, Slow-internet wizard, Traceroute, Public IP, Connections, Wi-Fi, Home devices,
+  Disk health, Battery, Storage, Safe fix, Benchmark, Health report, Tray mode and alerts, Startup apps): one paragraph each in
+  [docs/TOOL-FLOWS.md](docs/TOOL-FLOWS.md); step by step with thresholds in [docs/FLOWS.md](docs/FLOWS.md).
 
 ## 6. Data on disk
 
@@ -277,24 +225,11 @@ Every tool after the Overview is told step by step, with every threshold, in [do
 | Health reports (M10, never overwritten) / benchmark scratch file (removed after each run) | same folder, `reports\` / `temp\` | same folder, `reports/` / `temp/` |
 | Packaged app (M5) | `%LOCALAPPDATA%\Programs\Health Multitool\` | `/Applications/Health Multitool.app` |
 
-Settings keys: `language` (`en`, `es-MX`, null until chosen), `setup_done`, `history_days` (365; no screen yet),
-`latency_router` (`''` = the computer's router) and `latency_public` (`1.1.1.1`), edited in Settings → Latency monitor
-and also read by the wizard (`core.checks.ping`); `speedtest_server` (`''` = automatic, else LibreSpeed's number) and
-`speedtest_server_name` (only to show it), edited in Settings → Speed test; `appearance` (`system` / `light` / `dark`, v.0.10.0); `storage_folder` (M9: the last folder chosen
-in Storage, no default). Tray / alerts (M12): `tray_enabled`, `tray_explained`, `alert_minutes`, `alert_slow_ms`,
-`alert_disk_percent`, `alert_battery_percent` and the switches `alert_router`, `alert_internet`, `alert_slow`, `alert_disk`,
-`alert_battery_low`, `alert_battery_worn` (defaults live in `core/alerts/rules.py`, not in `core/settings.py`). `fixes.json` (M11) sits beside `settings.json`: the undo journal, newest first, at most 50
-entries (id, kind, time, status, target, before / after, choice); written before each fix runs, replaced in one step; a
-damaged file is kept aside as `fixes.broken-<date>.json`; a `started` entry from an earlier run reads as interrupted. History tables (`PRAGMA user_version` = 4; an older file gets new tables when opened; pruning
-by `history_days` covers every table: `History.prune`, `TABLES`):
-- `latency`: one row per minute per target (`time`, `target`, `address`, `connection`, `sent`, `lost`, `avg_ms`, `max_ms`).
-- `speedtest`: one row per test (`time`, `connection` = wifi / wired / other / unknown, `server` name, `download` /
-  `upload` Mbps, `ping` / `jitter` ms); never the Wi-Fi network's name or the computer's address (owner's decision, M3).
-- `disk_health` (M8): one row per drive per check (`time`, `drive` = model + 8 hex of the serial's SHA-256, `kind`,
-  `status`, `os_status`, `source`, temperature, power-on hours, % used, spare, media errors, reallocated, pending,
-  uncorrectable). `battery` (M8): one row per local day (`day`, `time`, `health` %, `cycles`). `benchmark` (M10): one
-  row per finished run (CPU single / all cores, memory copy / read, disk write / read speeds, whether the read was cached).
-Storage and Startup apps (M9) save nothing else. `HEALTH_MULTITOOL_DATA` replaces the data folder (tests: a temp one).
+Settings live in `settings.json` (keys per tool: language, appearance, latency targets, speed-test server, storage folder, tray and alert
+switches; alert defaults live in `core/alerts/rules.py`). `fixes.json` is the undo journal (newest first, at most 50 entries). History is
+SQLite (`PRAGMA user_version` = 4; old files get new tables on open; `History.prune` covers every table in `TABLES`): `latency`, `speedtest`,
+`disk_health`, `battery`, `benchmark`. Storage and Startup apps save nothing else. `HEALTH_MULTITOOL_DATA` replaces the data folder
+(tests: a temp one). Every key, column and rule: [docs/DATA.md](docs/DATA.md).
 
 ## 7. Design
 
